@@ -1,0 +1,60 @@
+rules_version = '2';
+// Regras de segurança do Firestore do projeto espacodocelular.
+// Cópia de referência: as regras valem quando publicadas no console do Firebase
+// (Firestore Database > Regras).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() {
+      return request.auth != null;
+    }
+
+    // Administrador: e-mail fixo e verificado.
+    function admin() {
+      return logado()
+        && request.auth.token.email == 'informatica@espacodocelular.com.br'
+        && request.auth.token.email_verified == true;
+    }
+
+    function aprovado() {
+      return logado()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.status == 'aprovado';
+    }
+
+    // Cadastro de usuários. Cada pessoa só lê o próprio cadastro; o admin lê e altera todos.
+    match /usuarios/{uid} {
+      allow read: if admin() || (logado() && request.auth.uid == uid);
+
+      // Autocadastro: sempre entra como "pendente".
+      allow create: if admin() || (
+        logado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'nome', 'status', 'trocarSenha', 'criadoEm', 'criadoPor'])
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.trocarSenha == false
+        && request.resource.data.criadoPor == 'proprio'
+        && request.resource.data.email == request.auth.token.email
+      );
+
+      // O próprio usuário só pode marcar que já criou a senha definitiva.
+      allow update: if admin() || (
+        logado() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trocarSenha', 'senhaDefinidaEm'])
+        && request.resource.data.trocarSenha == false
+      );
+
+      allow delete: if admin();
+    }
+
+    // Dados do relatório: só leitura para aprovados, gravação só do admin.
+    match /relatorio/{doc=**} {
+      allow read: if admin() || aprovado();
+      allow write: if admin();
+    }
+
+    // Todo o resto fica fechado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

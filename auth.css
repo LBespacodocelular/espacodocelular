@@ -1,0 +1,49 @@
+/* Telas de login, carregamento e barra do usuário (usa as cores do relatório). */
+:root {
+  --color-fg:#1f1e1d; --color-fg-muted:#6b6a66; --color-bg:#f7f6f2; --color-panel:#ffffff; --color-border-line:#e4e1d8;
+  --color-ok:#2e7d4f; --color-warn:#b7791f; --color-bad:#c0392b; --ec-bar:#2f6f9f;
+  --font-anthropic-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-anthropic-serif: Georgia, "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --color-fg:#ecebe6; --color-fg-muted:#a3a19b; --color-bg:#1d1c1a; --color-panel:#262523; --color-border-line:#3a3936; --ec-bar:#6aa6d6; }
+}
+html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-family:var(--font-anthropic-sans); }
+[hidden] { display:none !important; }
+
+/* Nada do conteúdo protegido aparece antes do Firebase responder. */
+#app-relatorio, #app-admin { display:none; }
+body.mostra-relatorio #app-relatorio, body.mostra-admin #app-admin { display:block; }
+body.mostra-relatorio #tela-carregando, body.mostra-admin #tela-carregando,
+body.mostra-auth #tela-carregando { display:none; }
+#tela-auth { display:none; }
+body.mostra-auth #tela-auth { display:flex; }
+
+#tela-carregando { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:var(--color-fg-muted); font-size:15px; }
+.spinner { width:28px; height:28px; border:3px solid var(--color-border-line); border-top-color:var(--ec-bar); border-radius:50%; animation:gira .8s linear infinite; }
+@keyframes gira { to { transform:rotate(360deg); } }
+
+#tela-auth { min-height:100vh; align-items:center; justify-content:center; padding:20px; box-sizing:border-box; }
+.auth-card { width:100%; max-width:380px; background:var(--color-panel); border:1px solid var(--color-border-line); border-radius:12px; padding:28px; box-sizing:border-box; }
+.auth-card h1 { font-family:var(--font-anthropic-serif); font-weight:400; font-size:24px; margin:0 0 4px; }
+.auth-card .auth-sub { color:var(--color-fg-muted); font-size:13px; margin:0 0 20px; line-height:1.5; }
+.auth-card form { display:flex; flex-direction:column; gap:12px; }
+.campo { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--color-fg-muted); }
+.campo input { font:inherit; font-size:15px; color:var(--color-fg); background:var(--color-bg); border:1px solid var(--color-border-line); border-radius:8px; padding:10px 12px; }
+.campo input:focus { outline:2px solid var(--ec-bar); outline-offset:-1px; }
+.btn { font:inherit; font-size:14px; border-radius:8px; padding:10px 14px; cursor:pointer; border:1px solid var(--color-border-line); background:var(--color-panel); color:var(--color-fg); }
+.btn:hover { border-color:var(--color-fg-muted); }
+.btn-primario { background:var(--ec-bar); border-color:var(--ec-bar); color:#fff; font-weight:600; }
+.btn-primario:hover { filter:brightness(1.08); border-color:var(--ec-bar); }
+.btn:disabled { opacity:.6; cursor:wait; }
+.btn-perigo { color:var(--color-bad); }
+.link { background:none; border:0; padding:0; font:inherit; font-size:13px; color:var(--ec-bar); cursor:pointer; text-decoration:underline; }
+.auth-links { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:16px; }
+.msg { font-size:13px; line-height:1.45; padding:10px 12px; border-radius:8px; margin:0; }
+.msg-erro { background:rgba(192,57,43,.1); color:var(--color-bad); }
+.msg-ok { background:rgba(46,125,79,.12); color:var(--color-ok); }
+.msg-info { background:rgba(47,111,159,.1); color:var(--color-fg); }
+
+.barra-usuario { max-width:1200px; margin:0 auto; padding:10px 16px 0; box-sizing:border-box; display:flex; justify-content:flex-end; align-items:center; gap:12px; font-size:13px; color:var(--color-fg-muted); flex-wrap:wrap; }
+.barra-usuario a { color:var(--ec-bar); }
+.barra-usuario .btn { padding:5px 10px; font-size:12px; }
