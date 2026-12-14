@@ -47,7 +47,7 @@ Some os títulos que tenham **a mesma empresa + pagador + vencimento + status** 
 | Campo | O que colocar |
 |---|---|
 | `empresa` | Empresa (loja) do título |
-| `pagador` | A adquirente ou financeira que paga o título (ex.: Getnet, Stone, Aiva, Acreditacred). Títulos de **clientes pessoa física** entram todos como `Clientes diretos` |
+| `pagador` | A adquirente ou financeira que paga o título (ex.: Getnet, Stone, Aiva, Acreditacred). Títulos de **clientes pessoa física** entram todos como `Colaborador` |
 | `vencimento` | Data de vencimento |
 | `status` | Exatamente `Em aberto` (ainda não recebido) ou `Recebido` (já baixado). Nenhum outro texto |
 | `valor` | Soma do valor **bruto** dos títulos |
@@ -67,7 +67,7 @@ Uma linha por conta, todas com a **mesma data**.
 ## Nomes de referência (use sempre a mesma grafia)
 
 - **Portais:** `Espaço do Celular`, `Conect / Franqueadora`.
-- **Pagadores já usados:** Acreditacred, Aiva, Banri Compras, Clientes diretos, Credismart, Crefaz, Dimo, Getnet, Linx Pay, Parcelex, PayJoy, Renov, Santander, Stone. Se aparecer um novo, use o nome comercial curto e me avise.
+- **Pagadores já usados:** Acreditacred, Aiva, Banri Compras, Colaborador, Credismart, Crefaz, Dimo, Getnet, Linx Pay, Parcelex, PayJoy, Renov, Santander, Stone. Se aparecer um novo, use o nome comercial curto e me avise.
 - **Contas do Santander (31):** Itajaí, Blumenau 01, Blumenau 02, Blumenau 03, Brusque, Cachoeirinha, Camboriu, Canoas, Caxias, Colombo, Conect Imp e Exp, Conect Serv, Criciuma, Curitiba, Esteio, Floripa 01, Floripa Shopp, Franchising, Gravatai, Jaragua, Joinville 01, Joinville 02, Joinville AVT, Navegantes, Novo Hamburgo, Palhoça, Porto Alegre, Quality, São José, São Leopoldo, Tubarão. Se faltar alguma conta ou aparecer uma nova, me avise.
 - **Empresas:** use o nome como aparece no Microvix, sem o código. Exemplos: "Itajaí SC", "Joinville 1", "Blumenau Centro", "Conect Importadora", "Franqueadora", "ADM - Deposito".
 

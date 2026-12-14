@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Relatório diário de caixa</title>
-<link rel="stylesheet" href="auth.css?v=2">
+<link rel="stylesheet" href="auth.css?v=3">
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <style>
 :root {
@@ -31,13 +31,6 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 12px center; }
 .ec-foot { color:var(--color-fg-muted); font-size:12px; margin-top:24px; }
-</style>
-<style>
-/* Ajustes do site: valores dos cartões sempre inteiros (a fonte diminui para caber, sem "..."). */
-:root { --cds-chart-axis:#cfccc3; }
-@media (prefers-color-scheme: dark) { :root { --cds-chart-axis:#4a4844; } }
-.ec-kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) !important; }
-.ec-kpi-value, .ec-cash-big { white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; }
 </style>
 <script>
 // Núcleo do painel. Os dados NÃO ficam neste arquivo: chegam do Firestore depois do login (ver INSTRUCOES.md).
@@ -84,7 +77,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     setLink() {}, refresh() {},
     // Chamado pelo módulo de login quando os dados chegam do Firestore.
     carregar(dados) {
-      SRC.faturas = dados.faturas || []; SRC.receber = dados.receber || []; SRC.saldos = dados.saldos || [];
+      SRC.faturas = dados.faturas || []; SRC.receber = (dados.receber || []).map((r) => (r.pagador === 'Clientes diretos' ? Object.assign({}, r, { pagador: 'Colaborador' }) : r)); SRC.saldos = dados.saldos || [];
       pronto = true; render();
     },
     _render: render
@@ -275,127 +268,228 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   .ec-tablebtns, .ec-btn { display: none; }
 }
 </style>
+<style>
+/* ---------- Visual dashboard (só CSS, sem bibliotecas novas) ---------- */
+:root {
+  --cds-chart-axis:#cfccc3; --db-grid:#ebe8e0;
+  --db-entrada:#2e7d4f; --db-saida:#c9733a; --db-saldo:#2f6f9f;
+  --db-entrada-bg:rgba(46,125,79,.08); --db-saida-bg:rgba(201,115,58,.08); --db-saldo-bg:rgba(47,111,159,.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --cds-chart-axis:#4a4844; --db-grid:#33322f; --db-entrada:#5fbf86; --db-saida:#e0915c; --db-saldo:#6aa6d6;
+    --db-entrada-bg:rgba(95,191,134,.10); --db-saida-bg:rgba(224,145,92,.10); --db-saldo-bg:rgba(106,166,214,.10); }
+}
+#dash-root { padding-top: 8px; }
+.ec { gap: var(--cds-gap-lg); }
 
+/* Cabeçalho centralizado */
+.db-head { text-align: center; padding: 4px 0 0; }
+.db-head .ec-title { font-size: 32px; }
+.db-head .ec-period { margin-top: 6px; }
+.db-centro { text-align: center; margin: 0; }
+.db-lead { margin: 0 auto !important; text-align: center; max-width: 80ch; }
+
+/* Barra fixa: abas + filtros + etiquetas */
+.db-sticky { position: sticky; top: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 10px 0 12px; margin: 0 -16px; background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--color-border-line); }
+.db-tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; max-width: 100%; overflow-x: auto; }
+.db-tabs button { font: inherit; font-size: 14px; color: var(--color-fg-muted); background: none; border: 0; border-radius: 999px; padding: 7px 16px; cursor: pointer; white-space: nowrap; }
+.db-tabs button:hover { color: var(--color-fg); }
+.db-tabs button[aria-selected="true"] { background: var(--ec-bar); color: #fff; font-weight: 600; }
+.db-filtros { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; width: 100%; padding: 0 16px; box-sizing: border-box; }
+.db-f { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--color-fg-muted); flex: 0 1 220px; min-width: 150px; }
+.db-f .dash-select { width: 100%; font-size: 13px; padding: 6px 30px 6px 10px; }
+.db-ftoggle { display: none; font: inherit; font-size: 13px; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 6px 14px; cursor: pointer; align-items: center; gap: 6px; }
+.db-fn:not(:empty) { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ec-bar); color: #fff; font-size: 11px; font-weight: 600; padding: 0 4px; }
+.db-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 0; padding: 0 16px; }
+.db-chips:empty { display: none; }
+.db-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; color: var(--color-fg); background: var(--db-saldo-bg);
+  border: 1px solid color-mix(in srgb, var(--db-saldo) 40%, transparent); border-radius: 999px; padding: 4px 6px 4px 10px; cursor: pointer; }
+.db-chip b { font-weight: 600; }
+.db-chip span.x { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--db-saldo) 22%, transparent); font-size: 12px; line-height: 1; }
+.db-chip:hover span.x { background: var(--db-saldo); color: #fff; }
+.db-chip-limpar { background: none; border-style: dashed; color: var(--color-fg-muted); padding: 4px 10px; }
+
+/* Abas */
+.db-aba { display: flex; flex-direction: column; gap: var(--cds-gap-lg); animation: db-entra .18s ease-out; }
+@keyframes db-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Cartões de indicadores com cor por tipo */
+.db-kpis4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+.db-kpis3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.db-kpi { position: relative; overflow: hidden; }
+.db-kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--db-c, var(--db-saldo)); }
+.ec-card.db-kpi { background: linear-gradient(135deg, var(--db-bg, transparent), transparent 70%), var(--color-panel); }
+.db-entrada { --db-c: var(--db-entrada); --db-bg: var(--db-entrada-bg); }
+.db-saida { --db-c: var(--db-saida); --db-bg: var(--db-saida-bg); }
+.db-saldo { --db-c: var(--db-saldo); --db-bg: var(--db-saldo-bg); }
+.db-kpi .ec-kpi-value { color: var(--color-fg); }
+.db-kpi .ec-kpi-note { margin-top: 6px; }
+.db-kpi .ec-kpi-note .up { color: var(--db-entrada); font-weight: 600; }
+.db-mini { padding: 4px 0 4px 14px; }
+.ec-kpi-value, .ec-cash-big { white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; }
+
+/* Cartões e gráficos */
+.ec-card { border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.db-line { min-height: 260px; }
+.db-line .db-gridline { stroke: var(--db-grid); }
+.db-det { margin-top: 10px; font-size: 13px; }
+.db-det summary { cursor: pointer; color: var(--ec-bar); }
+
+/* Tabelas mais limpas */
+.ec-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--color-fg) 3%, transparent); }
+.ec-table tbody tr:hover td { background: color-mix(in srgb, var(--ec-bar) 8%, transparent); }
+.ec-table td.db-pct { position: relative; min-width: 84px; }
+.ec-table td.db-pct i { position: absolute; left: 6px; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: color-mix(in srgb, var(--ec-bar) 30%, transparent); max-width: calc(100% - 52px); }
+.ec-table td.db-pct span { position: relative; }
+
+/* Celular */
+@container (max-width: 640px) {
+  .db-head .ec-title { font-size: 24px; }
+  .db-kpis4, .db-kpis3 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .db-kpis3 .db-kpi:last-child { grid-column: span 2; }
+  .db-f { flex: 1 1 100%; }
+  .db-ftoggle { display: inline-flex; }
+  .db-filtros { display: none; }
+  .db-sticky.abre .db-filtros { display: flex; }
+  .db-tabs button { padding: 7px 12px; font-size: 13px; }
+  .db-sticky { margin: 0 -10px; }
+}
+@media print {
+  .db-sticky { position: static; }
+  .db-aba[hidden] { display: flex !important; }
+}
+</style>
 <div class="ec-wrap">
 <div class="ec">
-  <header id="topo">
+
+  <header class="db-head" id="topo">
     <h1 class="ec-title">Relatório diário de caixa</h1>
-    <p class="ec-period">Saldo Santander em <span data-draw="t_data" data-source="topo" data-field="saldo_data" data-row="0">—</span> · a receber de <span data-draw="t_rini" data-source="topo" data-field="rec_ini" data-row="0">—</span> a <span data-draw="t_rfim" data-source="topo" data-field="rec_fim" data-row="0">—</span> · pagamentos de <span data-draw="t_pini" data-source="topo" data-field="pago_ini" data-row="0">—</span> a <span data-draw="t_pfim" data-source="topo" data-field="pago_fim" data-row="0">—</span></p>
-    <p class="ec-lead" id="resumo">O saldo de <b data-draw="t_saldo2" data-source="topo" data-field="saldo_hoje" data-row="0">—</b>, somado a <b data-draw="t_rec2" data-source="topo" data-field="a_receber_liq" data-row="0">—</b> líquidos ainda a receber, projeta <b data-draw="t_proj2" data-source="topo" data-field="saldo_proj" data-row="0">—</b> em <span data-draw="t_rfim2" data-source="topo" data-field="rec_fim" data-row="0">—</span>, sem contar novos pagamentos. Nas baixas de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span> foram pagos <b data-draw="t_pago2" data-source="topo" data-field="pago_periodo" data-row="0">—</b>.</p>
-    <nav class="ec-nav" aria-label="Seções">
-      <a href="#fluxo">Fluxo diário</a>
-      <a href="#receber">Contas a receber</a>
-      <a href="#fluxo-caixa">Saldo por conta</a>
-      <a href="#pagar">Contas a pagar</a>
-    </nav>
+    <p class="ec-period">Saldo Santander em <span data-draw="t_data">—</span> · a receber de <span data-draw="t_rini">—</span> a <span data-draw="t_rfim">—</span> · pagamentos de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span></p>
   </header>
 
-  <section class="ec-kpis" id="indicadores-caixa">
-    <div class="ec-card" id="kpi-saldo" data-embeddable>
-      <p class="ec-kpi-label">Saldo Santander hoje</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="t_saldo" data-source="topo" data-field="saldo_hoje" data-row="0">—</p>
-    </div>
-    <div class="ec-card" id="kpi-areceber" data-embeddable>
-      <p class="ec-kpi-label">A receber em aberto (líquido)</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="t_rec" data-source="topo" data-field="a_receber_liq" data-row="0">—</p>
-    </div>
-    <div class="ec-card" id="kpi-projetado" data-embeddable>
-      <p class="ec-kpi-label">Saldo projetado no fim do mês</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="t_proj" data-source="topo" data-field="saldo_proj" data-row="0">—</p>
-      <p class="ec-kpi-note">Sem contas a pagar futuras.</p>
-    </div>
-    <div class="ec-card" id="kpi-pago" data-embeddable>
-      <p class="ec-kpi-label">Pago de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span></p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="t_pago" data-source="topo" data-field="pago_periodo" data-row="0">—</p>
-    </div>
-  </section>
-
-  <section class="ec-section" id="fluxo">
-    <h2 class="ec-h1">Fluxo de caixa diário</h2>
-    <div class="ec-filters">
-      <label>Financeira / adquirente
-        <select class="dash-select" data-draw="f_pagador" data-source="receber" aria-label="Filtrar entradas por financeira"></select>
+  <div class="db-sticky">
+    <nav class="db-tabs" role="tablist" aria-label="Seções do relatório">
+      <button type="button" role="tab" data-aba-btn="geral">Visão geral</button>
+      <button type="button" role="tab" data-aba-btn="receber">A receber</button>
+      <button type="button" role="tab" data-aba-btn="pagar">A pagar</button>
+      <button type="button" role="tab" data-aba-btn="saldos">Saldos</button>
+    </nav>
+    <button type="button" class="db-ftoggle" aria-expanded="false">Filtros<span class="db-fn" data-draw="fcount"></span></button>
+    <div class="db-filtros">
+      <label class="db-f" data-abas="geral receber">Financeira
+        <select class="dash-select" data-draw="f_pagador" aria-label="Filtrar por financeira"></select>
+      </label>
+      <label class="db-f" data-abas="pagar">Portal
+        <select class="dash-select" data-draw="f_portal" aria-label="Filtrar por portal"></select>
+      </label>
+      <label class="db-f" data-abas="pagar">Categoria
+        <select class="dash-select" data-draw="f_categoria" aria-label="Filtrar por categoria"></select>
+      </label>
+      <label class="db-f" data-abas="pagar">Empresa
+        <select class="dash-select" data-draw="f_empresa" aria-label="Filtrar por empresa"></select>
+      </label>
+      <label class="db-f" data-abas="pagar">Centro de custo
+        <select class="dash-select" data-draw="f_cc" aria-label="Filtrar por centro de custo"></select>
       </label>
     </div>
-    <div class="ec-grid">
-      <div class="ec-card" id="graf-entradas" data-embeddable>
-        <h3 class="ec-h2">Entradas previstas por dia</h3>
-        <p class="ec-sub">Títulos a receber em aberto, valor líquido da taxa de cartão · <span data-draw="r_filtro">—</span></p>
-        <div class="ec-chart ec-cols" data-draw="g_entradas" data-source="fluxo"></div>
+    <div class="db-chips" data-draw="chips" aria-live="polite"></div>
+  </div>
+
+  <!-- ===================== VISÃO GERAL ===================== -->
+  <section class="db-aba" data-aba="geral" role="tabpanel">
+    <div class="ec-kpis db-kpis4">
+      <div class="ec-card db-kpi db-saldo">
+        <p class="ec-kpi-label">Saldo Santander hoje</p>
+        <p class="ec-kpi-value" data-draw="t_saldo">—</p>
+        <p class="ec-kpi-note" data-draw="n_contas">—</p>
       </div>
-      <div class="ec-card" id="graf-saidas" data-embeddable>
-        <h3 class="ec-h2">Pagamentos realizados por dia</h3>
-        <p class="ec-sub">Faturas pagas (data de baixa), todos os portais.</p>
-        <div class="ec-chart ec-cols" data-draw="g_saidas" data-source="pag_dia"></div>
+      <div class="ec-card db-kpi db-entrada">
+        <p class="ec-kpi-label">A receber em aberto (líquido)</p>
+        <p class="ec-kpi-value" data-draw="t_rec">—</p>
+        <p class="ec-kpi-note" data-draw="n_aberto">—</p>
+      </div>
+      <div class="ec-card db-kpi db-saldo">
+        <p class="ec-kpi-label">Saldo projetado no fim do mês</p>
+        <p class="ec-kpi-value" data-draw="t_proj">—</p>
+        <p class="ec-kpi-note" data-draw="n_proj">—</p>
+      </div>
+      <div class="ec-card db-kpi db-saida">
+        <p class="ec-kpi-label">Pago de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span></p>
+        <p class="ec-kpi-value" data-draw="t_pago">—</p>
+        <p class="ec-kpi-note" data-draw="n_pagas">—</p>
       </div>
     </div>
-    <div class="ec-card" id="tabela-fluxo" data-embeddable>
+
+    <p class="ec-lead db-lead">O saldo de <b data-draw="t_saldo2">—</b>, somado a <b data-draw="t_rec2">—</b> líquidos ainda a receber, projeta <b data-draw="t_proj2">—</b> em <span data-draw="t_rfim2">—</span>, sem contar novos pagamentos.</p>
+
+    <div class="ec-card">
       <h3 class="ec-h2">Saldo projetado dia a dia</h3>
       <p class="ec-sub">Começa no saldo Santander de hoje e soma as entradas líquidas previstas de cada dia · <span data-draw="r_filtro">—</span></p>
-      <div class="ec-tablewrap">
-        <table class="ec-table" data-source="fluxo" data-row-key="dia">
-          <thead>
-            <tr>
-              <th data-field="dia">Dia</th>
-              <th data-field="entradas" class="ec-num">Entradas previstas</th>
-              <th data-field="saldo" class="ec-num">Saldo projetado</th>
-            </tr>
-          </thead>
-          <tbody data-draw="t_fluxo"></tbody>
-        </table>
+      <div class="ec-chart db-line" data-draw="g_linha"></div>
+      <details class="db-det">
+        <summary>Ver tabela dia a dia</summary>
+        <div class="ec-tablewrap">
+          <table class="ec-table">
+            <thead><tr><th>Dia</th><th class="ec-num">Entradas previstas</th><th class="ec-num">Saldo projetado</th></tr></thead>
+            <tbody data-draw="t_fluxo"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <div class="ec-grid">
+      <div class="ec-card">
+        <h3 class="ec-h2">Entradas previstas por dia</h3>
+        <p class="ec-sub">Títulos em aberto, líquidos da taxa de cartão · <span data-draw="r_filtro">—</span></p>
+        <div class="ec-chart ec-cols" data-draw="g_entradas"></div>
+      </div>
+      <div class="ec-card">
+        <h3 class="ec-h2">Pagamentos realizados por dia</h3>
+        <p class="ec-sub">Faturas pagas (data de baixa), todos os portais.</p>
+        <div class="ec-chart ec-cols" data-draw="g_saidas"></div>
       </div>
     </div>
   </section>
 
-  <section class="ec-section" id="receber">
-    <h2 class="ec-h1">Contas a receber</h2>
-    <div class="ec-filters">
-      <label>Financeira / adquirente
-        <select class="dash-select" data-draw="f_pagador" data-source="receber" aria-label="Filtrar contas a receber por financeira"></select>
-      </label>
-    </div>
-    <p class="ec-sub">Portal das lojas (25227), vencimento de <span data-draw="r_ini" data-source="rec_resumo" data-field="venc_ini" data-row="0">—</span> a <span data-draw="r_fim" data-source="rec_resumo" data-field="venc_fim" data-row="0">—</span>, todas as empresas · <span data-draw="r_filtro">—</span></p>
-    <div class="ec-kpis">
-      <div class="ec-card" id="kpi-rec-bruto" data-embeddable>
+  <!-- ===================== A RECEBER ===================== -->
+  <section class="db-aba" data-aba="receber" role="tabpanel" hidden>
+    <p class="ec-sub db-centro">Portal das lojas (25227), vencimento de <span data-draw="r_ini">—</span> a <span data-draw="r_fim">—</span>, todas as empresas · <span data-draw="r_filtro">—</span></p>
+    <div class="ec-kpis db-kpis4">
+      <div class="ec-card db-kpi db-entrada">
         <p class="ec-kpi-label">Valor bruto</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="r_bruto" data-source="rec_resumo" data-field="bruto" data-row="0">—</p>
-        <p class="ec-kpi-note"><span data-draw="r_qtd" data-source="rec_resumo" data-field="titulos" data-row="0">—</span> títulos</p>
+        <p class="ec-kpi-value" data-draw="r_bruto">—</p>
+        <p class="ec-kpi-note"><span data-draw="r_qtd">—</span> títulos</p>
       </div>
-      <div class="ec-card" id="kpi-rec-taxa" data-embeddable>
+      <div class="ec-card db-kpi db-saida">
         <p class="ec-kpi-label">Taxa de cartão</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="r_taxa" data-source="rec_resumo" data-field="taxa" data-row="0">—</p>
+        <p class="ec-kpi-value" data-draw="r_taxa">—</p>
+        <p class="ec-kpi-note" data-draw="n_taxa">—</p>
       </div>
-      <div class="ec-card" id="kpi-rec-recebido" data-embeddable>
+      <div class="ec-card db-kpi db-entrada">
         <p class="ec-kpi-label">Já recebido</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="r_receb" data-source="rec_resumo" data-field="recebido_valor" data-row="0">—</p>
-        <p class="ec-kpi-note"><span data-draw="r_recebq" data-source="rec_resumo" data-field="recebido_qtd" data-row="0">—</span> títulos baixados</p>
+        <p class="ec-kpi-value" data-draw="r_receb">—</p>
+        <p class="ec-kpi-note"><span data-draw="r_recebq">—</span> títulos baixados</p>
       </div>
-      <div class="ec-card" id="kpi-rec-aberto" data-embeddable>
+      <div class="ec-card db-kpi db-saldo">
         <p class="ec-kpi-label">Em aberto (bruto)</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="r_aberto" data-source="rec_resumo" data-field="aberto_bruto" data-row="0">—</p>
-        <p class="ec-kpi-note"><span data-draw="r_abertoq" data-source="rec_resumo" data-field="aberto_qtd" data-row="0">—</span> títulos</p>
+        <p class="ec-kpi-value" data-draw="r_aberto">—</p>
+        <p class="ec-kpi-note"><span data-draw="r_abertoq">—</span> títulos</p>
       </div>
     </div>
     <div class="ec-grid">
-      <div class="ec-card" id="graf-pagador" data-embeddable>
+      <div class="ec-card">
         <h3 class="ec-h2">Por quem paga</h3>
-        <p class="ec-sub">Adquirentes e financeiras, valor bruto. Toque numa barra para filtrar. <span data-draw="r_maior" data-source="rec_resumo" data-field="maior_pagador" data-row="0">—</span> responde por <span data-draw="r_maiorpct" data-source="rec_resumo" data-field="maior_pct" data-row="0">—</span>%.</p>
-        <div class="ec-chart" data-draw="g_pagador" data-source="rec_pagador"></div>
+        <p class="ec-sub">Valor bruto. Toque numa barra para filtrar. <span data-draw="r_maior">—</span> responde por <span data-draw="r_maiorpct">—</span>%.</p>
+        <div class="ec-chart" data-draw="g_pagador"></div>
       </div>
-      <div class="ec-card" id="tabela-rec-empresa" data-embeddable>
+      <div class="ec-card">
         <h3 class="ec-h2">Por empresa</h3>
         <p class="ec-sub">Valor bruto, taxa e o que falta receber, líquido.</p>
         <div class="ec-tablewrap">
-          <table class="ec-table" data-source="rec_empresa" data-row-key="empresa">
-            <thead>
-              <tr>
-                <th data-field="empresa">Empresa</th>
-                <th data-field="qtd" class="ec-num ec-col-qtd">Títulos</th>
-                <th data-field="valor" class="ec-num">Bruto</th>
-                <th data-field="taxa" class="ec-num ec-col-cc">Taxa</th>
-                <th data-field="aberto_liq" class="ec-num">Em aberto líquido</th>
-              </tr>
-            </thead>
+          <table class="ec-table">
+            <thead><tr><th>Empresa</th><th class="ec-num ec-col-qtd">Títulos</th><th class="ec-num">Bruto</th><th class="ec-num ec-col-cc">Taxa</th><th class="ec-num">Em aberto líquido</th></tr></thead>
             <tbody data-draw="t_recemp"></tbody>
           </table>
         </div>
@@ -403,93 +497,42 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     </div>
   </section>
 
-  <section class="ec-card" id="fluxo-caixa" data-embeddable>
-    <h2 class="ec-h2">Saldo Santander por conta</h2>
-    <p class="ec-sub">Saldo por conta em <span data-draw="s_data" data-source="saldo_resumo" data-field="data" data-row="0">—</span>, informado manualmente. Não muda com os filtros.</p>
-    <div class="ec-cash">
-      <div class="ec-cash-figs">
-        <div>
-          <p class="ec-kpi-label">Saldo total</p>
-          <p class="ec-cash-big dash-skeleton" data-draw="s_total" data-source="saldo_resumo" data-field="saldo_total" data-row="0">—</p>
-        </div>
-        <div>
-          <p class="ec-kpi-label">Contas</p>
-          <p class="ec-cash-big dash-skeleton" data-draw="s_contas" data-source="saldo_resumo" data-field="contas" data-row="0">—</p>
-        </div>
-        <p class="ec-kpi-note"><span data-draw="s_maior" data-source="saldo_resumo" data-field="maior_conta" data-row="0">—</span> concentra <span data-draw="s_maiorpct" data-source="saldo_resumo" data-field="maior_pct" data-row="0">—</span>% do saldo.</p>
-      </div>
-      <div class="ec-chart" data-draw="g_saldo" data-source="saldo_contas"></div>
-    </div>
-  </section>
-
-  <section class="ec-section" id="pagar">
-    <h2 class="ec-h1">Contas a pagar</h2>
-    <p class="ec-period">Faturas pagas (data de baixa) de <span data-draw="k_ini" data-source="kpis" data-field="baixa_ini" data-row="0">—</span> a <span data-draw="k_fim" data-source="kpis" data-field="baixa_fim" data-row="0">—</span> · <span data-draw="k_filtro">—</span></p>
-    <p class="ec-lead"><b data-draw="k_topcat" data-source="kpis" data-field="top_categoria" data-row="0">—</b> é a maior categoria, com <b><span data-draw="k_topcatpct" data-source="kpis" data-field="top_categoria_pct" data-row="0">—</span>%</b> do valor pago. O centro de custo <b data-draw="k_topcc" data-source="kpis" data-field="top_cc" data-row="0">—</b> responde por <b><span data-draw="k_topccpct" data-source="kpis" data-field="top_cc_pct" data-row="0">—</span>%</b>, e a empresa com maior desembolso é <b data-draw="k_topemp" data-source="kpis" data-field="top_empresa" data-row="0">—</b> (<span data-draw="k_topempv" data-source="kpis" data-field="top_empresa_valor" data-row="0">—</span>).</p>
-
-    <div class="ec-filters" id="filtros">
-      <label>Portal
-        <select class="dash-select" data-draw="f_portal" data-source="faturas" aria-label="Filtrar por portal"></select>
-      </label>
-      <label>Categoria financeira
-        <select class="dash-select" data-draw="f_categoria" data-source="faturas" aria-label="Filtrar por categoria"></select>
-      </label>
-      <label>Empresa
-        <select class="dash-select" data-draw="f_empresa" data-source="faturas" aria-label="Filtrar por empresa"></select>
-      </label>
-      <label>Centro de custo
-        <select class="dash-select" data-draw="f_cc" data-source="faturas" aria-label="Filtrar por centro de custo"></select>
-      </label>
-      <button type="button" class="ec-btn" id="limpar" hidden>Limpar filtros</button>
-    </div>
-
-    <div class="ec-kpis" id="indicadores">
-      <div class="ec-card" id="kpi-total" data-embeddable>
+  <!-- ===================== A PAGAR ===================== -->
+  <section class="db-aba" data-aba="pagar" role="tabpanel" hidden>
+    <p class="ec-sub db-centro">Faturas pagas (data de baixa) de <span data-draw="k_ini">—</span> a <span data-draw="k_fim">—</span> · <span data-draw="k_filtro">—</span></p>
+    <div class="ec-kpis db-kpis3">
+      <div class="ec-card db-kpi db-saida">
         <p class="ec-kpi-label">Total pago</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="k_total" data-source="kpis" data-field="total" data-row="0">—</p>
+        <p class="ec-kpi-value" data-draw="k_total">—</p>
       </div>
-      <div class="ec-card" id="kpi-faturas" data-embeddable>
+      <div class="ec-card db-kpi db-saida">
         <p class="ec-kpi-label">Faturas pagas</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="k_faturas" data-source="kpis" data-field="faturas" data-row="0">—</p>
+        <p class="ec-kpi-value" data-draw="k_faturas">—</p>
       </div>
-      <div class="ec-card" id="kpi-ticket" data-embeddable>
+      <div class="ec-card db-kpi db-saida">
         <p class="ec-kpi-label">Valor médio por fatura</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="k_ticket" data-source="kpis" data-field="ticket_medio" data-row="0">—</p>
-      </div>
-      <div class="ec-card" id="kpi-empresas" data-embeddable>
-        <p class="ec-kpi-label">Empresas</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="k_empresas" data-source="kpis" data-field="empresas" data-row="0">—</p>
-      </div>
-      <div class="ec-card" id="kpi-centros" data-embeddable>
-        <p class="ec-kpi-label">Centros de custo</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="k_centros" data-source="kpis" data-field="centros" data-row="0">—</p>
-      </div>
-      <div class="ec-card" id="kpi-categorias" data-embeddable>
-        <p class="ec-kpi-label">Categorias</p>
-        <p class="ec-kpi-value dash-skeleton" data-draw="k_categorias" data-source="kpis" data-field="categorias" data-row="0">—</p>
+        <p class="ec-kpi-value" data-draw="k_ticket">—</p>
       </div>
     </div>
-
+    <p class="ec-lead db-lead"><b data-draw="k_topcat">—</b> é a maior categoria, com <b><span data-draw="k_topcatpct">—</span>%</b> do valor pago. O centro de custo <b data-draw="k_topcc">—</b> responde por <b><span data-draw="k_topccpct">—</span>%</b>, e a empresa com maior desembolso é <b data-draw="k_topemp">—</b> (<span data-draw="k_topempv">—</span>). São <span data-draw="k_empresas">—</span> empresas, <span data-draw="k_centros">—</span> centros de custo e <span data-draw="k_categorias">—</span> categorias no recorte.</p>
     <div class="ec-grid">
-      <section class="ec-card" id="graf-categoria" data-embeddable>
+      <section class="ec-card">
         <h3 class="ec-h2">Por categoria financeira</h3>
         <p class="ec-sub">As 10 maiores; as demais somadas. Toque numa barra para filtrar.</p>
-        <div class="ec-chart" data-draw="g_cat" data-source="por_categoria"></div>
+        <div class="ec-chart" data-draw="g_cat"></div>
       </section>
-      <section class="ec-card" id="graf-cc" data-embeddable>
+      <section class="ec-card">
         <h3 class="ec-h2">Por centro de custo</h3>
         <p class="ec-sub">Os 12 maiores; os demais somados. Toque numa barra para filtrar.</p>
-        <div class="ec-chart" data-draw="g_cc" data-source="por_cc"></div>
+        <div class="ec-chart" data-draw="g_cc"></div>
       </section>
     </div>
-
-    <section class="ec-card" id="graf-empresa" data-embeddable>
+    <section class="ec-card">
       <h3 class="ec-h2">Por empresa</h3>
       <p class="ec-sub">Empresa de lançamento da fatura. Toque numa barra para filtrar.</p>
-      <div class="ec-chart" data-draw="g_emp" data-source="por_empresa"></div>
+      <div class="ec-chart" data-draw="g_emp"></div>
     </section>
-
-    <section class="ec-card" id="detalhamento" data-embeddable>
+    <section class="ec-card">
       <div class="ec-tablehead">
         <div>
           <h3 class="ec-h2">Detalhamento: categoria → empresa e centro de custo</h3>
@@ -501,20 +544,34 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
         </div>
       </div>
       <div class="ec-tablewrap">
-        <table class="ec-table" data-source="matriz" data-row-key="chave">
-          <thead>
-            <tr>
-              <th data-field="rotulo">Categoria / Empresa</th>
-              <th data-field="centro_custo" class="ec-col-cc">Centro de custo</th>
-              <th data-field="qtd" class="ec-num ec-col-qtd">Faturas</th>
-              <th data-field="valor" class="ec-num">Valor</th>
-              <th data-field="pct" class="ec-num">% do total</th>
-            </tr>
-          </thead>
+        <table class="ec-table">
+          <thead><tr><th>Categoria / Empresa</th><th class="ec-col-cc">Centro de custo</th><th class="ec-num ec-col-qtd">Faturas</th><th class="ec-num">Valor</th><th class="ec-num">% do total</th></tr></thead>
           <tbody data-draw="t_matriz"></tbody>
         </table>
       </div>
     </section>
+  </section>
+
+  <!-- ===================== SALDOS ===================== -->
+  <section class="db-aba" data-aba="saldos" role="tabpanel" hidden>
+    <div class="ec-card">
+      <h3 class="ec-h2">Saldo Santander por conta</h3>
+      <p class="ec-sub">Saldo por conta em <span data-draw="s_data">—</span>, informado manualmente. Não muda com os filtros.</p>
+      <div class="ec-cash">
+        <div class="ec-cash-figs">
+          <div class="db-kpi db-saldo db-mini">
+            <p class="ec-kpi-label">Saldo total</p>
+            <p class="ec-cash-big" data-draw="s_total">—</p>
+          </div>
+          <div class="db-kpi db-saldo db-mini">
+            <p class="ec-kpi-label">Contas</p>
+            <p class="ec-cash-big" data-draw="s_contas">—</p>
+          </div>
+          <p class="ec-kpi-note"><span data-draw="s_maior">—</span> concentra <span data-draw="s_maiorpct">—</span>% do saldo.</p>
+        </div>
+        <div class="ec-chart" data-draw="g_saldo"></div>
+      </div>
+    </div>
   </section>
 
   <details class="ec-notes" id="notas">
@@ -522,9 +579,9 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     <ul>
       <li>Contas a pagar e a receber foram lidos no Microvix. Contas a pagar: os dois portais (25197 franqueadora e 25227 lojas), todas as empresas, filtro por data de baixa de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span>. Contas a receber: só o portal 25227, todas as empresas, vencimento de <span data-draw="t_rini">—</span> a <span data-draw="t_rfim">—</span>, incluindo os títulos já baixados.</li>
       <li>O saldo projetado começa no saldo Santander informado e soma os títulos a receber em aberto, já descontada a taxa de cartão. Ele não desconta contas a pagar que ainda vão vencer, porque elas não estão nesta base.</li>
-      <li>Os títulos de clientes pessoa física aparecem juntos como “Clientes diretos”; nomes de clientes e fornecedores não foram incluídos.</li>
+      <li>Os títulos de pessoas físicas aparecem juntos como “Colaborador”; nomes de clientes e fornecedores não foram incluídos.</li>
       <li>Empresa é o campo “Empresa” (onde a fatura foi lançada). Os códigos numéricos entre parênteses dos nomes foram retirados para leitura, e “Sistema / Software de TI” foi unificado com “Sistema / Softwares e TI”.</li>
-      <li>O filtro de financeira vale para as entradas previstas, o saldo projetado dia a dia e a seção de contas a receber; o resumo do topo continua com todas as financeiras.</li>
+      <li>O filtro de financeira vale para as entradas previstas, o saldo projetado dia a dia e a aba A receber; os cartões do topo da Visão geral continuam com todas as financeiras.</li>
       <li>Nos gráficos de contas a pagar, cada gráfico respeita os filtros das outras dimensões, mas não o da sua própria, para continuar mostrando a comparação.</li>
     </ul>
   </details>
@@ -994,6 +1051,7 @@ dash.draw('t_recemp', (tb) => window.ecRows(tb, 'rec_empresa', (r) => {
   return tr;
 }));
 
+window.dbPct = (v) => { const c = document.createElement('td'); c.className = 'ec-num db-pct'; const i = document.createElement('i'); i.style.width = Math.max(0, Math.min(100, +v)) + '%'; const t = document.createElement('span'); t.textContent = window.ecPct.format(v) + '%'; c.append(i, t); return c; };
 window.ecOpen = window.ecOpen || new Set();
 window.ecAll = false;
 window.ecInit = false;
@@ -1028,7 +1086,7 @@ dash.draw('t_matriz', (tb) => {
       c1.append(sm);
       tr.append(c1, td(r.centro_custo, 'ec-col-cc'));
     }
-    tr.append(td(window.ecInt.format(r.qtd), 'ec-num ec-col-qtd'), td(B(r.valor), 'ec-num'), td(window.ecPct.format(r.pct) + '%', 'ec-num'));
+    tr.append(td(window.ecInt.format(r.qtd), 'ec-num ec-col-qtd'), td(B(r.valor), 'ec-num'), window.dbPct(r.pct));
     out.push(tr);
   });
   tb.replaceChildren(...out);
@@ -1052,6 +1110,128 @@ window.addEventListener('beforeprint', () => { window.ecAll = true; dash.draw('t
 window.addEventListener('afterprint', () => { window.ecAll = false; dash.draw('t_matriz'); });
 </script>
 
-<script type="module" src="app.js?v=2"></script>
+<script>
+// ---------- Visual dashboard: linha do saldo, etiquetas de filtro, abas e notas dos cartões ----------
+dash.calc('topo_extra', {
+  inputs: ['saldos', 'receber', 'faturas'],
+  title: 'Complementos dos cartões',
+  description: 'Contas, títulos em aberto, faturas pagas e variação do saldo projetado sobre o saldo de hoje (todas as financeiras).',
+  fn: (saldos, receber, faturas) => {
+    const saldo = saldos.reduce((s, r) => s + Number(r.saldo), 0);
+    const ab = receber.filter((r) => r.status === 'Em aberto');
+    const liq = ab.reduce((s, r) => s + Number(r.valor) - Number(r.taxa_cartao), 0);
+    return [{
+      contas: saldos.length,
+      aberto_qtd: ab.reduce((s, r) => s + Number(r.qtd), 0),
+      faturas_qtd: faturas.reduce((s, f) => s + Number(f.qtd), 0),
+      var_pct: saldo ? Math.round(liq / saldo * 1000) / 10 : 0
+    }];
+  }
+});
+
+window.ecLine = function (el) {
+  const st = dash.data('fluxo');
+  if (st.status !== 'ok' || !Array.isArray(st.data)) { el.textContent = '—'; return; }
+  const topo = (dash.data('topo').data || [])[0] || {};
+  let rows = st.data.map((r) => ({ dia: r.dia, saldo: +r.saldo, entradas: +r.entradas }));
+  if (topo.saldo_data && (!rows.length || topo.saldo_data <= rows[0].dia)) rows.unshift({ dia: 'inicio', data: topo.saldo_data, saldo: +topo.saldo_hoje, entradas: 0, inicio: true });
+  if (rows.length < 2) { el.replaceChildren(window.ecMsg('Sem entradas previstas neste recorte.')); return; }
+  const W = Math.max(260, el.clientWidth || 600), H = 260, ml = 70, mr = 14, mt = 14, mb = 28;
+  const svg = d3.create('svg').attr('role', 'img').attr('aria-label', 'Linha do saldo projetado por dia').attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
+  const tip = document.createElement('div'); tip.className = 'ec-tip'; tip.hidden = true;
+  el.replaceChildren(svg.node(), tip);
+  const x = d3.scalePoint().domain(rows.map((r) => r.dia)).range([ml, W - mr]);
+  const lo = d3.min(rows, (r) => r.saldo), hi = d3.max(rows, (r) => r.saldo), pad = (hi - lo) * 0.08 || hi * 0.02 || 1;
+  const y = d3.scaleLinear().domain([lo - pad, hi + pad]).nice(4).range([H - mb, mt]);
+  const gid = 'dbg' + Math.random().toString(36).slice(2, 8);
+  const grad = svg.append('defs').append('linearGradient').attr('id', gid).attr('x1', 0).attr('x2', 0).attr('y1', 0).attr('y2', 1);
+  grad.append('stop').attr('offset', '0%').style('stop-color', 'var(--ec-bar)').style('stop-opacity', 0.28);
+  grad.append('stop').attr('offset', '100%').style('stop-color', 'var(--ec-bar)').style('stop-opacity', 0);
+  y.ticks(4).forEach((t) => {
+    svg.append('line').attr('class', 'db-gridline').attr('x1', ml).attr('x2', W - mr).attr('y1', y(t)).attr('y2', y(t));
+    svg.append('text').attr('x', ml - 8).attr('y', y(t)).attr('dy', '0.35em').attr('text-anchor', 'end').text(window.ecShort(t));
+  });
+  const step = Math.max(1, Math.ceil(34 / ((W - ml - mr) / Math.max(1, rows.length - 1))));
+  rows.forEach((r, i) => { if (i % step === 0 || i === rows.length - 1) svg.append('text').attr('x', x(r.dia)).attr('y', H - 8).attr('text-anchor', 'middle').text(r.inicio ? 'Hoje' : window.ecDia(r.dia)); });
+  svg.append('path').datum(rows).attr('d', d3.area().x((r) => x(r.dia)).y0(H - mb).y1((r) => y(r.saldo)).curve(d3.curveMonotoneX)).style('fill', `url(#${gid})`);
+  svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.dia)).y((r) => y(r.saldo)).curve(d3.curveMonotoneX)).style('fill', 'none').style('stroke', 'var(--ec-bar)').style('stroke-width', 2.5);
+  const guia = svg.append('line').attr('y1', mt).attr('y2', H - mb).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3').style('opacity', 0);
+  const ponto = svg.append('circle').attr('r', 5).style('fill', 'var(--color-panel)').style('stroke', 'var(--ec-bar)').style('stroke-width', 2.5).style('opacity', 0);
+  const ult = rows[rows.length - 1];
+  svg.append('circle').attr('cx', x(ult.dia)).attr('cy', y(ult.saldo)).attr('r', 4).style('fill', 'var(--ec-bar)');
+  svg.append('rect').attr('x', ml).attr('y', 0).attr('width', W - ml - mr).attr('height', H).style('fill', 'transparent')
+    .on('mousemove', (ev) => {
+      const [px] = d3.pointer(ev);
+      let i = 0, best = Infinity;
+      rows.forEach((r, k) => { const dx = Math.abs(x(r.dia) - px); if (dx < best) { best = dx; i = k; } });
+      const r = rows[i];
+      guia.attr('x1', x(r.dia)).attr('x2', x(r.dia)).style('opacity', 1);
+      ponto.attr('cx', x(r.dia)).attr('cy', y(r.saldo)).style('opacity', 1);
+      const a = document.createElement('div'); a.textContent = r.inicio ? 'Saldo de hoje (' + window.ecDate(r.data) + ')' : window.ecDate(r.dia); a.style.fontWeight = 'var(--cds-font-weight-medium)';
+      const b = document.createElement('div'); b.textContent = 'Saldo: ' + window.ecBRL.format(r.saldo);
+      const c = document.createElement('div'); c.className = 'ec-tip-muted'; c.textContent = r.inicio ? 'Ponto de partida' : 'Entradas do dia: ' + window.ecBRL.format(r.entradas);
+      tip.replaceChildren(a, b, c); tip.hidden = false;
+      const tw = tip.offsetWidth, cx = x(r.dia);
+      tip.style.left = Math.max(0, Math.min(cx + 12, el.clientWidth - tw)) + 'px';
+      tip.style.top = Math.max(0, y(r.saldo) - 70) + 'px';
+    })
+    .on('mouseleave', () => { tip.hidden = true; guia.style('opacity', 0); ponto.style('opacity', 0); });
+};
+dash.draw('g_linha', (el) => window.ecLine(el));
+
+dash.draw('n_contas', (el) => window.ecTxt(el, 'topo_extra', (r) => window.ecInt.format(r.contas) + ' contas'));
+dash.draw('n_aberto', (el) => window.ecTxt(el, 'topo_extra', (r) => window.ecInt.format(r.aberto_qtd) + ' títulos em aberto'));
+dash.draw('n_pagas', (el) => window.ecTxt(el, 'topo_extra', (r) => window.ecInt.format(r.faturas_qtd) + ' faturas pagas'));
+dash.draw('n_proj', (el) => {
+  const r = (dash.data('topo_extra').data || [])[0];
+  if (!r) { el.textContent = '—'; return; }
+  const up = document.createElement('span'); up.className = 'up'; up.textContent = (r.var_pct >= 0 ? '+' : '') + window.ecPct.format(r.var_pct) + '%';
+  el.replaceChildren(up, document.createTextNode(' sobre o saldo de hoje · sem contas a pagar futuras'));
+});
+dash.draw('n_taxa', (el) => window.ecTxt(el, 'rec_resumo', (r) => (r.bruto ? window.ecPct.format(r.taxa / r.bruto * 100) : '0,0') + '% do valor bruto'));
+
+// Etiquetas dos filtros ativos (clique no ✕ remove)
+const DB_ROTULOS = { pagador: 'Financeira', portal: 'Portal', categoria: 'Categoria', empresa: 'Empresa', centro_custo: 'Centro de custo' };
+dash.draw('chips', (el) => {
+  const p = dash.params();
+  const ativos = Object.keys(DB_ROTULOS).filter((k) => p[k]);
+  const out = ativos.map((k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'db-chip'; b.title = 'Remover filtro';
+    const t = document.createElement('b'); t.textContent = DB_ROTULOS[k] + ':';
+    const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.setAttribute('aria-hidden', 'true');
+    b.append(t, document.createTextNode(' ' + p[k]), x);
+    b.onclick = () => dash.setParams({ [k]: null });
+    return b;
+  });
+  if (ativos.length > 1) {
+    const l = document.createElement('button'); l.type = 'button'; l.className = 'db-chip db-chip-limpar'; l.textContent = 'Limpar todos';
+    l.onclick = () => dash.resetParams(); out.push(l);
+  }
+  el.replaceChildren(...out);
+});
+
+// Botão "Filtros" (celular): abre e fecha a lista de filtros e mostra quantos estão ativos
+document.querySelectorAll('.db-ftoggle').forEach((b) => b.addEventListener('click', () => {
+  const s = b.closest('.db-sticky'); const abre = !s.classList.contains('abre');
+  s.classList.toggle('abre', abre); b.setAttribute('aria-expanded', String(abre));
+}));
+dash.draw('fcount', (el) => { const p = dash.params(); const n = Object.keys(DB_ROTULOS).filter((k) => p[k]).length; el.textContent = n ? String(n) : ''; });
+
+// Abas (guarda a aba no endereço, ex.: #pagar)
+window.dbAba = function (nome, rolar) {
+  const abas = Array.from(document.querySelectorAll('[data-aba]'));
+  if (!abas.some((a) => a.dataset.aba === nome)) nome = 'geral';
+  abas.forEach((a) => { a.hidden = a.dataset.aba !== nome; });
+  document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
+  document.querySelectorAll('[data-abas]').forEach((f) => { f.hidden = !f.dataset.abas.split(' ').includes(nome); });
+  if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
+  dash._render();
+  if (rolar) { const s = document.querySelector('.db-sticky'); if (s && s.getBoundingClientRect().top < 0) window.scrollTo({ top: window.scrollY + s.getBoundingClientRect().top + 1 }); }
+};
+document.querySelectorAll('[data-aba-btn]').forEach((b) => b.addEventListener('click', () => window.dbAba(b.dataset.abaBtn, true)));
+window.dbAba((location.hash || '').slice(1), false);
+</script>
+
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

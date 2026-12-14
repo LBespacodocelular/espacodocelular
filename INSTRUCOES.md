@@ -62,7 +62,7 @@ Uma linha por combinação de empresa + pagador + vencimento + status. Só o por
 | Campo | Regra |
 |---|---|
 | `empresa` | Empresa (loja) do título, sem código entre parênteses |
-| `pagador` | Adquirente ou financeira que paga (ex.: `Getnet`, `Stone`, `Aiva`). Clientes pessoa física juntos como `Clientes diretos`. Nunca nome de cliente |
+| `pagador` | Adquirente ou financeira que paga (ex.: `Getnet`, `Stone`, `Aiva`). Clientes pessoa física juntos como `Colaborador` (o site também mostra o antigo "Clientes diretos" como "Colaborador"). Nunca nome de cliente |
 | `vencimento` | `AAAA-MM-DD` |
 | `status` | Exatamente `Em aberto` ou `Recebido` (título já baixado) |
 | `valor` | Soma do valor bruto dos títulos |

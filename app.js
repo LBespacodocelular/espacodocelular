@@ -1,5 +1,5 @@
 // Login, aprovação de usuários e carregamento dos dados do relatório.
-import { app, ADMIN_EMAIL } from "./firebase-config.js?v=2";
+import { app, ADMIN_EMAIL } from "./firebase-config.js?v=3";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, sendEmailVerification, updatePassword, updateProfile, signOut
@@ -7,7 +7,7 @@ import {
 import {
   getFirestore, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { lerRelatorio } from "./dados.js?v=2";
+import { lerRelatorio } from "./dados.js?v=3";
 
 const auth = getAuth(app);
 auth.languageCode = 'pt';

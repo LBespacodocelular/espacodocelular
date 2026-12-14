@@ -1,5 +1,5 @@
 // Página de administração: aprovação de cadastros, criação de usuários e publicação dos dados.
-import { app, firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js?v=2";
+import { app, firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js?v=3";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signOut, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword
@@ -7,7 +7,7 @@ import {
 import {
   getFirestore, collection, getDocsFromServer, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { validarDados, gravarRelatorio } from "./dados.js?v=2";
+import { validarDados, gravarRelatorio } from "./dados.js?v=3";
 
 const auth = getAuth(app);
 auth.languageCode = 'pt';
