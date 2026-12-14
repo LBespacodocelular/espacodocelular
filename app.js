@@ -1,5 +1,5 @@
 // Login, aprovação de usuários e carregamento dos dados do relatório.
-import { app, ADMIN_EMAIL } from "./firebase-config.js?v=1";
+import { app, ADMIN_EMAIL } from "./firebase-config.js?v=2";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, sendEmailVerification, updatePassword, updateProfile, signOut
@@ -7,7 +7,7 @@ import {
 import {
   getFirestore, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { lerRelatorio } from "./dados.js?v=1";
+import { lerRelatorio } from "./dados.js?v=2";
 
 const auth = getAuth(app);
 auth.languageCode = 'pt';
@@ -162,8 +162,10 @@ async function abrirRelatorio(user, admin) {
   const r = await lerRelatorio(db);
   $('#usuario-email').textContent = user.email;
   $('#link-admin').hidden = !admin;
-  if (!r) {
-    $('[data-tela="erro"] [data-erro]').textContent = admin
+  if (!r || !Array.isArray(r.dados.receber)) {
+    $('[data-tela="erro"] [data-erro]').textContent = r
+      ? (admin ? 'Os dados publicados estão no formato antigo. Abra a Administração e publique o arquivo no formato novo (faturas, receber e saldos).' : 'Os dados estão sendo atualizados. Tente de novo em instantes.')
+      : admin
       ? 'Ainda não há dados publicados. Abra a Administração e importe o arquivo de dados.'
       : 'Ainda não há dados publicados. Tente mais tarde.';
     mostrar('mostra-auth', 'erro');
@@ -180,10 +182,10 @@ function rodape(r) {
   const d = (s) => { const p = String(s || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : '—'; };
   const res = r.meta.resumo || {};
   const quando = r.meta.atualizadoEm && r.meta.atualizadoEm.toDate ? r.meta.atualizadoEm.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-  const np = (res.portais || []).length;
   $('#ec-foot').textContent =
-    `Faturas pagas de ${d(res.baixa_ini)} a ${d(res.baixa_fim)} (${np} ${np === 1 ? 'portal' : 'portais'}) · ` +
-    `Saldos Santander em ${d(res.saldo_data)} · Dados atualizados em ${quando}.`;
+    `Contas a pagar: baixas de ${d(res.baixa_ini)} a ${d(res.baixa_fim)} · ` +
+    `Contas a receber: vencimentos de ${d(res.venc_ini)} a ${d(res.venc_fim)} · ` +
+    `Saldos Santander em ${d(res.saldo_data)} · Dados publicados em ${quando}.`;
 }
 
 onAuthStateChanged(auth, rota);

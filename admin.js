@@ -1,5 +1,5 @@
 // Página de administração: aprovação de cadastros, criação de usuários e publicação dos dados.
-import { app, firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js?v=1";
+import { app, firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js?v=2";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signOut, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword
@@ -7,7 +7,7 @@ import {
 import {
   getFirestore, collection, getDocsFromServer, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { validarDados, gravarRelatorio } from "./dados.js?v=1";
+import { validarDados, gravarRelatorio } from "./dados.js?v=2";
 
 const auth = getAuth(app);
 auth.languageCode = 'pt';
@@ -118,7 +118,10 @@ async function carregarResumoAtual() {
     const m = await getDocFromServer(doc(db, 'relatorio', 'atual'));
     if (!m.exists()) { $('#dados-atuais').textContent = 'Dados publicados: nenhum ainda.'; return; }
     const r = m.data().resumo || {};
-    $('#dados-atuais').textContent = `Dados publicados: ${r.faturas} faturas (${brl.format(r.total || 0)}), baixas de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)}; ${r.contas} contas Santander em ${dt(r.saldo_data)}. Atualizado em ${quando(m.data().atualizadoEm)} por ${m.data().atualizadoPor || '—'}.`;
+    const pub = `Atualizado em ${quando(m.data().atualizadoEm)} por ${m.data().atualizadoPor || '—'}.`;
+    $('#dados-atuais').textContent = r.receber_bruto === undefined
+      ? `Dados publicados no formato antigo (${r.faturas} faturas). Publique o arquivo novo. ${pub}`
+      : `Dados publicados: pago ${brl.format(r.pago_total)} em ${r.pago_faturas} faturas (baixas de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)}); a receber ${brl.format(r.receber_bruto)} bruto, ${brl.format(r.receber_aberto_liq)} em aberto líquido (vencimentos de ${dt(r.venc_ini)} a ${dt(r.venc_fim)}); saldo ${brl.format(r.saldo_total)} em ${r.contas} contas em ${dt(r.saldo_data)}. ${pub}`;
   } catch (e) { $('#dados-atuais').textContent = 'Erro ao ler os dados publicados: ' + e.message; }
 }
 
@@ -139,7 +142,7 @@ function conferir() {
   validado = v.ok ? v : null;
   const r = v.resumo;
   $('#previa-resumo').textContent = r
-    ? `Conferência: ${r.faturas} faturas, total ${brl.format(r.total)}, baixas de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)}, portais: ${r.portais.join(', ')}. Saldos: ${r.contas} contas, ${brl.format(r.saldo_total)} em ${dt(r.saldo_data)}.`
+    ? `Conferência: CONTAS A PAGAR ${brl.format(r.pago_total)} em ${r.pago_faturas} faturas, baixas de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)} (${r.portais.join(', ')}). CONTAS A RECEBER ${brl.format(r.receber_bruto)} bruto em ${r.receber_titulos} títulos, ${brl.format(r.receber_aberto_liq)} em aberto líquido, vencimentos de ${dt(r.venc_ini)} a ${dt(r.venc_fim)}. SALDOS ${brl.format(r.saldo_total)} em ${r.contas} contas, em ${dt(r.saldo_data)}. Saldo projetado: ${brl.format(r.saldo_projetado)}.`
     : '';
   const box = $('#previa-msgs'); box.replaceChildren();
   if (v.erros.length) box.append(el('p', { className: 'msg msg-erro', textContent: 'Corrija antes de publicar:' }), el('ul', { className: 'lista-msg' }, ...v.erros.map((t) => el('li', { textContent: t }))));

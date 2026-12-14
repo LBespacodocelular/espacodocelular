@@ -8,10 +8,17 @@ import {
 //   relatorio/atual            -> { versao, partes, resumo, atualizadoEm, atualizadoPor }
 //   relatorio/atual/partes/p0  -> { json: "...pedaço..." }
 const TAM_PARTE = 300000; // caracteres por pedaço (folga para acentos)
-const CAMPOS_FATURA = ['id', 'portal', 'categoria', 'empresa', 'centro_custo', 'valor', 'vencimento', 'data_baixa'];
-const CAMPOS_SALDO = ['conta', 'saldo', 'data'];
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_NUM = /^-?\d+(\.\d+)?$/;
+const RE_INT = /^\d+$/;
+const STATUS_RECEBER = ['Em aberto', 'Recebido'];
+
+// Campos de cada lista e o tipo de cada um: texto, data (AAAA-MM-DD), num (1234.56) ou int (inteiro >= 1).
+const ESQUEMA = {
+  faturas: { nome: 'Fatura', campos: { portal: 'texto', empresa: 'texto', centro_custo: 'texto', categoria: 'texto', data_baixa: 'data', valor: 'num', qtd: 'int' } },
+  receber: { nome: 'Recebível', campos: { empresa: 'texto', pagador: 'texto', vencimento: 'data', status: 'status', valor: 'num', taxa_cartao: 'num', qtd: 'int' } },
+  saldos: { nome: 'Saldo', campos: { conta: 'texto', saldo: 'num', data: 'data' } }
+};
 
 export async function lerRelatorio(db) {
   const meta = await getDocFromServer(doc(db, 'relatorio', 'atual'));
@@ -32,56 +39,70 @@ export function validarDados(entrada) {
   if (typeof d === 'string') {
     try { d = JSON.parse(d); } catch (e) { return { ok: false, erros: ['O arquivo não é um JSON válido: ' + e.message], avisos }; }
   }
-  if (!d || typeof d !== 'object') return { ok: false, erros: ['O JSON precisa ser um objeto com "faturas" e "saldos".'], avisos };
-  if (!Array.isArray(d.faturas) || !d.faturas.length) erros.push('"faturas" precisa ser uma lista com pelo menos uma fatura.');
-  if (!Array.isArray(d.saldos)) erros.push('"saldos" precisa ser uma lista (pode ser vazia).');
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, erros: ['O JSON precisa ser um objeto com "faturas", "receber" e "saldos".'], avisos };
+  Object.keys(ESQUEMA).forEach((k) => { if (!Array.isArray(d[k])) erros.push(`"${k}" precisa existir e ser uma lista (pode ser vazia).`); });
+  const extrasTopo = Object.keys(d).filter((k) => !ESQUEMA[k]);
+  if (extrasTopo.length) avisos.push('Listas ignoradas: ' + extrasTopo.join(', ') + '.');
   if (erros.length) return { ok: false, erros, avisos };
 
   const lim = (arr) => arr.length > 15 ? arr.slice(0, 15).concat('… e mais ' + (arr.length - 15) + ' problema(s).') : arr;
-  const fe = [];
-  const faturas = d.faturas.map((f, i) => {
-    const n = i + 1, o = {};
-    CAMPOS_FATURA.forEach((c) => {
-      const v = f == null ? undefined : f[c];
-      if (v === undefined || v === null || String(v).trim() === '') { fe.push(`Fatura ${n}: campo "${c}" vazio.`); o[c] = ''; return; }
-      o[c] = String(v).trim();
+  const dados = {};
+  Object.entries(ESQUEMA).forEach(([lista, esq]) => {
+    const pe = [];
+    dados[lista] = d[lista].map((linha, i) => {
+      const n = `${esq.nome} ${i + 1}`, o = {};
+      Object.entries(esq.campos).forEach(([c, tipo]) => {
+        const v = linha == null ? undefined : linha[c];
+        if (v === undefined || v === null || String(v).trim() === '') { pe.push(`${n}: campo "${c}" vazio.`); o[c] = ''; return; }
+        const s = String(v).trim(); o[c] = s;
+        if (tipo === 'data' && !RE_DATA.test(s)) pe.push(`${n}: ${c} "${s}" fora do formato AAAA-MM-DD.`);
+        if (tipo === 'num' && !RE_NUM.test(s)) pe.push(`${n}: ${c} "${s}" fora do formato (ponto decimal, sem R$ e sem milhar: 1234.56).`);
+        if (tipo === 'int' && (!RE_INT.test(s) || Number(s) < 1)) pe.push(`${n}: ${c} "${s}" precisa ser um número inteiro a partir de 1.`);
+        if (tipo === 'status' && !STATUS_RECEBER.includes(s)) pe.push(`${n}: status "${s}" inválido (use exatamente "Em aberto" ou "Recebido").`);
+      });
+      const extras = Object.keys(linha || {}).filter((k) => !esq.campos[k]);
+      if (extras.length && i === 0) avisos.push(`Campos ignorados em ${lista}: ${extras.join(', ')}.`);
+      return o;
     });
-    if (o.valor && !RE_NUM.test(o.valor)) fe.push(`Fatura ${n}: valor "${o.valor}" fora do formato (use ponto decimal, sem R$ e sem milhar: 1234.56).`);
-    ['vencimento', 'data_baixa'].forEach((c) => { if (o[c] && !RE_DATA.test(o[c])) fe.push(`Fatura ${n}: ${c} "${o[c]}" fora do formato AAAA-MM-DD.`); });
-    const extras = Object.keys(f || {}).filter((k) => !CAMPOS_FATURA.includes(k));
-    if (extras.length && i === 0) avisos.push('Campos ignorados nas faturas: ' + extras.join(', ') + '.');
-    return o;
+    erros.push(...lim(pe));
+    if (!dados[lista].length) avisos.push(`A lista "${lista}" está vazia: a parte correspondente do relatório ficará sem dados.`);
   });
-  const se = [];
-  const saldos = d.saldos.map((s, i) => {
-    const n = i + 1, o = {};
-    CAMPOS_SALDO.forEach((c) => {
-      const v = s == null ? undefined : s[c];
-      if (v === undefined || v === null || String(v).trim() === '') { se.push(`Saldo ${n}: campo "${c}" vazio.`); o[c] = ''; return; }
-      o[c] = String(v).trim();
-    });
-    if (o.saldo && !RE_NUM.test(o.saldo)) se.push(`Saldo ${n}: saldo "${o.saldo}" fora do formato (use ponto decimal: 1234.56).`);
-    if (o.data && !RE_DATA.test(o.data)) se.push(`Saldo ${n}: data "${o.data}" fora do formato AAAA-MM-DD.`);
-    return o;
-  });
-  erros.push(...lim(fe), ...lim(se));
-  const ids = new Set(); let dup = 0;
-  faturas.forEach((f) => { const k = f.portal + '|' + f.id; if (ids.has(k)) dup++; ids.add(k); });
-  if (dup) avisos.push(dup + ' fatura(s) com id repetido dentro do mesmo portal. Confira se não há linhas duplicadas.');
-  if (!saldos.length) avisos.push('Nenhum saldo informado: o bloco do Santander ficará vazio.');
 
-  const datas = faturas.map((f) => f.data_baixa).filter((x) => RE_DATA.test(x)).sort();
+  const neg = (lista, campo) => dados[lista].filter((x) => Number(x[campo]) < 0).length;
+  if (neg('faturas', 'valor')) avisos.push(neg('faturas', 'valor') + ' fatura(s) com valor negativo.');
+  if (neg('receber', 'valor') || neg('receber', 'taxa_cartao')) avisos.push('Há recebíveis com valor ou taxa negativos.');
+  const dupF = dados.faturas.length - new Set(dados.faturas.map((f) => [f.portal, f.empresa, f.centro_custo, f.categoria, f.data_baixa].join('|'))).size;
+  if (dupF) avisos.push(dupF + ' linha(s) de faturas repetem portal + empresa + centro de custo + categoria + data de baixa (deveriam vir somadas numa linha só).');
+  const dupR = dados.receber.length - new Set(dados.receber.map((r) => [r.empresa, r.pagador, r.vencimento, r.status].join('|'))).size;
+  if (dupR) avisos.push(dupR + ' linha(s) de receber repetem empresa + pagador + vencimento + status (deveriam vir somadas numa linha só).');
+  const datasSaldo = new Set(dados.saldos.map((s) => s.data));
+  if (datasSaldo.size > 1) avisos.push('Os saldos têm datas diferentes: ' + Array.from(datasSaldo).sort().join(', ') + '.');
+
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const soma = (rows, c) => rows.reduce((s, x) => s + (Number(x[c]) || 0), 0);
+  const ord = (arr) => arr.filter((x) => RE_DATA.test(x)).sort();
+  const baixas = ord(dados.faturas.map((f) => f.data_baixa));
+  const venc = ord(dados.receber.map((r) => r.vencimento));
+  const aberto = dados.receber.filter((r) => r.status === 'Em aberto');
+  const saldoTotal = soma(dados.saldos, 'saldo');
+  const aRecLiq = soma(aberto, 'valor') - soma(aberto, 'taxa_cartao');
   const resumo = {
-    faturas: faturas.length,
-    total: Math.round(faturas.reduce((s, f) => s + (Number(f.valor) || 0), 0) * 100) / 100,
-    portais: Array.from(new Set(faturas.map((f) => f.portal))).sort(),
-    baixa_ini: datas[0] || '',
-    baixa_fim: datas[datas.length - 1] || '',
-    contas: saldos.length,
-    saldo_total: Math.round(saldos.reduce((s, x) => s + (Number(x.saldo) || 0), 0) * 100) / 100,
-    saldo_data: saldos.map((s) => s.data).filter((x) => RE_DATA.test(x)).sort().pop() || ''
+    pago_total: r2(soma(dados.faturas, 'valor')),
+    pago_faturas: soma(dados.faturas, 'qtd'),
+    portais: Array.from(new Set(dados.faturas.map((f) => f.portal))).sort(),
+    baixa_ini: baixas[0] || '',
+    baixa_fim: baixas[baixas.length - 1] || '',
+    receber_bruto: r2(soma(dados.receber, 'valor')),
+    receber_titulos: soma(dados.receber, 'qtd'),
+    receber_aberto_liq: r2(aRecLiq),
+    venc_ini: venc[0] || '',
+    venc_fim: venc[venc.length - 1] || '',
+    contas: dados.saldos.length,
+    saldo_total: r2(saldoTotal),
+    saldo_data: ord(dados.saldos.map((s) => s.data)).pop() || '',
+    saldo_projetado: r2(saldoTotal + aRecLiq)
   };
-  return { ok: !erros.length, erros, avisos, dados: { faturas, saldos }, resumo };
+  return { ok: !erros.length, erros, avisos, dados, resumo };
 }
 
 // Grava de uma vez só (lote atômico): ninguém vê o relatório pela metade.

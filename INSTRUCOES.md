@@ -1,44 +1,39 @@
-# INSTRUÇÕES – Relatório de faturas pagas (diretoria)
+# INSTRUÇÕES – Relatório diário de caixa
 
-Este arquivo é a referência para **qualquer atualização** do site. Quem for atualizar (pessoa ou Claude) deve seguir este formato à risca para não quebrar o relatório.
+Este arquivo é a referência para **qualquer atualização** do site. Quem for atualizar (pessoa ou Claude) deve seguir este formato à risca para não quebrar o relatório. O prompt pronto para gerar o arquivo de dados está em `PROMPT-GERAR-DADOS.md`.
 
 ## Regra nº 1: dados financeiros nunca vão para o GitHub
 
 - Os dados ficam **somente no Firestore** (projeto Firebase `espacodocelular`), protegidos por login e por aprovação.
-- **Não** coloque `dados.json`, planilhas, CSVs ou valores dentro deste repositório nem dentro do `index.html`. Mesmo com o repositório privado, o site publicado e os arquivos dele são públicos.
+- **Não** coloque arquivos de dados (`.json`, planilhas, CSVs) nem valores dentro deste repositório ou do `index.html`. O repositório é público.
 - O arquivo de dados é montado fora do repositório e publicado pela página **Administração** do site (`admin.html`), logado como `informatica@espacodocelular.com.br`.
 
 ## Arquivos do repositório
 
 | Arquivo | Função |
 |---|---|
-| `index.html` | Relatório (gráficos, filtros, tabela) + telas de login, cadastro, aguardando aprovação e criação de senha. Não contém dados. |
+| `index.html` | Relatório (fluxo diário, contas a receber, saldo por conta, contas a pagar) + telas de login, cadastro, aguardando aprovação e criação de senha. Não contém dados. |
 | `app.js` | Login e regras de acesso no navegador; busca os dados no Firestore e entrega ao relatório. |
 | `admin.html` / `admin.js` | Aprovar/recusar/bloquear cadastros, criar usuários com senha temporária e publicar dados novos. |
 | `dados.js` | Validação do formato e leitura/gravação no Firestore. |
 | `firebase-config.js` | Configuração do Firebase e e-mail do administrador. |
 | `auth.css` | Visual das telas de login. |
 | `firestore.rules` | Cópia das regras de segurança publicadas no console do Firebase. Se alterar aqui, publique no console também. |
+| `PROMPT-GERAR-DADOS.md` | Prompt para gerar o arquivo de dados a partir do Microvix. |
 
 Firebase carregado pela CDN oficial (`https://www.gstatic.com/firebasejs/13.5.0/...`) em `<script type="module">`; não há npm nem build.
 
 ## Formato do arquivo de dados (JSON)
 
-Um objeto com duas listas: `faturas` e `saldos`.
+Um objeto com **exatamente três listas**: `faturas`, `receber` e `saldos`. Todos os valores vão como texto. Números com ponto decimal, sem `R$` e sem separador de milhar (`1234.56`). Datas no formato `AAAA-MM-DD`.
 
 ```json
 {
   "faturas": [
-    {
-      "id": "1",
-      "portal": "Espaço do Celular",
-      "categoria": "Tarifa Bancária",
-      "empresa": "Itajaí SC",
-      "centro_custo": "Loja - Navegantes (SC)",
-      "valor": "2.8",
-      "vencimento": "2026-12-07",
-      "data_baixa": "2026-12-07"
-    }
+    { "portal": "Espaço do Celular", "empresa": "Itajaí SC", "centro_custo": "Loja - Itajai (SC)", "categoria": "Tarifa Bancária", "data_baixa": "2026-12-01", "valor": "7.5", "qtd": "1" }
+  ],
+  "receber": [
+    { "empresa": "Navegantes", "pagador": "Acreditacred", "vencimento": "2026-12-14", "status": "Em aberto", "valor": "6365", "taxa_cartao": "0", "qtd": "6" }
   ],
   "saldos": [
     { "conta": "Itajaí", "saldo": "74882.04", "data": "2026-12-14" }
@@ -46,52 +41,69 @@ Um objeto com duas listas: `faturas` e `saldos`.
 }
 ```
 
-### `faturas`: uma linha por fatura com status **Pago**
+### `faturas`: contas a pagar já pagas, **somadas** por dia
 
-| Campo | Tipo | Formato / regra | Origem na planilha "Faturas a Pagar" |
-|---|---|---|---|
-| `id` | texto | Número da linha/fatura, único dentro do portal | sequencial |
-| `portal` | texto | Hoje: `Espaço do Celular` ou `Conect / Franqueadora` (escrever sempre igual) | portal de origem da planilha |
-| `categoria` | texto | Nome da categoria financeira **sem o código numérico entre parênteses** | Categoria financeira |
-| `empresa` | texto | Campo **Empresa** (onde a fatura foi lançada), **não** "Empresa Baixa" | Empresa |
-| `centro_custo` | texto | Sem o código numérico entre parênteses; "Rateado" fica como está | Centro de custo |
-| `valor` | texto numérico | Ponto decimal, sem `R$`, sem separador de milhar: `1234.56` | Valor pago |
-| `vencimento` | data | `AAAA-MM-DD` | Vencimento |
-| `data_baixa` | data | `AAAA-MM-DD` | Data da baixa |
+Uma linha por combinação de portal + empresa + centro de custo + categoria + data de baixa.
 
-### `saldos`: uma linha por conta Santander
+| Campo | Regra |
+|---|---|
+| `portal` | `Espaço do Celular` (portal 25227, lojas) ou `Conect / Franqueadora` (portal 25197), escrito sempre igual |
+| `empresa` | Campo **Empresa** (onde a fatura foi lançada), **não** "Empresa Baixa"; sem código numérico entre parênteses |
+| `centro_custo` | Sem código numérico entre parênteses; "Rateado" fica como está |
+| `categoria` | Categoria financeira sem código entre parênteses; "Sistema / Software de TI" vira "Sistema / Softwares e TI" |
+| `data_baixa` | Data da baixa (pagamento), `AAAA-MM-DD` |
+| `valor` | Soma do valor pago das faturas da linha |
+| `qtd` | Quantidade de faturas somadas na linha (inteiro ≥ 1) |
 
-| Campo | Tipo | Formato |
-|---|---|---|
-| `conta` | texto | Nome da conta/loja (ex.: `Itajaí`, `Conect Imp e Exp`) |
-| `saldo` | texto numérico | Ponto decimal, sem `R$`: `74882.04` |
-| `data` | data | `AAAA-MM-DD`, data do saldo informado |
+### `receber`: contas a receber, **somadas** por dia
 
-Regras gerais:
-- Números e datas podem vir como texto ou número, mas **sempre** no padrão acima (nada de `1.234,56` ou `07/12/2026`). A página Administração recusa o arquivo e diz a linha com problema.
-- Campos extras são ignorados; campos faltando ou vazios bloqueiam a publicação.
-- Cada publicação **substitui** todo o conjunto (não soma ao anterior). Para acumular períodos, envie todas as faturas do período desejado.
-- O rodapé do site (período, data dos saldos, data da atualização) é calculado automaticamente a partir dos dados.
+Uma linha por combinação de empresa + pagador + vencimento + status. Só o portal 25227 (lojas).
+
+| Campo | Regra |
+|---|---|
+| `empresa` | Empresa (loja) do título, sem código entre parênteses |
+| `pagador` | Adquirente ou financeira que paga (ex.: `Getnet`, `Stone`, `Aiva`). Clientes pessoa física juntos como `Clientes diretos`. Nunca nome de cliente |
+| `vencimento` | `AAAA-MM-DD` |
+| `status` | Exatamente `Em aberto` ou `Recebido` (título já baixado) |
+| `valor` | Soma do valor bruto dos títulos |
+| `taxa_cartao` | Soma da taxa de cartão descontada (`0` quando não há) |
+| `qtd` | Quantidade de títulos somados (inteiro ≥ 1) |
+
+### `saldos`: saldo Santander por conta (informado manualmente)
+
+| Campo | Regra |
+|---|---|
+| `conta` | Nome da conta, sempre igual entre os dias (ex.: `Itajaí`, `Conect Imp e Exp`) |
+| `saldo` | Saldo da conta |
+| `data` | Data do saldo, `AAAA-MM-DD` (a mesma para todas as contas) |
+
+### O que o site calcula sozinho
+
+- **Saldo projetado** = soma dos saldos + soma de (`valor` − `taxa_cartao`) dos recebíveis `Em aberto`. Não desconta contas a pagar futuras.
+- Períodos mostrados no texto, gráficos, tabela dia a dia e rodapé saem das datas dos próprios dados.
+- Cada publicação **substitui** todo o conjunto.
 
 ## Como atualizar os dados
 
-1. Monte o JSON no formato acima a partir das planilhas (o Claude pode fazer isso: peça "siga o INSTRUCOES.md do repositório").
+1. Gere o JSON com o prompt de `PROMPT-GERAR-DADOS.md`.
 2. Entre no site como administrador → **Administração** → *Atualizar os dados do relatório*.
-3. Escolha o arquivo (ou cole o JSON) → **Conferir** → confira total, quantidade e período → **Publicar no site**.
-4. Quem abrir ou recarregar o relatório vê os dados novos na hora (a leitura é sempre direto do servidor, sem cache).
+3. Escolha o arquivo → confira os totais da **Conferência** com os totais que o gerador informou → **Publicar no site**.
+4. Quem abrir ou recarregar o relatório vê os dados novos na hora.
+
+A página recusa o arquivo se algum campo estiver vazio, fora do formato, com status diferente de `Em aberto`/`Recebido` ou com `qtd` inválido, e diz a linha com problema. Linhas repetidas (que deveriam estar somadas) e saldos com datas diferentes geram aviso.
 
 Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - `relatorio/atual` → `{ versao, partes, resumo, atualizadoEm, atualizadoPor }`
-- `relatorio/atual/partes/p0..pN` → `{ json: "<pedaço do JSON>" }` (dividido para nunca passar 1 MB por documento; gravado num lote único, sem estado intermediário).
+- `relatorio/atual/partes/p0..pN` → `{ json: "<pedaço do JSON>" }` (dividido para nunca passar 1 MB por documento; gravado num lote único).
 
 ## Usuários e acesso
 
 - **Autocadastro**: a pessoa cria a conta em "Criar conta" e fica `pendente` até o admin aprovar.
 - **Criado pelo admin**: nasce `aprovado` com senha temporária e `trocarSenha: true`; no 1º login o site exige criar uma senha própria.
-- Situações em `usuarios/{uid}.status`: `pendente`, `aprovado`, `recusado`, `bloqueado`. Só `aprovado` lê os dados (garantido pelas regras do Firestore, não só pela tela).
-- O administrador é o e-mail `informatica@espacodocelular.com.br` com e-mail **verificado** (definido em `firebase-config.js` e em `firestore.rules`). Para trocar o admin, altere os dois e publique as regras.
+- Situações em `usuarios/{uid}.status`: `pendente`, `aprovado`, `recusado`, `bloqueado`. Só `aprovado` lê os dados (garantido pelas regras do Firestore).
+- O administrador é `informatica@espacodocelular.com.br` com e-mail **verificado** (em `firebase-config.js` e `firestore.rules`).
 
 ## Ao alterar o código
 
-- Mantenha os nomes dos campos acima: os cálculos do relatório (`dash.calc(...)` no `index.html`) dependem deles.
-- Ao mudar `app.js`, `admin.js`, `dados.js`, `firebase-config.js` ou `auth.css`, aumente o `?v=N` nas importações/links correspondentes para os navegadores não usarem a versão antiga em cache.
+- Mantenha os nomes dos campos acima: os cálculos do relatório (`dash.calc(...)` no `index.html`) dependem deles. Se o relatório ganhar campos novos, atualize juntos `index.html`, `dados.js` (lista `ESQUEMA`), este arquivo e o `PROMPT-GERAR-DADOS.md`.
+- Ao mudar `app.js`, `admin.js`, `dados.js`, `firebase-config.js` ou `auth.css`, aumente o `?v=N` nas importações/links para os navegadores não usarem a versão antiga em cache.

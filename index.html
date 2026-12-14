@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Faturas pagas – Relatório para a diretoria</title>
-<link rel="stylesheet" href="auth.css?v=1">
+<title>Relatório diário de caixa</title>
+<link rel="stylesheet" href="auth.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <style>
 :root {
@@ -32,18 +32,34 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   background-repeat:no-repeat; background-position:right 12px center; }
 .ec-foot { color:var(--color-fg-muted); font-size:12px; margin-top:24px; }
 </style>
+<style>
+/* Ajustes do site: valores dos cartões sempre inteiros (a fonte diminui para caber, sem "..."). */
+:root { --cds-chart-axis:#cfccc3; }
+@media (prefers-color-scheme: dark) { :root { --cds-chart-axis:#4a4844; } }
+.ec-kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) !important; }
+.ec-kpi-value, .ec-cash-big { white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; }
+</style>
 <script>
 // Núcleo do painel. Os dados NÃO ficam neste arquivo: chegam do Firestore depois do login (ver INSTRUCOES.md).
 (function () {
-  const SRC = window.__SRC = { faturas: [], saldos: [] };
+  const SRC = window.__SRC = { faturas: [], receber: [], saldos: [] };
   const calcs = {}, draws = {}, onDatas = [];
-  const defaults = { portal: '', categoria: '', empresa: '', centro_custo: '' };
+  const defaults = { portal: '', categoria: '', empresa: '', centro_custo: '', pagador: '' };
   let params = Object.assign({}, defaults), cache = {}, pronto = false;
+  // Diminui a fonte dos valores grandes até caberem no cartão.
+  function caber() {
+    document.querySelectorAll('.ec-kpi-value, .ec-cash-big').forEach((el) => {
+      el.style.fontSize = '';
+      let tam = parseFloat(getComputedStyle(el).fontSize) || 28;
+      while (el.scrollWidth > el.clientWidth + 1 && tam > 13) { tam -= 1; el.style.fontSize = tam + 'px'; }
+    });
+  }
   function render() {
     if (!pronto) return;
     cache = {};
     onDatas.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
     Object.keys(draws).forEach((n) => runDraw(n));
+    caber();
   }
   function runDraw(n) {
     document.querySelectorAll('[data-draw="' + n + '"]').forEach((el) => { try { draws[n](el); } catch (e) { console.error(n, e); } });
@@ -68,7 +84,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     setLink() {}, refresh() {},
     // Chamado pelo módulo de login quando os dados chegam do Firestore.
     carregar(dados) {
-      SRC.faturas = dados.faturas || []; SRC.saldos = dados.saldos || [];
+      SRC.faturas = dados.faturas || []; SRC.receber = dados.receber || []; SRC.saldos = dados.saldos || [];
       pronto = true; render();
     },
     _render: render
@@ -88,7 +104,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   <div class="auth-card">
 
     <section data-tela="login">
-      <h1>Relatório da diretoria</h1>
+      <h1>Relatório diário de caixa</h1>
       <p class="auth-sub">Entre com seu e-mail e senha.</p>
       <form id="f-login" novalidate>
         <label class="campo">E-mail<input type="email" name="email" autocomplete="username" required></label>
@@ -231,6 +247,13 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 .ec-cash-figs { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
 .ec-cash-big { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: var(--cds-gap-xs) 0 0; font-variant-numeric: tabular-nums; }
 .ec-cc-inline { display: none; color: var(--color-fg-muted); font-weight: 400; }
+.ec-h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: var(--cds-gap-md) 0 0; line-height: 1.2; }
+.ec-section { display: flex; flex-direction: column; gap: var(--cds-gap-md); scroll-margin-top: 12px; }
+.ec-nav { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); margin-top: var(--cds-gap-md); }
+.ec-nav a { font-size: var(--cds-font-size-caption); color: var(--color-fg); text-decoration: none; border: 1px solid var(--color-border-line); border-radius: 999px; padding: var(--cds-pad-xs) var(--cds-pad-md); background-color: var(--color-panel); }
+.ec-nav a:hover { border-color: var(--color-fg-muted); }
+.ec-cols { min-height: 220px; }
+#fluxo-caixa { scroll-margin-top: 12px; }
 .ec-wrap { container-type: inline-size; }
 @container (max-width: 640px) {
   .ec { gap: var(--cds-gap-md); }
@@ -238,6 +261,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   .ec-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cds-gap-sm); }
   .ec-card { padding: var(--cds-pad-md); }
   .ec-kpi-value { font-size: var(--cds-font-size-heading); white-space: normal; }
+  .ec-h1 { font-size: var(--cds-font-size-heading); }
   .ec-cash { grid-template-columns: 1fr; }
   .ec-cash-big { font-size: var(--cds-font-size-heading); }
   .ec-table .ec-col-cc, .ec-table .ec-col-qtd { display: none; }
@@ -255,57 +279,133 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 <div class="ec-wrap">
 <div class="ec">
   <header id="topo">
-    <h1 class="ec-title">Faturas pagas por categoria, empresa e centro de custo</h1>
-    <p class="ec-period">Baixas de <span data-draw="k_ini" data-source="kpis" data-field="baixa_ini" data-row="0">—</span> a <span data-draw="k_fim" data-source="kpis" data-field="baixa_fim" data-row="0">—</span> · status Pago · <span data-draw="k_filtro">—</span></p>
-    <p class="ec-lead" id="resumo"><b data-draw="k_topcat" data-source="kpis" data-field="top_categoria" data-row="0">—</b> concentra <b><span data-draw="k_topcatpct" data-source="kpis" data-field="top_categoria_pct" data-row="0">—</span>%</b> do valor pago. O centro de custo <b data-draw="k_topcc" data-source="kpis" data-field="top_cc" data-row="0">—</b> responde por <b><span data-draw="k_topccpct" data-source="kpis" data-field="top_cc_pct" data-row="0">—</span>%</b>, e a empresa com maior desembolso é <b data-draw="k_topemp" data-source="kpis" data-field="top_empresa" data-row="0">—</b> (<span data-draw="k_topempv" data-source="kpis" data-field="top_empresa_valor" data-row="0">—</span>).</p>
+    <h1 class="ec-title">Relatório diário de caixa</h1>
+    <p class="ec-period">Saldo Santander em <span data-draw="t_data" data-source="topo" data-field="saldo_data" data-row="0">—</span> · a receber de <span data-draw="t_rini" data-source="topo" data-field="rec_ini" data-row="0">—</span> a <span data-draw="t_rfim" data-source="topo" data-field="rec_fim" data-row="0">—</span> · pagamentos de <span data-draw="t_pini" data-source="topo" data-field="pago_ini" data-row="0">—</span> a <span data-draw="t_pfim" data-source="topo" data-field="pago_fim" data-row="0">—</span></p>
+    <p class="ec-lead" id="resumo">O saldo de <b data-draw="t_saldo2" data-source="topo" data-field="saldo_hoje" data-row="0">—</b>, somado a <b data-draw="t_rec2" data-source="topo" data-field="a_receber_liq" data-row="0">—</b> líquidos ainda a receber, projeta <b data-draw="t_proj2" data-source="topo" data-field="saldo_proj" data-row="0">—</b> em <span data-draw="t_rfim2" data-source="topo" data-field="rec_fim" data-row="0">—</span>, sem contar novos pagamentos. Nas baixas de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span> foram pagos <b data-draw="t_pago2" data-source="topo" data-field="pago_periodo" data-row="0">—</b>.</p>
+    <nav class="ec-nav" aria-label="Seções">
+      <a href="#fluxo">Fluxo diário</a>
+      <a href="#receber">Contas a receber</a>
+      <a href="#fluxo-caixa">Saldo por conta</a>
+      <a href="#pagar">Contas a pagar</a>
+    </nav>
   </header>
 
-  <div class="ec-filters" id="filtros">
-    <label>Portal
-      <select class="dash-select" data-draw="f_portal" data-source="faturas" aria-label="Filtrar por portal"></select>
-    </label>
-    <label>Categoria financeira
-      <select class="dash-select" data-draw="f_categoria" data-source="faturas" aria-label="Filtrar por categoria"></select>
-    </label>
-    <label>Empresa
-      <select class="dash-select" data-draw="f_empresa" data-source="faturas" aria-label="Filtrar por empresa"></select>
-    </label>
-    <label>Centro de custo
-      <select class="dash-select" data-draw="f_cc" data-source="faturas" aria-label="Filtrar por centro de custo"></select>
-    </label>
-    <button type="button" class="ec-btn" id="limpar" hidden>Limpar filtros</button>
-  </div>
+  <section class="ec-kpis" id="indicadores-caixa">
+    <div class="ec-card" id="kpi-saldo" data-embeddable>
+      <p class="ec-kpi-label">Saldo Santander hoje</p>
+      <p class="ec-kpi-value dash-skeleton" data-draw="t_saldo" data-source="topo" data-field="saldo_hoje" data-row="0">—</p>
+    </div>
+    <div class="ec-card" id="kpi-areceber" data-embeddable>
+      <p class="ec-kpi-label">A receber em aberto (líquido)</p>
+      <p class="ec-kpi-value dash-skeleton" data-draw="t_rec" data-source="topo" data-field="a_receber_liq" data-row="0">—</p>
+    </div>
+    <div class="ec-card" id="kpi-projetado" data-embeddable>
+      <p class="ec-kpi-label">Saldo projetado no fim do mês</p>
+      <p class="ec-kpi-value dash-skeleton" data-draw="t_proj" data-source="topo" data-field="saldo_proj" data-row="0">—</p>
+      <p class="ec-kpi-note">Sem contas a pagar futuras.</p>
+    </div>
+    <div class="ec-card" id="kpi-pago" data-embeddable>
+      <p class="ec-kpi-label">Pago de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span></p>
+      <p class="ec-kpi-value dash-skeleton" data-draw="t_pago" data-source="topo" data-field="pago_periodo" data-row="0">—</p>
+    </div>
+  </section>
 
-  <section class="ec-kpis" id="indicadores">
-    <div class="ec-card" id="kpi-total" data-embeddable>
-      <p class="ec-kpi-label">Total pago</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="k_total" data-source="kpis" data-field="total" data-row="0">—</p>
+  <section class="ec-section" id="fluxo">
+    <h2 class="ec-h1">Fluxo de caixa diário</h2>
+    <div class="ec-filters">
+      <label>Financeira / adquirente
+        <select class="dash-select" data-draw="f_pagador" data-source="receber" aria-label="Filtrar entradas por financeira"></select>
+      </label>
     </div>
-    <div class="ec-card" id="kpi-faturas" data-embeddable>
-      <p class="ec-kpi-label">Faturas pagas</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="k_faturas" data-source="kpis" data-field="faturas" data-row="0">—</p>
+    <div class="ec-grid">
+      <div class="ec-card" id="graf-entradas" data-embeddable>
+        <h3 class="ec-h2">Entradas previstas por dia</h3>
+        <p class="ec-sub">Títulos a receber em aberto, valor líquido da taxa de cartão · <span data-draw="r_filtro">—</span></p>
+        <div class="ec-chart ec-cols" data-draw="g_entradas" data-source="fluxo"></div>
+      </div>
+      <div class="ec-card" id="graf-saidas" data-embeddable>
+        <h3 class="ec-h2">Pagamentos realizados por dia</h3>
+        <p class="ec-sub">Faturas pagas (data de baixa), todos os portais.</p>
+        <div class="ec-chart ec-cols" data-draw="g_saidas" data-source="pag_dia"></div>
+      </div>
     </div>
-    <div class="ec-card" id="kpi-ticket" data-embeddable>
-      <p class="ec-kpi-label">Valor médio por fatura</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="k_ticket" data-source="kpis" data-field="ticket_medio" data-row="0">—</p>
+    <div class="ec-card" id="tabela-fluxo" data-embeddable>
+      <h3 class="ec-h2">Saldo projetado dia a dia</h3>
+      <p class="ec-sub">Começa no saldo Santander de hoje e soma as entradas líquidas previstas de cada dia · <span data-draw="r_filtro">—</span></p>
+      <div class="ec-tablewrap">
+        <table class="ec-table" data-source="fluxo" data-row-key="dia">
+          <thead>
+            <tr>
+              <th data-field="dia">Dia</th>
+              <th data-field="entradas" class="ec-num">Entradas previstas</th>
+              <th data-field="saldo" class="ec-num">Saldo projetado</th>
+            </tr>
+          </thead>
+          <tbody data-draw="t_fluxo"></tbody>
+        </table>
+      </div>
     </div>
-    <div class="ec-card" id="kpi-empresas" data-embeddable>
-      <p class="ec-kpi-label">Empresas</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="k_empresas" data-source="kpis" data-field="empresas" data-row="0">—</p>
+  </section>
+
+  <section class="ec-section" id="receber">
+    <h2 class="ec-h1">Contas a receber</h2>
+    <div class="ec-filters">
+      <label>Financeira / adquirente
+        <select class="dash-select" data-draw="f_pagador" data-source="receber" aria-label="Filtrar contas a receber por financeira"></select>
+      </label>
     </div>
-    <div class="ec-card" id="kpi-centros" data-embeddable>
-      <p class="ec-kpi-label">Centros de custo</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="k_centros" data-source="kpis" data-field="centros" data-row="0">—</p>
+    <p class="ec-sub">Portal das lojas (25227), vencimento de <span data-draw="r_ini" data-source="rec_resumo" data-field="venc_ini" data-row="0">—</span> a <span data-draw="r_fim" data-source="rec_resumo" data-field="venc_fim" data-row="0">—</span>, todas as empresas · <span data-draw="r_filtro">—</span></p>
+    <div class="ec-kpis">
+      <div class="ec-card" id="kpi-rec-bruto" data-embeddable>
+        <p class="ec-kpi-label">Valor bruto</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="r_bruto" data-source="rec_resumo" data-field="bruto" data-row="0">—</p>
+        <p class="ec-kpi-note"><span data-draw="r_qtd" data-source="rec_resumo" data-field="titulos" data-row="0">—</span> títulos</p>
+      </div>
+      <div class="ec-card" id="kpi-rec-taxa" data-embeddable>
+        <p class="ec-kpi-label">Taxa de cartão</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="r_taxa" data-source="rec_resumo" data-field="taxa" data-row="0">—</p>
+      </div>
+      <div class="ec-card" id="kpi-rec-recebido" data-embeddable>
+        <p class="ec-kpi-label">Já recebido</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="r_receb" data-source="rec_resumo" data-field="recebido_valor" data-row="0">—</p>
+        <p class="ec-kpi-note"><span data-draw="r_recebq" data-source="rec_resumo" data-field="recebido_qtd" data-row="0">—</span> títulos baixados</p>
+      </div>
+      <div class="ec-card" id="kpi-rec-aberto" data-embeddable>
+        <p class="ec-kpi-label">Em aberto (bruto)</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="r_aberto" data-source="rec_resumo" data-field="aberto_bruto" data-row="0">—</p>
+        <p class="ec-kpi-note"><span data-draw="r_abertoq" data-source="rec_resumo" data-field="aberto_qtd" data-row="0">—</span> títulos</p>
+      </div>
     </div>
-    <div class="ec-card" id="kpi-categorias" data-embeddable>
-      <p class="ec-kpi-label">Categorias</p>
-      <p class="ec-kpi-value dash-skeleton" data-draw="k_categorias" data-source="kpis" data-field="categorias" data-row="0">—</p>
+    <div class="ec-grid">
+      <div class="ec-card" id="graf-pagador" data-embeddable>
+        <h3 class="ec-h2">Por quem paga</h3>
+        <p class="ec-sub">Adquirentes e financeiras, valor bruto. Toque numa barra para filtrar. <span data-draw="r_maior" data-source="rec_resumo" data-field="maior_pagador" data-row="0">—</span> responde por <span data-draw="r_maiorpct" data-source="rec_resumo" data-field="maior_pct" data-row="0">—</span>%.</p>
+        <div class="ec-chart" data-draw="g_pagador" data-source="rec_pagador"></div>
+      </div>
+      <div class="ec-card" id="tabela-rec-empresa" data-embeddable>
+        <h3 class="ec-h2">Por empresa</h3>
+        <p class="ec-sub">Valor bruto, taxa e o que falta receber, líquido.</p>
+        <div class="ec-tablewrap">
+          <table class="ec-table" data-source="rec_empresa" data-row-key="empresa">
+            <thead>
+              <tr>
+                <th data-field="empresa">Empresa</th>
+                <th data-field="qtd" class="ec-num ec-col-qtd">Títulos</th>
+                <th data-field="valor" class="ec-num">Bruto</th>
+                <th data-field="taxa" class="ec-num ec-col-cc">Taxa</th>
+                <th data-field="aberto_liq" class="ec-num">Em aberto líquido</th>
+              </tr>
+            </thead>
+            <tbody data-draw="t_recemp"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 
   <section class="ec-card" id="fluxo-caixa" data-embeddable>
-    <h2 class="ec-h2">Fluxo de caixa: saldo Santander</h2>
-    <p class="ec-sub">Saldo por conta em <span data-draw="s_data" data-source="saldo_resumo" data-field="data" data-row="0">—</span>. Não muda com os filtros.</p>
+    <h2 class="ec-h2">Saldo Santander por conta</h2>
+    <p class="ec-sub">Saldo por conta em <span data-draw="s_data" data-source="saldo_resumo" data-field="data" data-row="0">—</span>, informado manualmente. Não muda com os filtros.</p>
     <div class="ec-cash">
       <div class="ec-cash-figs">
         <div>
@@ -316,71 +416,116 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
           <p class="ec-kpi-label">Contas</p>
           <p class="ec-cash-big dash-skeleton" data-draw="s_contas" data-source="saldo_resumo" data-field="contas" data-row="0">—</p>
         </div>
-        <div>
-          <p class="ec-kpi-label">Pagamentos do período (todos os portais)</p>
-          <p class="ec-cash-big dash-skeleton" data-draw="s_pago" data-source="saldo_resumo" data-field="pago_periodo" data-row="0">—</p>
-          <p class="ec-kpi-note">O saldo equivale a <span data-draw="s_cobertura" data-source="saldo_resumo" data-field="cobertura" data-row="0">—</span>× os pagamentos do período. <span data-draw="s_maior" data-source="saldo_resumo" data-field="maior_conta" data-row="0">—</span> tem a maior fatia (<span data-draw="s_maiorpct" data-source="saldo_resumo" data-field="maior_pct" data-row="0">—</span>%).</p>
-        </div>
+        <p class="ec-kpi-note"><span data-draw="s_maior" data-source="saldo_resumo" data-field="maior_conta" data-row="0">—</span> concentra <span data-draw="s_maiorpct" data-source="saldo_resumo" data-field="maior_pct" data-row="0">—</span>% do saldo.</p>
       </div>
       <div class="ec-chart" data-draw="g_saldo" data-source="saldo_contas"></div>
     </div>
   </section>
 
-  <div class="ec-grid">
-    <section class="ec-card" id="graf-categoria" data-embeddable>
-      <h2 class="ec-h2">Por categoria financeira</h2>
-      <p class="ec-sub">As 10 maiores; as demais somadas. Clique numa barra para filtrar a página.</p>
-      <div class="ec-chart" data-draw="g_cat" data-source="por_categoria"></div>
-    </section>
-    <section class="ec-card" id="graf-cc" data-embeddable>
-      <h2 class="ec-h2">Por centro de custo</h2>
-      <p class="ec-sub">Os 12 maiores; os demais somados. Clique numa barra para filtrar a página.</p>
-      <div class="ec-chart" data-draw="g_cc" data-source="por_cc"></div>
-    </section>
-  </div>
+  <section class="ec-section" id="pagar">
+    <h2 class="ec-h1">Contas a pagar</h2>
+    <p class="ec-period">Faturas pagas (data de baixa) de <span data-draw="k_ini" data-source="kpis" data-field="baixa_ini" data-row="0">—</span> a <span data-draw="k_fim" data-source="kpis" data-field="baixa_fim" data-row="0">—</span> · <span data-draw="k_filtro">—</span></p>
+    <p class="ec-lead"><b data-draw="k_topcat" data-source="kpis" data-field="top_categoria" data-row="0">—</b> é a maior categoria, com <b><span data-draw="k_topcatpct" data-source="kpis" data-field="top_categoria_pct" data-row="0">—</span>%</b> do valor pago. O centro de custo <b data-draw="k_topcc" data-source="kpis" data-field="top_cc" data-row="0">—</b> responde por <b><span data-draw="k_topccpct" data-source="kpis" data-field="top_cc_pct" data-row="0">—</span>%</b>, e a empresa com maior desembolso é <b data-draw="k_topemp" data-source="kpis" data-field="top_empresa" data-row="0">—</b> (<span data-draw="k_topempv" data-source="kpis" data-field="top_empresa_valor" data-row="0">—</span>).</p>
 
-  <section class="ec-card" id="graf-empresa" data-embeddable>
-    <h2 class="ec-h2">Por empresa</h2>
-    <p class="ec-sub">Empresa de lançamento da fatura. Clique numa barra para filtrar a página.</p>
-    <div class="ec-chart" data-draw="g_emp" data-source="por_empresa"></div>
-  </section>
+    <div class="ec-filters" id="filtros">
+      <label>Portal
+        <select class="dash-select" data-draw="f_portal" data-source="faturas" aria-label="Filtrar por portal"></select>
+      </label>
+      <label>Categoria financeira
+        <select class="dash-select" data-draw="f_categoria" data-source="faturas" aria-label="Filtrar por categoria"></select>
+      </label>
+      <label>Empresa
+        <select class="dash-select" data-draw="f_empresa" data-source="faturas" aria-label="Filtrar por empresa"></select>
+      </label>
+      <label>Centro de custo
+        <select class="dash-select" data-draw="f_cc" data-source="faturas" aria-label="Filtrar por centro de custo"></select>
+      </label>
+      <button type="button" class="ec-btn" id="limpar" hidden>Limpar filtros</button>
+    </div>
 
-  <section class="ec-card" id="detalhamento" data-embeddable>
-    <div class="ec-tablehead">
-      <div>
-        <h2 class="ec-h2">Detalhamento: categoria → empresa e centro de custo</h2>
-        <p class="ec-sub">Subtotal por categoria; abra uma categoria para ver a divisão por empresa e centro de custo.</p>
+    <div class="ec-kpis" id="indicadores">
+      <div class="ec-card" id="kpi-total" data-embeddable>
+        <p class="ec-kpi-label">Total pago</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="k_total" data-source="kpis" data-field="total" data-row="0">—</p>
       </div>
-      <div class="ec-tablebtns">
-        <button type="button" class="ec-btn" id="expandir">Abrir todas</button>
-        <button type="button" class="ec-btn" id="recolher">Fechar todas</button>
+      <div class="ec-card" id="kpi-faturas" data-embeddable>
+        <p class="ec-kpi-label">Faturas pagas</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="k_faturas" data-source="kpis" data-field="faturas" data-row="0">—</p>
+      </div>
+      <div class="ec-card" id="kpi-ticket" data-embeddable>
+        <p class="ec-kpi-label">Valor médio por fatura</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="k_ticket" data-source="kpis" data-field="ticket_medio" data-row="0">—</p>
+      </div>
+      <div class="ec-card" id="kpi-empresas" data-embeddable>
+        <p class="ec-kpi-label">Empresas</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="k_empresas" data-source="kpis" data-field="empresas" data-row="0">—</p>
+      </div>
+      <div class="ec-card" id="kpi-centros" data-embeddable>
+        <p class="ec-kpi-label">Centros de custo</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="k_centros" data-source="kpis" data-field="centros" data-row="0">—</p>
+      </div>
+      <div class="ec-card" id="kpi-categorias" data-embeddable>
+        <p class="ec-kpi-label">Categorias</p>
+        <p class="ec-kpi-value dash-skeleton" data-draw="k_categorias" data-source="kpis" data-field="categorias" data-row="0">—</p>
       </div>
     </div>
-    <div class="ec-tablewrap">
-      <table class="ec-table" data-source="matriz" data-row-key="chave">
-        <thead>
-          <tr>
-            <th data-field="rotulo">Categoria / Empresa</th>
-            <th data-field="centro_custo" class="ec-col-cc">Centro de custo</th>
-            <th data-field="qtd" class="ec-num ec-col-qtd">Faturas</th>
-            <th data-field="valor" class="ec-num">Valor</th>
-            <th data-field="pct" class="ec-num">% do total</th>
-          </tr>
-        </thead>
-        <tbody data-draw="t_matriz"></tbody>
-      </table>
+
+    <div class="ec-grid">
+      <section class="ec-card" id="graf-categoria" data-embeddable>
+        <h3 class="ec-h2">Por categoria financeira</h3>
+        <p class="ec-sub">As 10 maiores; as demais somadas. Toque numa barra para filtrar.</p>
+        <div class="ec-chart" data-draw="g_cat" data-source="por_categoria"></div>
+      </section>
+      <section class="ec-card" id="graf-cc" data-embeddable>
+        <h3 class="ec-h2">Por centro de custo</h3>
+        <p class="ec-sub">Os 12 maiores; os demais somados. Toque numa barra para filtrar.</p>
+        <div class="ec-chart" data-draw="g_cc" data-source="por_cc"></div>
+      </section>
     </div>
+
+    <section class="ec-card" id="graf-empresa" data-embeddable>
+      <h3 class="ec-h2">Por empresa</h3>
+      <p class="ec-sub">Empresa de lançamento da fatura. Toque numa barra para filtrar.</p>
+      <div class="ec-chart" data-draw="g_emp" data-source="por_empresa"></div>
+    </section>
+
+    <section class="ec-card" id="detalhamento" data-embeddable>
+      <div class="ec-tablehead">
+        <div>
+          <h3 class="ec-h2">Detalhamento: categoria → empresa e centro de custo</h3>
+          <p class="ec-sub">Subtotal por categoria; abra uma categoria para ver a divisão por empresa e centro de custo.</p>
+        </div>
+        <div class="ec-tablebtns">
+          <button type="button" class="ec-btn" id="expandir">Abrir todas</button>
+          <button type="button" class="ec-btn" id="recolher">Fechar todas</button>
+        </div>
+      </div>
+      <div class="ec-tablewrap">
+        <table class="ec-table" data-source="matriz" data-row-key="chave">
+          <thead>
+            <tr>
+              <th data-field="rotulo">Categoria / Empresa</th>
+              <th data-field="centro_custo" class="ec-col-cc">Centro de custo</th>
+              <th data-field="qtd" class="ec-num ec-col-qtd">Faturas</th>
+              <th data-field="valor" class="ec-num">Valor</th>
+              <th data-field="pct" class="ec-num">% do total</th>
+            </tr>
+          </thead>
+          <tbody data-draw="t_matriz"></tbody>
+        </table>
+      </div>
+    </section>
   </section>
 
   <details class="ec-notes" id="notas">
     <summary>Notas sobre os dados</summary>
     <ul>
-      <li>Fonte: duas planilhas “Faturas a Pagar”, uma de cada portal (Espaço do Celular e Conect / Franqueadora), somente faturas com status Pago.</li>
-      <li>Os saldos do Santander foram informados manualmente com a data indicada; os filtros da página não se aplicam a eles.</li>
-      <li>Empresa é o campo “Empresa” (onde a fatura foi lançada), não “Empresa Baixa” (de onde saiu o pagamento); os dois diferem em algumas faturas.</li>
-      <li>“Rateado” é um centro de custo próprio da planilha, mantido como está.</li>
-      <li>Os códigos numéricos entre parênteses dos nomes foram retirados para leitura.</li>
-      <li>Os percentuais dos gráficos usam o total do recorte de cada gráfico: cada gráfico respeita os filtros das outras dimensões, mas não o da sua própria, para continuar mostrando a comparação.</li>
+      <li>Contas a pagar e a receber foram lidos no Microvix. Contas a pagar: os dois portais (25197 franqueadora e 25227 lojas), todas as empresas, filtro por data de baixa de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span>. Contas a receber: só o portal 25227, todas as empresas, vencimento de <span data-draw="t_rini">—</span> a <span data-draw="t_rfim">—</span>, incluindo os títulos já baixados.</li>
+      <li>O saldo projetado começa no saldo Santander informado e soma os títulos a receber em aberto, já descontada a taxa de cartão. Ele não desconta contas a pagar que ainda vão vencer, porque elas não estão nesta base.</li>
+      <li>Os títulos de clientes pessoa física aparecem juntos como “Clientes diretos”; nomes de clientes e fornecedores não foram incluídos.</li>
+      <li>Empresa é o campo “Empresa” (onde a fatura foi lançada). Os códigos numéricos entre parênteses dos nomes foram retirados para leitura, e “Sistema / Software de TI” foi unificado com “Sistema / Softwares e TI”.</li>
+      <li>O filtro de financeira vale para as entradas previstas, o saldo projetado dia a dia e a seção de contas a receber; o resumo do topo continua com todas as financeiras.</li>
+      <li>Nos gráficos de contas a pagar, cada gráfico respeita os filtros das outras dimensões, mas não o da sua própria, para continuar mostrando a comparação.</li>
     </ul>
   </details>
 </div>
@@ -472,8 +617,8 @@ window.ecBar = function (el, id, key, opts) {
     });
 };
 
-window.ecSelect = function (sel, field, param, allLabel) {
-  const s = dash.data('faturas');
+window.ecSelect = function (sel, field, param, allLabel, source) {
+  const s = dash.data(source || 'faturas');
   const rows = s.status === 'ok' && Array.isArray(s.data) ? s.data : [];
   const vals = Array.from(new Set(rows.map((r) => r[field]).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   sel.replaceChildren(new Option(allLabel, ''), ...vals.map((v) => new Option(v, v)));
@@ -483,14 +628,172 @@ window.ecSelect = function (sel, field, param, allLabel) {
 </script>
 
 <script>
+window.ecDia = function (s) { const p = String(s || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : String(s || ''); };
+window.ecCols = function (el, id, xKey, yKey, opts) {
+  const st = dash.data(id);
+  if (st.status === 'error') { el.replaceChildren(window.ecMsg('Não foi possível carregar estes dados.')); return; }
+  if (st.status !== 'ok' || !Array.isArray(st.data)) { el.textContent = '—'; return; }
+  const rows = st.data.filter((r) => r[xKey]);
+  if (!rows.length) { el.replaceChildren(window.ecMsg('Sem valores neste período.')); return; }
+  const W = Math.max(240, el.clientWidth || 600);
+  const H = 220, mt = 22, mb = 26, ml = 4, mr = 4;
+  const svg = d3.create('svg').attr('role', 'img').attr('aria-label', opts.aria).attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
+  const tip = document.createElement('div'); tip.className = 'ec-tip'; tip.hidden = true;
+  el.replaceChildren(svg.node(), tip);
+  const x = d3.scaleBand().domain(rows.map((r) => r[xKey])).range([ml, W - mr]).padding(0.18);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => +r[yKey]) || 1]).range([H - mb, mt]);
+  const step = Math.max(1, Math.ceil(28 / x.step()));
+  svg.append('g').selectAll('text').data(rows).join('text')
+    .attr('x', (d) => x(d[xKey]) + x.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle')
+    .text((d, i) => (i % step === 0 ? String(d[xKey]).slice(8, 10) : ''));
+  svg.append('line').attr('x1', ml).attr('x2', W - mr).attr('y1', H - mb + 0.5).attr('y2', H - mb + 0.5).style('stroke', 'var(--cds-chart-axis)');
+  const g = svg.append('g').selectAll('g').data(rows).join('g');
+  g.append('rect').attr('x', (d) => x(d[xKey])).attr('width', x.bandwidth())
+    .attr('y', (d) => y(+d[yKey])).attr('height', (d) => Math.max(0, H - mb - y(+d[yKey]))).attr('rx', 2)
+    .style('fill', opts.color || dash.colors[0]);
+  if (x.bandwidth() >= 34) {
+    g.append('text').attr('x', (d) => x(d[xKey]) + x.bandwidth() / 2).attr('y', (d) => y(+d[yKey]) - 5).attr('text-anchor', 'middle')
+      .text((d) => (+d[yKey] > 0 ? window.ecShort(+d[yKey]).replace('R$ ', '') : ''));
+  }
+  g.append('rect').attr('x', (d) => x(d[xKey]) - (x.step() - x.bandwidth()) / 2).attr('width', x.step()).attr('y', 0).attr('height', H).style('fill', 'transparent')
+    .on('mousemove', (event, d) => {
+      const [px, py] = d3.pointer(event, el);
+      const a = document.createElement('div'); a.textContent = window.ecDate(d[xKey]); a.style.fontWeight = 'var(--cds-font-weight-medium)';
+      const b = document.createElement('div'); b.textContent = window.ecBRL.format(+d[yKey]);
+      const parts = [b];
+      if (opts.extra) { const c = document.createElement('div'); c.className = 'ec-tip-muted'; c.textContent = opts.extra(d); parts.push(c); }
+      tip.replaceChildren(a, ...parts); tip.hidden = false;
+      const tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(px + 12, el.clientWidth - tw)) + 'px';
+      tip.style.top = Math.max(0, py - 50) + 'px';
+    })
+    .on('mouseleave', () => { tip.hidden = true; });
+};
+</script>
+
+<script>
+dash.calc('topo', {
+  inputs: ['saldos', 'receber', 'faturas'],
+  title: 'Resumo do caixa',
+  description: 'Saldo Santander de hoje, a receber em aberto líquido da taxa, saldo projetado e total pago no período.',
+  fn: (saldos, receber, faturas) => {
+    const saldo = saldos.reduce((s, r) => s + Number(r.saldo), 0);
+    const aberto = receber.filter((r) => r.status === 'Em aberto');
+    const aRec = aberto.reduce((s, r) => s + Number(r.valor) - Number(r.taxa_cartao), 0);
+    const pago = faturas.reduce((s, f) => s + Number(f.valor), 0);
+    const venc = receber.map((r) => r.vencimento).filter(Boolean).sort();
+    const baixas = faturas.map((f) => f.data_baixa).filter(Boolean).sort();
+    const datas = saldos.map((r) => r.data).filter(Boolean).sort();
+    return [{
+      saldo_hoje: Math.round(saldo * 100) / 100,
+      saldo_data: datas[datas.length - 1] || '',
+      a_receber_liq: Math.round(aRec * 100) / 100,
+      saldo_proj: Math.round((saldo + aRec) * 100) / 100,
+      rec_ini: venc[0] || '',
+      rec_fim: venc[venc.length - 1] || '',
+      pago_periodo: Math.round(pago * 100) / 100,
+      pago_ini: baixas[0] || '',
+      pago_fim: baixas[baixas.length - 1] || ''
+    }];
+  }
+});
+
+dash.calc('fluxo', {
+  inputs: ['saldos', 'receber'],
+  title: 'Saldo projetado por dia',
+  description: 'Entradas líquidas previstas por dia de vencimento (títulos em aberto, com o filtro de financeira) e o saldo acumulado a partir do saldo Santander de hoje.',
+  fn: (saldos, receber) => {
+    const p = dash.params();
+    let saldo = saldos.reduce((s, r) => s + Number(r.saldo), 0);
+    const m = new Map();
+    receber.filter((r) => r.status === 'Em aberto' && (!p.pagador || r.pagador === p.pagador)).forEach((r) => m.set(r.vencimento, (m.get(r.vencimento) || 0) + Number(r.valor) - Number(r.taxa_cartao)));
+    return Array.from(m).sort((a, b) => a[0].localeCompare(b[0])).map(([dia, v]) => {
+      saldo += v;
+      return { dia, entradas: Math.round(v * 100) / 100, saldo: Math.round(saldo * 100) / 100 };
+    });
+  }
+});
+
+dash.calc('pag_dia', {
+  inputs: ['faturas'],
+  title: 'Pagamentos por dia',
+  description: 'Soma das faturas pagas por data de baixa, todos os portais e empresas.',
+  fn: (faturas) => {
+    const m = new Map();
+    faturas.forEach((f) => { const g = m.get(f.data_baixa) || { valor: 0, qtd: 0 }; g.valor += Number(f.valor); g.qtd += Number(f.qtd); m.set(f.data_baixa, g); });
+    return Array.from(m).sort((a, b) => a[0].localeCompare(b[0])).map(([dia, g]) => ({ dia, valor: Math.round(g.valor * 100) / 100, qtd: g.qtd }));
+  }
+});
+
+dash.calc('rec_resumo', {
+  inputs: ['receber'],
+  title: 'Resumo do contas a receber',
+  description: 'Valor bruto, taxa de cartão, já recebido e em aberto dos títulos do período, com o filtro de financeira.',
+  fn: (todos) => {
+    const p = dash.params();
+    const receber = todos.filter((r) => !p.pagador || r.pagador === p.pagador);
+    const sum = (rows, f) => rows.reduce((s, r) => s + Number(r[f]), 0);
+    const rec = receber.filter((r) => r.status === 'Recebido');
+    const ab = receber.filter((r) => r.status === 'Em aberto');
+    const bruto = sum(receber, 'valor');
+    const m = new Map();
+    receber.forEach((r) => m.set(r.pagador, (m.get(r.pagador) || 0) + Number(r.valor)));
+    const top = Array.from(m).sort((a, b) => b[1] - a[1])[0] || ['', 0];
+    const venc = receber.map((r) => r.vencimento).filter(Boolean).sort();
+    const r2 = (v) => Math.round(v * 100) / 100;
+    return [{
+      bruto: r2(bruto), taxa: r2(sum(receber, 'taxa_cartao')), titulos: sum(receber, 'qtd'),
+      recebido_valor: r2(sum(rec, 'valor')), recebido_qtd: sum(rec, 'qtd'),
+      aberto_bruto: r2(sum(ab, 'valor')), aberto_liq: r2(sum(ab, 'valor') - sum(ab, 'taxa_cartao')), aberto_qtd: sum(ab, 'qtd'),
+      maior_pagador: top[0], maior_pct: bruto ? Math.round(top[1] / bruto * 1000) / 10 : 0,
+      venc_ini: venc[0] || '', venc_fim: venc[venc.length - 1] || ''
+    }];
+  }
+});
+
+dash.calc('rec_pagador', {
+  inputs: ['receber'],
+  title: 'A receber por pagador',
+  description: 'Valor bruto por adquirente ou financeira, os 8 maiores e os demais somados.',
+  fn: (receber) => {
+    const total = receber.reduce((s, r) => s + Number(r.valor), 0);
+    const m = new Map();
+    receber.forEach((r) => { const g = m.get(r.pagador) || { valor: 0, qtd: 0 }; g.valor += Number(r.valor); g.qtd += Number(r.qtd); m.set(r.pagador, g); });
+    const all = Array.from(m, ([pagador, g]) => ({ pagador, valor: g.valor, qtd: g.qtd })).sort((a, b) => b.valor - a.valor);
+    const top = all.slice(0, 8);
+    const rest = all.slice(8);
+    if (rest.length) top.push({ pagador: 'Demais (' + rest.length + ')', valor: rest.reduce((s, x) => s + x.valor, 0), qtd: rest.reduce((s, x) => s + x.qtd, 0), outros: true });
+    return top.map((x) => ({ pagador: x.pagador, valor: Math.round(x.valor * 100) / 100, qtd: x.qtd, pct: total ? Math.round(x.valor / total * 1000) / 10 : 0, outros: !!x.outros }));
+  }
+});
+
+dash.calc('rec_empresa', {
+  inputs: ['receber'],
+  title: 'A receber por empresa',
+  description: 'Por empresa: títulos, valor bruto, taxa de cartão e o que falta receber, líquido da taxa, com o filtro de financeira.',
+  fn: (receber) => {
+    const p = dash.params();
+    const m = new Map();
+    receber.filter((r) => !p.pagador || r.pagador === p.pagador).forEach((r) => {
+      const g = m.get(r.empresa) || { qtd: 0, valor: 0, taxa: 0, aberto: 0 };
+      g.qtd += Number(r.qtd); g.valor += Number(r.valor); g.taxa += Number(r.taxa_cartao);
+      if (r.status === 'Em aberto') g.aberto += Number(r.valor) - Number(r.taxa_cartao);
+      m.set(r.empresa, g);
+    });
+    const r2 = (v) => Math.round(v * 100) / 100;
+    return Array.from(m, ([empresa, g]) => ({ empresa, qtd: g.qtd, valor: r2(g.valor), taxa: r2(g.taxa), aberto_liq: r2(g.aberto) })).sort((a, b) => b.valor - a.valor);
+  }
+});
+
 dash.calc('kpis', {
   inputs: ['faturas'],
-  title: 'Indicadores do recorte',
+  title: 'Indicadores do contas a pagar',
   description: 'Total pago, número de faturas, valor médio e os maiores itens do recorte filtrado.',
   fn: (faturas) => {
     const p = dash.params();
     const r = faturas.filter((f) => (!p.portal || f.portal === p.portal) && (!p.categoria || f.categoria === p.categoria) && (!p.empresa || f.empresa === p.empresa) && (!p.centro_custo || f.centro_custo === p.centro_custo));
     const total = r.reduce((s, f) => s + Number(f.valor), 0);
+    const n = r.reduce((s, f) => s + Number(f.qtd), 0);
     const top = (field) => {
       const m = new Map();
       r.forEach((f) => m.set(f[field], (m.get(f[field]) || 0) + Number(f.valor)));
@@ -502,8 +805,8 @@ dash.calc('kpis', {
     const datas = r.map((f) => f.data_baixa).filter(Boolean).sort();
     return [{
       total: Math.round(total * 100) / 100,
-      faturas: r.length,
-      ticket_medio: r.length ? Math.round(total / r.length * 100) / 100 : 0,
+      faturas: n,
+      ticket_medio: n ? Math.round(total / n * 100) / 100 : 0,
       empresas: new Set(r.map((f) => f.empresa)).size,
       centros: new Set(r.map((f) => f.centro_custo)).size,
       categorias: new Set(r.map((f) => f.categoria)).size,
@@ -522,13 +825,13 @@ dash.calc('kpis', {
 dash.calc('por_categoria', {
   inputs: ['faturas'],
   title: 'Valor pago por categoria',
-  description: 'Soma por categoria financeira, as 10 maiores e as demais somadas, com os filtros de empresa e centro de custo.',
+  description: 'Soma por categoria financeira, as 10 maiores e as demais somadas, com os filtros de portal, empresa e centro de custo.',
   fn: (faturas) => {
     const p = dash.params();
     const r = faturas.filter((f) => (!p.portal || f.portal === p.portal) && (!p.empresa || f.empresa === p.empresa) && (!p.centro_custo || f.centro_custo === p.centro_custo));
     const total = r.reduce((s, f) => s + Number(f.valor), 0);
     const m = new Map();
-    r.forEach((f) => { const g = m.get(f.categoria) || { valor: 0, qtd: 0 }; g.valor += Number(f.valor); g.qtd += 1; m.set(f.categoria, g); });
+    r.forEach((f) => { const g = m.get(f.categoria) || { valor: 0, qtd: 0 }; g.valor += Number(f.valor); g.qtd += Number(f.qtd); m.set(f.categoria, g); });
     const all = Array.from(m, ([categoria, g]) => ({ categoria, valor: g.valor, qtd: g.qtd })).sort((a, b) => b.valor - a.valor);
     const top = all.slice(0, 10);
     const rest = all.slice(10);
@@ -540,13 +843,13 @@ dash.calc('por_categoria', {
 dash.calc('por_cc', {
   inputs: ['faturas'],
   title: 'Valor pago por centro de custo',
-  description: 'Soma por centro de custo, os 12 maiores e os demais somados, com os filtros de categoria e empresa.',
+  description: 'Soma por centro de custo, os 12 maiores e os demais somados, com os filtros de portal, categoria e empresa.',
   fn: (faturas) => {
     const p = dash.params();
     const r = faturas.filter((f) => (!p.portal || f.portal === p.portal) && (!p.categoria || f.categoria === p.categoria) && (!p.empresa || f.empresa === p.empresa));
     const total = r.reduce((s, f) => s + Number(f.valor), 0);
     const m = new Map();
-    r.forEach((f) => { const g = m.get(f.centro_custo) || { valor: 0, qtd: 0 }; g.valor += Number(f.valor); g.qtd += 1; m.set(f.centro_custo, g); });
+    r.forEach((f) => { const g = m.get(f.centro_custo) || { valor: 0, qtd: 0 }; g.valor += Number(f.valor); g.qtd += Number(f.qtd); m.set(f.centro_custo, g); });
     const all = Array.from(m, ([centro_custo, g]) => ({ centro_custo, valor: g.valor, qtd: g.qtd })).sort((a, b) => b.valor - a.valor);
     const top = all.slice(0, 12);
     const rest = all.slice(12);
@@ -558,13 +861,13 @@ dash.calc('por_cc', {
 dash.calc('por_empresa', {
   inputs: ['faturas'],
   title: 'Valor pago por empresa',
-  description: 'Soma por empresa de lançamento, todas as empresas, com os filtros de categoria e centro de custo.',
+  description: 'Soma por empresa de lançamento, todas as empresas, com os filtros de portal, categoria e centro de custo.',
   fn: (faturas) => {
     const p = dash.params();
     const r = faturas.filter((f) => (!p.portal || f.portal === p.portal) && (!p.categoria || f.categoria === p.categoria) && (!p.centro_custo || f.centro_custo === p.centro_custo));
     const total = r.reduce((s, f) => s + Number(f.valor), 0);
     const m = new Map();
-    r.forEach((f) => { const g = m.get(f.empresa) || { valor: 0, qtd: 0 }; g.valor += Number(f.valor); g.qtd += 1; m.set(f.empresa, g); });
+    r.forEach((f) => { const g = m.get(f.empresa) || { valor: 0, qtd: 0 }; g.valor += Number(f.valor); g.qtd += Number(f.qtd); m.set(f.empresa, g); });
     return Array.from(m, ([empresa, g]) => ({ empresa, valor: Math.round(g.valor * 100) / 100, qtd: g.qtd, pct: total ? Math.round(g.valor / total * 1000) / 10 : 0, outros: false }))
       .sort((a, b) => b.valor - a.valor);
   }
@@ -582,20 +885,17 @@ dash.calc('saldo_contas', {
 });
 
 dash.calc('saldo_resumo', {
-  inputs: ['saldos', 'faturas'],
+  inputs: ['saldos'],
   title: 'Resumo do saldo Santander',
-  description: 'Saldo total, número de contas, pagamentos do período em todos os portais e quantas vezes o saldo cobre esses pagamentos.',
-  fn: (saldos, faturas) => {
+  description: 'Saldo total, número de contas, data do saldo e a conta com a maior fatia.',
+  fn: (saldos) => {
     const total = saldos.reduce((s, r) => s + Number(r.saldo), 0);
-    const pago = faturas.reduce((s, f) => s + Number(f.valor), 0);
     const maior = saldos.slice().sort((a, b) => Number(b.saldo) - Number(a.saldo))[0] || {};
     const datas = saldos.map((r) => r.data).filter(Boolean).sort();
     return [{
       saldo_total: Math.round(total * 100) / 100,
       contas: saldos.length,
       data: datas[datas.length - 1] || '',
-      pago_periodo: Math.round(pago * 100) / 100,
-      cobertura: pago ? Math.round(total / pago * 10) / 10 : 0,
       maior_conta: maior.conta || '',
       maior_pct: total ? Math.round(Number(maior.saldo) / total * 1000) / 10 : 0
     }];
@@ -613,10 +913,10 @@ dash.calc('matriz', {
     const cats = new Map();
     r.forEach((f) => {
       const c = cats.get(f.categoria) || { valor: 0, qtd: 0, det: new Map() };
-      c.valor += Number(f.valor); c.qtd += 1;
+      c.valor += Number(f.valor); c.qtd += Number(f.qtd);
       const k = f.empresa + '|' + f.centro_custo;
       const d = c.det.get(k) || { empresa: f.empresa, centro_custo: f.centro_custo, valor: 0, qtd: 0 };
-      d.valor += Number(f.valor); d.qtd += 1; c.det.set(k, d);
+      d.valor += Number(f.valor); d.qtd += Number(f.qtd); c.det.set(k, d);
       cats.set(f.categoria, c);
     });
     const pct = (v) => total ? Math.round(v / total * 1000) / 10 : 0;
@@ -633,49 +933,73 @@ dash.calc('matriz', {
 </script>
 
 <script>
-dash.draw('k_ini', (el) => window.ecTxt(el, 'kpis', (r) => window.ecDate(r.baixa_ini)));
-dash.draw('k_fim', (el) => window.ecTxt(el, 'kpis', (r) => window.ecDate(r.baixa_fim)));
+const B = (v) => window.ecBRL.format(v);
+[['t_data', 'topo', (r) => window.ecDate(r.saldo_data)], ['t_rini', 'topo', (r) => window.ecDate(r.rec_ini)], ['t_rfim', 'topo', (r) => window.ecDate(r.rec_fim)],
+ ['t_rfim2', 'topo', (r) => window.ecDate(r.rec_fim)], ['t_pini', 'topo', (r) => window.ecDate(r.pago_ini)], ['t_pfim', 'topo', (r) => window.ecDate(r.pago_fim)],
+ ['t_saldo', 'topo', (r) => B(r.saldo_hoje)], ['t_saldo2', 'topo', (r) => B(r.saldo_hoje)], ['t_rec', 'topo', (r) => B(r.a_receber_liq)], ['t_rec2', 'topo', (r) => B(r.a_receber_liq)],
+ ['t_proj', 'topo', (r) => B(r.saldo_proj)], ['t_proj2', 'topo', (r) => B(r.saldo_proj)], ['t_pago', 'topo', (r) => B(r.pago_periodo)], ['t_pago2', 'topo', (r) => B(r.pago_periodo)],
+ ['r_ini', 'rec_resumo', (r) => window.ecDate(r.venc_ini)], ['r_fim', 'rec_resumo', (r) => window.ecDate(r.venc_fim)],
+ ['r_bruto', 'rec_resumo', (r) => B(r.bruto)], ['r_qtd', 'rec_resumo', (r) => window.ecInt.format(r.titulos)], ['r_taxa', 'rec_resumo', (r) => B(r.taxa)],
+ ['r_receb', 'rec_resumo', (r) => B(r.recebido_valor)], ['r_recebq', 'rec_resumo', (r) => window.ecInt.format(r.recebido_qtd)],
+ ['r_aberto', 'rec_resumo', (r) => B(r.aberto_bruto)], ['r_abertoq', 'rec_resumo', (r) => window.ecInt.format(r.aberto_qtd)],
+ ['r_maior', 'rec_resumo', (r) => r.maior_pagador || '—'], ['r_maiorpct', 'rec_resumo', (r) => window.ecPct.format(r.maior_pct)],
+ ['s_data', 'saldo_resumo', (r) => window.ecDate(r.data)], ['s_total', 'saldo_resumo', (r) => B(r.saldo_total)], ['s_contas', 'saldo_resumo', (r) => window.ecInt.format(r.contas)],
+ ['s_maior', 'saldo_resumo', (r) => r.maior_conta || '—'], ['s_maiorpct', 'saldo_resumo', (r) => window.ecPct.format(r.maior_pct)],
+ ['k_ini', 'kpis', (r) => window.ecDate(r.baixa_ini)], ['k_fim', 'kpis', (r) => window.ecDate(r.baixa_fim)],
+ ['k_topcat', 'kpis', (r) => r.top_categoria || '—'], ['k_topcatpct', 'kpis', (r) => window.ecPct.format(r.top_categoria_pct)],
+ ['k_topcc', 'kpis', (r) => r.top_cc || '—'], ['k_topccpct', 'kpis', (r) => window.ecPct.format(r.top_cc_pct)],
+ ['k_topemp', 'kpis', (r) => r.top_empresa || '—'], ['k_topempv', 'kpis', (r) => B(r.top_empresa_valor)],
+ ['k_total', 'kpis', (r) => B(r.total)], ['k_faturas', 'kpis', (r) => window.ecInt.format(r.faturas)], ['k_ticket', 'kpis', (r) => B(r.ticket_medio)],
+ ['k_empresas', 'kpis', (r) => window.ecInt.format(r.empresas)], ['k_centros', 'kpis', (r) => window.ecInt.format(r.centros)], ['k_categorias', 'kpis', (r) => window.ecInt.format(r.categorias)]
+].forEach(([name, id, f]) => dash.draw(name, (el) => window.ecTxt(el, id, f)));
+
 dash.draw('k_filtro', (el) => {
   const p = dash.params();
   const f = [p.portal, p.categoria, p.empresa, p.centro_custo].filter(Boolean);
   el.textContent = f.length ? 'Filtro: ' + f.join(' · ') : 'Todos os portais, empresas, categorias e centros de custo';
 });
-dash.draw('k_topcat', (el) => window.ecTxt(el, 'kpis', (r) => r.top_categoria || '—'));
-dash.draw('k_topcatpct', (el) => window.ecTxt(el, 'kpis', (r) => window.ecPct.format(r.top_categoria_pct)));
-dash.draw('k_topcc', (el) => window.ecTxt(el, 'kpis', (r) => r.top_cc || '—'));
-dash.draw('k_topccpct', (el) => window.ecTxt(el, 'kpis', (r) => window.ecPct.format(r.top_cc_pct)));
-dash.draw('k_topemp', (el) => window.ecTxt(el, 'kpis', (r) => r.top_empresa || '—'));
-dash.draw('k_topempv', (el) => window.ecTxt(el, 'kpis', (r) => window.ecBRL.format(r.top_empresa_valor)));
-dash.draw('k_total', (el) => window.ecTxt(el, 'kpis', (r) => window.ecBRL.format(r.total)));
-dash.draw('k_faturas', (el) => window.ecTxt(el, 'kpis', (r) => window.ecInt.format(r.faturas)));
-dash.draw('k_ticket', (el) => window.ecTxt(el, 'kpis', (r) => window.ecBRL.format(r.ticket_medio)));
-dash.draw('k_empresas', (el) => window.ecTxt(el, 'kpis', (r) => window.ecInt.format(r.empresas)));
-dash.draw('k_centros', (el) => window.ecTxt(el, 'kpis', (r) => window.ecInt.format(r.centros)));
-dash.draw('k_categorias', (el) => window.ecTxt(el, 'kpis', (r) => window.ecInt.format(r.categorias)));
 
+dash.draw('f_pagador', (sel) => window.ecSelect(sel, 'pagador', 'pagador', 'Todas as financeiras', 'receber'));
+dash.draw('r_filtro', (el) => { const p = dash.params(); el.textContent = p.pagador ? 'Financeira: ' + p.pagador : 'Todas as financeiras'; });
 dash.draw('f_portal', (sel) => window.ecSelect(sel, 'portal', 'portal', 'Todos os portais'));
 dash.draw('f_categoria', (sel) => window.ecSelect(sel, 'categoria', 'categoria', 'Todas as categorias'));
 dash.draw('f_empresa', (sel) => window.ecSelect(sel, 'empresa', 'empresa', 'Todas as empresas'));
 dash.draw('f_cc', (sel) => window.ecSelect(sel, 'centro_custo', 'centro_custo', 'Todos os centros de custo'));
 
+dash.draw('g_entradas', (el) => window.ecCols(el, 'fluxo', 'dia', 'entradas', { aria: 'Colunas com as entradas líquidas previstas por dia de vencimento', extra: (d) => 'Saldo projetado: ' + B(+d.saldo) }));
+dash.draw('g_saidas', (el) => window.ecCols(el, 'pag_dia', 'dia', 'valor', { aria: 'Colunas com o valor pago por dia de baixa', color: dash.colors[1] || dash.colors[0], extra: (d) => window.ecInt.format(+d.qtd) + ' faturas' }));
+dash.draw('g_pagador', (el) => window.ecBar(el, 'rec_pagador', 'pagador', { param: 'pagador', unit: 'do valor a receber', aria: 'Barras horizontais com o valor a receber por pagador' }));
+dash.draw('g_saldo', (el) => window.ecBar(el, 'saldo_contas', 'conta', { param: null, unit: 'do saldo total', aria: 'Barras horizontais com o saldo Santander de cada conta' }));
 dash.draw('g_cat', (el) => window.ecBar(el, 'por_categoria', 'categoria', { param: 'categoria', aria: 'Barras horizontais com o valor pago por categoria financeira' }));
 dash.draw('g_cc', (el) => window.ecBar(el, 'por_cc', 'centro_custo', { param: 'centro_custo', aria: 'Barras horizontais com o valor pago por centro de custo' }));
-dash.draw('g_saldo', (el) => window.ecBar(el, 'saldo_contas', 'conta', { param: null, unit: 'do saldo total', aria: 'Barras horizontais com o saldo Santander de cada conta' }));
-dash.draw('s_data', (el) => window.ecTxt(el, 'saldo_resumo', (r) => window.ecDate(r.data)));
-dash.draw('s_total', (el) => window.ecTxt(el, 'saldo_resumo', (r) => window.ecBRL.format(r.saldo_total)));
-dash.draw('s_contas', (el) => window.ecTxt(el, 'saldo_resumo', (r) => window.ecInt.format(r.contas)));
-dash.draw('s_pago', (el) => window.ecTxt(el, 'saldo_resumo', (r) => window.ecBRL.format(r.pago_periodo)));
-dash.draw('s_cobertura', (el) => window.ecTxt(el, 'saldo_resumo', (r) => window.ecPct.format(r.cobertura)));
-dash.draw('s_maior', (el) => window.ecTxt(el, 'saldo_resumo', (r) => r.maior_conta || '—'));
-dash.draw('s_maiorpct', (el) => window.ecTxt(el, 'saldo_resumo', (r) => window.ecPct.format(r.maior_pct)));
 dash.draw('g_emp', (el) => window.ecBar(el, 'por_empresa', 'empresa', { param: 'empresa', aria: 'Barras horizontais com o valor pago por empresa' }));
+
+window.ecRows = function (tb, id, build) {
+  const s = dash.data(id);
+  const one = (t) => { const tr = document.createElement('tr'); const c = document.createElement('td'); c.colSpan = 5; c.textContent = t; tr.append(c); return tr; };
+  if (s.status === 'error') { tb.replaceChildren(one('Não foi possível carregar estes dados.')); return; }
+  if (s.status !== 'ok' || !Array.isArray(s.data)) { tb.replaceChildren(); return; }
+  if (!s.data.length) { tb.replaceChildren(one('Sem registros.')); return; }
+  tb.replaceChildren(...s.data.map(build));
+};
+window.ecTd = (t, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = t; return c; };
+dash.draw('t_fluxo', (tb) => window.ecRows(tb, 'fluxo', (r) => {
+  const tr = document.createElement('tr'); tr.dataset.key = encodeURIComponent(r.dia);
+  tr.append(window.ecTd(window.ecDate(r.dia)), window.ecTd(B(r.entradas), 'ec-num'), window.ecTd(B(r.saldo), 'ec-num'));
+  return tr;
+}));
+dash.draw('t_recemp', (tb) => window.ecRows(tb, 'rec_empresa', (r) => {
+  const tr = document.createElement('tr'); tr.dataset.key = encodeURIComponent(r.empresa);
+  tr.append(window.ecTd(r.empresa), window.ecTd(window.ecInt.format(r.qtd), 'ec-num ec-col-qtd'), window.ecTd(B(r.valor), 'ec-num'), window.ecTd(B(r.taxa), 'ec-num ec-col-cc'), window.ecTd(B(r.aberto_liq), 'ec-num'));
+  return tr;
+}));
 
 window.ecOpen = window.ecOpen || new Set();
 window.ecAll = false;
 window.ecInit = false;
 dash.draw('t_matriz', (tb) => {
   const s = dash.data('matriz');
-  const td = (t, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = t; return c; };
+  const td = window.ecTd;
   if (s.status === 'error') { const tr = document.createElement('tr'); const c = td('Não foi possível carregar o detalhamento.'); c.colSpan = 5; tr.append(c); tb.replaceChildren(tr); return; }
   if (s.status !== 'ok' || !Array.isArray(s.data)) { tb.replaceChildren(); return; }
   const rows = s.data;
@@ -704,7 +1028,7 @@ dash.draw('t_matriz', (tb) => {
       c1.append(sm);
       tr.append(c1, td(r.centro_custo, 'ec-col-cc'));
     }
-    tr.append(td(window.ecInt.format(r.qtd), 'ec-num ec-col-qtd'), td(window.ecBRL.format(r.valor), 'ec-num'), td(window.ecPct.format(r.pct) + '%', 'ec-num'));
+    tr.append(td(window.ecInt.format(r.qtd), 'ec-num ec-col-qtd'), td(B(r.valor), 'ec-num'), td(window.ecPct.format(r.pct) + '%', 'ec-num'));
     out.push(tr);
   });
   tb.replaceChildren(...out);
@@ -728,6 +1052,6 @@ window.addEventListener('beforeprint', () => { window.ecAll = true; dash.draw('t
 window.addEventListener('afterprint', () => { window.ecAll = false; dash.draw('t_matriz'); });
 </script>
 
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>
