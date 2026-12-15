@@ -193,7 +193,8 @@ async function abrirInicio(user) {
     const c = card(k, AREAS[k].nome, AREAS[k].descricao, AREAS[k].pagina, 'Verificando atualização…');
     lerMeta(k).then((t) => { c.querySelector('.quando').textContent = t; });
   }
-  if (ses.edita.length) card('atualizar', 'Atualizar dados', 'Enviar os arquivos do dia: ' + ses.edita.map((k) => AREAS[k].nome).join(' e ') + '.', 'atualizar.html');
+  const envia = ses.edita.filter((k) => k !== 'faturamento');   // o Faturamento é atualizado sozinho
+  if (envia.length) card('atualizar', 'Atualizar dados', 'Enviar os arquivos do dia: ' + envia.map((k) => AREAS[k].nome).join(' e ') + '.', 'atualizar.html');
   if (ses.admin) {
     const c = card('admin', 'Administração', 'Aprovar cadastros, criar usuários e definir perfis.', 'admin.html', ' ');
     contarPendentes().then((n) => { const q = c.querySelector('.quando'); q.textContent = n ? `${n} cadastro(s) aguardando aprovação` : 'Nenhum cadastro aguardando.'; if (n) q.classList.add('alerta'); });
@@ -211,6 +212,7 @@ function avisarCadastro(nome, email) {
 }
 
 async function lerMeta(area) {
+  if (area === 'faturamento') return 'Atualizado automaticamente do Microvix, de hora em hora.';
   try {
     const m = await lerMetaArea(db, area);
     if (!m) return 'Ainda sem dados publicados.';

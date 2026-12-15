@@ -198,6 +198,12 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 .db-sticky { position: sticky; top: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 10px;
   padding: 10px 0 12px; margin: 0 -16px; background: color-mix(in srgb, var(--color-bg) 92%, transparent);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--color-border-line); }
+.db-trilha { margin: 4px 0 0; font-size: 14px; color: var(--color-fg-muted); }
+.db-trilha a { color: var(--ec-bar); text-decoration: none; } .db-trilha a:hover { text-decoration: underline; }
+.rel-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.rel-cards a { display: flex; flex-direction: column; gap: 4px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 12px; padding: 14px 16px; color: var(--color-fg); text-decoration: none; }
+.rel-cards a:hover { border-color: var(--ec-bar); } .rel-cards span { color: var(--color-fg-muted); font-size: 13px; }
+.db-tabs[hidden] { display: none !important; }
 .db-tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; max-width: 100%; overflow-x: auto; }
 .db-tabs button { font: inherit; font-size: 14px; color: var(--color-fg-muted); background: none; border: 0; border-radius: 999px; padding: 7px 16px; cursor: pointer; white-space: nowrap; }
 .db-tabs button:hover { color: var(--color-fg); }
@@ -270,12 +276,13 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 <div class="ec">
 
   <header class="db-head" id="topo">
-    <h1 class="ec-title">Relatório diário de caixa</h1>
+    <h1 class="ec-title">Financeiro</h1>
+    <p class="db-trilha" id="trilha"></p>
     <p class="ec-period">Saldo Santander em <span data-draw="t_data">—</span> · a receber de <span data-draw="t_rini">—</span> a <span data-draw="t_rfim">—</span> · pagamentos de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span></p>
   </header>
 
   <div class="db-sticky">
-    <nav class="db-tabs" role="tablist" aria-label="Seções do relatório">
+    <nav class="db-tabs" role="tablist" aria-label="Seções do relatório" hidden>
       <button type="button" role="tab" data-aba-btn="geral">Visão geral</button>
       <button type="button" role="tab" data-aba-btn="receber">A receber</button>
       <button type="button" role="tab" data-aba-btn="pagar">A pagar</button>
@@ -355,6 +362,14 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
         <p class="ec-sub">Faturas pagas (data de baixa), todos os portais.</p>
         <div class="ec-chart ec-cols" data-draw="g_saidas"></div>
       </div>
+    </div>
+  
+    <h3 class="ec-h2" id="relatorios" style="margin-top:8px">Relatórios detalhados</h3>
+    <p class="ec-sub">Os relatórios usam os mesmos dados e filtros do painel.</p>
+    <div class="rel-cards">
+      <a href="#receber"><b>Contas a receber</b><span>Por financeira e adquirente, por empresa, recebido e em aberto</span></a>
+      <a href="#pagar"><b>Contas a pagar</b><span>Pagamentos por categoria, centro de custo e empresa, com detalhamento</span></a>
+      <a href="#saldos"><b>Saldos bancários</b><span>Saldo Santander por conta</span></a>
     </div>
   </section>
 
@@ -1130,11 +1145,19 @@ window.dbAba = function (nome, rolar) {
   document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
   document.querySelectorAll('[data-abas]').forEach((f) => { f.hidden = !f.dataset.abas.split(' ').includes(nome); });
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
+  const NOMES = { receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários' };
+  const tr = document.getElementById('trilha');
+  if (tr) tr.innerHTML = nome === 'geral' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : '<a href="#geral">← Painel</a> · <b>' + NOMES[nome] + '</b>';
   dash._render();
   if (rolar) { const s = document.querySelector('.db-sticky'); if (s && s.getBoundingClientRect().top < 0) window.scrollTo({ top: window.scrollY + s.getBoundingClientRect().top + 1 }); }
 };
 document.querySelectorAll('[data-aba-btn]').forEach((b) => b.addEventListener('click', () => window.dbAba(b.dataset.abaBtn, true)));
-window.dbAba((location.hash || '').slice(1), false);
+window.addEventListener('hashchange', () => {
+  const h = (location.hash || '').slice(1);
+  if (h === 'relatorios') { window.dbAba('geral', false); const r = document.getElementById('relatorios'); if (r) r.scrollIntoView({ behavior: 'smooth' }); return; }
+  window.dbAba(h, false); window.scrollTo(0, 0);
+});
+window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
 <script type="module" src="financeiro.js?v=5"></script>
