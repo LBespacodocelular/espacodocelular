@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Faturamento – Espaço do Celular</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="auth.css?v=4">
+</head>
+<body>
+<div id="tela-carregando" role="status"><div class="spinner"></div><div id="carregando-texto">Verificando acesso…</div></div>
+
+<div id="app-pagina">
+  <header class="barra" id="barra"></header>
+  <main class="pagina">
+    <h1>Faturamento</h1>
+    <section class="cartao">
+      <div class="vazio-grande">
+        <b>Relatório de faturamento em construção</b>
+        Esta área vai mostrar as vendas das lojas, com dados do Microvix e do uCase.<br>
+        Assim que o modelo do relatório estiver definido, os dados aparecem aqui.
+      </div>
+    </section>
+  </main>
+</div>
+
+<script type="module">
+  import { exigir } from "./sessao.js?v=4";
+  await exigir('ver:faturamento', 'faturamento');
+  document.body.classList.add('mostra-pagina');
+</script>
+</body>
+</html>

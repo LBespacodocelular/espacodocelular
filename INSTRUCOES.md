@@ -6,20 +6,25 @@ Este arquivo é a referência para **qualquer atualização** do site. Quem for 
 
 - Os dados ficam **somente no Firestore** (projeto Firebase `espacodocelular`), protegidos por login e por aprovação.
 - **Não** coloque arquivos de dados (`.json`, planilhas, CSVs) nem valores dentro deste repositório ou do `index.html`. O repositório é público.
-- O arquivo de dados é montado fora do repositório e publicado pela página **Administração** do site (`admin.html`), logado como `informatica@espacodocelular.com.br`.
+- O arquivo de dados é montado fora do repositório e publicado pela página **Atualizar dados** do site (`atualizar.html`), por um usuário com perfil de editor da área.
 
 ## Arquivos do repositório
 
 | Arquivo | Função |
 |---|---|
-| `index.html` | Relatório (fluxo diário, contas a receber, saldo por conta, contas a pagar) + telas de login, cadastro, aguardando aprovação e criação de senha. Não contém dados. |
-| `app.js` | Login e regras de acesso no navegador; busca os dados no Firestore e entrega ao relatório. |
-| `admin.html` / `admin.js` | Aprovar/recusar/bloquear cadastros, criar usuários com senha temporária e publicar dados novos. |
-| `dados.js` | Validação do formato e leitura/gravação no Firestore. |
+| `index.html` / `app.js` | Login, cadastro, aguardando aprovação, criação de senha e tela de boas-vindas com um cartão por área do perfil. |
+| `financeiro.html` / `financeiro.js` | Relatório diário de caixa (fluxo diário, contas a receber, saldos, contas a pagar). Não contém dados. |
+| `faturamento.html` | Área de Faturamento (em construção). |
+| `atualizar.html` / `atualizar.js` | Envio de dados, só para editores e só nas áreas do perfil. |
+| `admin.html` / `admin.js` | Aprovar/recusar/bloquear cadastros, criar usuários e definir perfis (só o administrador). |
+| `sessao.js` | Confere login, aprovação e perfil em todas as páginas internas e monta a barra do topo. |
+| `perfis.js` | Lista de perfis e áreas (a mesma lista está em `firestore.rules`). |
+| `dados.js` | Validação do formato e leitura/gravação no Firestore, por área. |
 | `firebase-config.js` | Configuração do Firebase e e-mail do administrador. |
-| `auth.css` | Visual das telas de login. |
+| `auth.css` | Visual das telas de login, barra do topo e páginas simples. |
+| `logo.png` / `favicon.png` | Logo da empresa. |
 | `firestore.rules` | Cópia das regras de segurança publicadas no console do Firebase. Se alterar aqui, publique no console também. |
-| `PROMPT-GERAR-DADOS.md` | Prompt para gerar o arquivo de dados a partir do Microvix. |
+| `PROMPT-GERAR-DADOS.md` | Prompt para gerar o arquivo de dados do Financeiro a partir do Microvix. |
 
 Firebase carregado pela CDN oficial (`https://www.gstatic.com/firebasejs/13.5.0/...`) em `<script type="module">`; não há npm nem build.
 
@@ -86,7 +91,7 @@ Uma linha por combinação de empresa + pagador + vencimento + status. Só o por
 ## Como atualizar os dados
 
 1. Gere o JSON com o prompt de `PROMPT-GERAR-DADOS.md`.
-2. Entre no site como administrador → **Administração** → *Atualizar os dados do relatório*.
+2. Entre no site com um perfil de editor → **Atualizar dados** → aba **Financeiro**.
 3. Escolha o arquivo → confira os totais da **Conferência** com os totais que o gerador informou → **Publicar no site**.
 4. Quem abrir ou recarregar o relatório vê os dados novos na hora.
 
@@ -96,7 +101,20 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - `relatorio/atual` → `{ versao, partes, resumo, atualizadoEm, atualizadoPor }`
 - `relatorio/atual/partes/p0..pN` → `{ json: "<pedaço do JSON>" }` (dividido para nunca passar 1 MB por documento; gravado num lote único).
 
-## Usuários e acesso
+## Usuários, perfis e acesso
+
+| Perfil | Vê | Atualiza |
+|---|---|---|
+| `leitor_financeiro` (Leitor Financeiro) | Financeiro | — |
+| `leitor_comercial` (Leitor Comercial) | Faturamento | — |
+| `leitor_geral` (Leitor Geral) | Financeiro e Faturamento | — |
+| `editor_financeiro` (Editor Financeiro) | Financeiro | Financeiro |
+| `editor_comercial` (Editor Comercial) | Faturamento | Faturamento |
+| `editor_geral` (Editor Geral) | Tudo | Tudo |
+
+- O perfil fica em `usuarios/{uid}.perfil` e só o administrador altera. Cadastros sem perfil (anteriores a esta versão) contam como `leitor_financeiro`.
+- Dados por área no Firestore: Financeiro em `relatorio/atual`, Faturamento em `faturamento/atual` (mesmo esquema de partes). As regras liberam leitura e gravação conforme o perfil.
+- Para mudar perfis ou áreas, altere juntos `perfis.js` e `firestore.rules` (e publique as regras).
 
 - **Autocadastro**: a pessoa cria a conta em "Criar conta" e fica `pendente` até o admin aprovar.
 - **Criado pelo admin**: nasce `aprovado` com senha temporária e `trocarSenha: true`; no 1º login o site exige criar uma senha própria.

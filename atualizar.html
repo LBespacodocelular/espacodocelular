@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Atualizar dados – Espaço do Celular</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="auth.css?v=4">
+<style>
+.adm { max-width:1000px; margin:0 auto; padding:16px 16px 48px; box-sizing:border-box; display:flex; flex-direction:column; gap:16px; }
+.adm h1 { font-family:var(--font-anthropic-serif); font-weight:400; font-size:28px; margin:0; }
+.adm h2 { font-size:18px; margin:0 0 4px; }
+.adm .sub { color:var(--color-fg-muted); font-size:13px; margin:0 0 12px; line-height:1.5; }
+.cartao { background:var(--color-panel); border:1px solid var(--color-border-line); border-radius:10px; padding:20px; }
+.tab { width:100%; border-collapse:collapse; font-size:13px; }
+.tab th { text-align:left; color:var(--color-fg-muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--color-border-line); }
+.tab td { padding:8px; border-bottom:1px solid var(--color-border-line); vertical-align:middle; }
+.tab td.acoes { white-space:nowrap; text-align:right; }
+.tab .btn { padding:5px 10px; font-size:12px; margin-left:4px; }
+.selo { display:inline-block; font-size:11px; padding:2px 8px; border-radius:20px; font-weight:600; }
+.selo-pendente { background:rgba(183,121,31,.15); color:var(--color-warn); }
+.selo-aprovado { background:rgba(46,125,79,.15); color:var(--color-ok); }
+.selo-recusado, .selo-bloqueado { background:rgba(192,57,43,.12); color:var(--color-bad); }
+.linha-form { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+.linha-form .campo { flex:1 1 220px; }
+.senha-temp { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:16px; padding:2px 6px; background:var(--color-bg); border-radius:6px; }
+textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-monospace, Menlo, Consolas, monospace; color:var(--color-fg); background:var(--color-bg); border:1px solid var(--color-border-line); border-radius:8px; padding:10px; }
+.resumo { font-size:13px; line-height:1.7; margin:10px 0; }
+.lista-msg { font-size:12px; margin:6px 0 0; padding-left:1.2em; line-height:1.5; }
+.abas-area { display:flex; gap:6px; flex-wrap:wrap; }
+.abas-area button { font:inherit; font-size:14px; border:1px solid var(--color-border-line); background:var(--color-panel); color:var(--color-fg-muted); border-radius:999px; padding:6px 14px; cursor:pointer; }
+.abas-area button[aria-selected="true"] { background:var(--ec-bar); border-color:var(--ec-bar); color:#fff; font-weight:600; }
+.vazio { color:var(--color-fg-muted); font-size:13px; padding:8px 0; }
+@media (max-width:640px) { .tab .col-data { display:none; } }
+</style>
+</head>
+<body>
+<div id="tela-carregando" role="status"><div class="spinner"></div><div id="carregando-texto">Verificando acesso…</div></div>
+
+<div id="app-pagina">
+<header class="barra" id="barra"></header>
+<div class="adm">
+  <h1>Atualizar dados</h1>
+  <div class="abas-area" id="abas-area" role="tablist"></div>
+
+  <section class="cartao" data-area="financeiro" hidden>
+    <h2>Financeiro</h2>
+    <p class="sub">Escolha o arquivo <b>.json</b> no formato do INSTRUCOES.md (ou cole o conteúdo abaixo). Nada é publicado antes de você conferir o resumo e clicar em Publicar.</p>
+    <p class="resumo" id="dados-atuais">Dados publicados: carregando…</p>
+    <div class="linha-form">
+      <label class="campo">Arquivo de dados (.json)<input type="file" id="arquivo" accept=".json,application/json"></label>
+    </div>
+    <p class="sub" style="margin:10px 0 4px">ou cole o JSON:</p>
+    <textarea id="json-colado" spellcheck="false" placeholder='{"faturas": [...], "receber": [...], "saldos": [...]}'></textarea>
+    <div style="margin-top:10px"><button class="btn" id="conferir" type="button">Conferir</button></div>
+    <div id="previa" hidden>
+      <div class="resumo" id="previa-resumo"></div>
+      <div id="previa-msgs"></div>
+      <button class="btn btn-primario" id="publicar" type="button">Publicar no site</button>
+    </div>
+    <p class="msg" id="publicar-msg" hidden style="margin-top:10px"></p>
+  </section>
+
+  <section class="cartao" data-area="faturamento" hidden>
+    <h2>Faturamento</h2>
+    <div class="vazio-grande">
+      <b>Envio em construção</b>
+      Quando o arquivo-modelo do faturamento estiver definido, o envio aparece aqui: escolher o arquivo, conferir o resumo e publicar.
+    </div>
+  </section>
+</div>
+</div>
+
+<script type="module" src="atualizar.js?v=4"></script>
+</body>
+</html>

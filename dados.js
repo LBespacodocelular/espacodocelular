@@ -13,6 +13,10 @@ const RE_NUM = /^-?\d+(\.\d+)?$/;
 const RE_INT = /^\d+$/;
 const STATUS_RECEBER = ['Em aberto', 'Recebido'];
 
+// Onde cada área guarda os dados no Firestore (o Financeiro continua no caminho original).
+const CAMINHO = { financeiro: ['relatorio', 'atual'], faturamento: ['faturamento', 'atual'] };
+const base = (area) => { const c = CAMINHO[area]; if (!c) throw new Error('Área desconhecida: ' + area); return c; };
+
 // Campos de cada lista e o tipo de cada um: texto, data (AAAA-MM-DD), num (1234.56) ou int (inteiro >= 1).
 const ESQUEMA = {
   faturas: { nome: 'Fatura', campos: { portal: 'texto', empresa: 'texto', centro_custo: 'texto', categoria: 'texto', data_baixa: 'data', valor: 'num', qtd: 'int' } },
@@ -20,16 +24,24 @@ const ESQUEMA = {
   saldos: { nome: 'Saldo', campos: { conta: 'texto', saldo: 'num', data: 'data' } }
 };
 
-export async function lerRelatorio(db) {
-  const meta = await getDocFromServer(doc(db, 'relatorio', 'atual'));
+export async function lerRelatorio(db, area = 'financeiro') {
+  const [col, id] = base(area);
+  const meta = await getDocFromServer(doc(db, col, id));
   if (!meta.exists()) return null;
   const m = meta.data();
   const partes = await Promise.all(
-    Array.from({ length: m.partes }, (_, i) => getDocFromServer(doc(db, 'relatorio', 'atual', 'partes', 'p' + i)))
+    Array.from({ length: m.partes }, (_, i) => getDocFromServer(doc(db, col, id, 'partes', 'p' + i)))
   );
   const texto = partes.map((p) => (p.exists() ? p.data().json : '')).join('');
   const dados = JSON.parse(texto);
   return { dados, meta: m };
+}
+
+// Só os dados de controle (data da atualização, resumo), sem baixar o relatório inteiro.
+export async function lerMeta(db, area = 'financeiro') {
+  const [col, id] = base(area);
+  const meta = await getDocFromServer(doc(db, col, id));
+  return meta.exists() ? meta.data() : null;
 }
 
 // Confere o formato e devolve { ok, erros, avisos, dados (normalizados), resumo }.
@@ -106,16 +118,17 @@ export function validarDados(entrada) {
 }
 
 // Grava de uma vez só (lote atômico): ninguém vê o relatório pela metade.
-export async function gravarRelatorio(db, dados, resumo, email) {
-  const metaAnt = await getDocFromServer(doc(db, 'relatorio', 'atual'));
+export async function gravarRelatorio(db, dados, resumo, email, area = 'financeiro') {
+  const [col, id] = base(area);
+  const metaAnt = await getDocFromServer(doc(db, col, id));
   const partesAnt = metaAnt.exists() ? (metaAnt.data().partes || 0) : 0;
   const texto = JSON.stringify(dados);
   const pedacos = [];
   for (let i = 0; i < texto.length; i += TAM_PARTE) pedacos.push(texto.slice(i, i + TAM_PARTE));
   const lote = writeBatch(db);
-  pedacos.forEach((p, i) => lote.set(doc(db, 'relatorio', 'atual', 'partes', 'p' + i), { json: p }));
-  for (let i = pedacos.length; i < partesAnt; i++) lote.delete(doc(db, 'relatorio', 'atual', 'partes', 'p' + i));
-  lote.set(doc(db, 'relatorio', 'atual'), {
+  pedacos.forEach((p, i) => lote.set(doc(db, col, id, 'partes', 'p' + i), { json: p }));
+  for (let i = pedacos.length; i < partesAnt; i++) lote.delete(doc(db, col, id, 'partes', 'p' + i));
+  lote.set(doc(db, col, id), {
     versao: Date.now(),
     partes: pedacos.length,
     resumo,

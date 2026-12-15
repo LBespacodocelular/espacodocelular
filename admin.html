@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Administração – Relatório diário de caixa</title>
-<link rel="stylesheet" href="auth.css?v=3">
+<title>Administração – Espaço do Celular</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="auth.css?v=4">
 <style>
 .adm { max-width:1000px; margin:0 auto; padding:16px 16px 48px; box-sizing:border-box; display:flex; flex-direction:column; gap:16px; }
 .adm h1 { font-family:var(--font-anthropic-serif); font-weight:400; font-size:28px; margin:0; }
@@ -22,7 +23,9 @@
 .selo-aprovado { background:rgba(46,125,79,.15); color:var(--color-ok); }
 .selo-recusado, .selo-bloqueado { background:rgba(192,57,43,.12); color:var(--color-bad); }
 .linha-form { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
-.linha-form .campo { flex:1 1 220px; }
+.linha-form .campo { flex:1 1 200px; }
+.campo select, .tab select { font:inherit; font-size:14px; color:var(--color-fg); background:var(--color-bg); border:1px solid var(--color-border-line); border-radius:8px; padding:9px 10px; }
+.tab select { padding:5px 8px; font-size:13px; }
 .senha-temp { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:16px; padding:2px 6px; background:var(--color-bg); border-radius:6px; }
 textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-monospace, Menlo, Consolas, monospace; color:var(--color-fg); background:var(--color-bg); border:1px solid var(--color-border-line); border-radius:8px; padding:10px; }
 .resumo { font-size:13px; line-height:1.7; margin:10px 0; }
@@ -35,18 +38,14 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 
 <div id="tela-carregando" role="status"><div class="spinner"></div><div id="carregando-texto">Verificando acesso…</div></div>
 
-<div id="app-admin">
-<div class="barra-usuario">
-  <span id="usuario-email"></span>
-  <a href="./">Ver relatório</a>
-  <button type="button" class="btn" id="sair">Sair</button>
-</div>
+<div id="app-pagina">
+<header class="barra" id="barra"></header>
 <div class="adm">
   <h1>Administração</h1>
 
   <section class="cartao">
     <h2>Cadastros aguardando aprovação</h2>
-    <p class="sub">Quem se cadastra pelo site só vê o relatório depois que você aprovar aqui.</p>
+    <p class="sub">Quem se cadastra pelo site só entra depois que você escolher o perfil e aprovar aqui.</p>
     <div id="pendentes"></div>
   </section>
 
@@ -56,6 +55,7 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
     <form id="f-criar" class="linha-form" novalidate>
       <label class="campo">Nome<input name="nome" required maxlength="80"></label>
       <label class="campo">E-mail<input name="email" type="email" required></label>
+      <label class="campo">Perfil<select name="perfil" class="sel-perfil" required></select></label>
       <button class="btn btn-primario" type="submit">Criar usuário</button>
     </form>
     <p class="msg msg-erro" id="criar-erro" hidden style="margin-top:10px"></p>
@@ -64,30 +64,13 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 
   <section class="cartao">
     <h2>Todos os usuários</h2>
-    <p class="sub">Bloquear tira o acesso ao relatório na hora; reativar devolve.</p>
+    <p class="sub">Troque o perfil na lista: a mudança vale no próximo acesso da pessoa. Bloquear tira o acesso na hora.</p>
     <div id="usuarios"></div>
   </section>
 
-  <section class="cartao">
-    <h2>Atualizar os dados do relatório</h2>
-    <p class="sub">Escolha o arquivo <b>.json</b> no formato do INSTRUCOES.md (ou cole o conteúdo abaixo). Nada é publicado antes de você conferir o resumo e clicar em Publicar.</p>
-    <p class="resumo" id="dados-atuais">Dados publicados: carregando…</p>
-    <div class="linha-form">
-      <label class="campo">Arquivo de dados (.json)<input type="file" id="arquivo" accept=".json,application/json"></label>
-    </div>
-    <p class="sub" style="margin:10px 0 4px">ou cole o JSON:</p>
-    <textarea id="json-colado" spellcheck="false" placeholder='{"faturas": [...], "receber": [...], "saldos": [...]}'></textarea>
-    <div style="margin-top:10px"><button class="btn" id="conferir" type="button">Conferir</button></div>
-    <div id="previa" hidden>
-      <div class="resumo" id="previa-resumo"></div>
-      <div id="previa-msgs"></div>
-      <button class="btn btn-primario" id="publicar" type="button">Publicar no site</button>
-    </div>
-    <p class="msg" id="publicar-msg" hidden style="margin-top:10px"></p>
-  </section>
 </div>
 </div>
 
-<script type="module" src="admin.js?v=3"></script>
+<script type="module" src="admin.js?v=4"></script>
 </body>
 </html>

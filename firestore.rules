@@ -16,13 +16,34 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function meu() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
     function aprovado() {
       return logado()
         && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-        && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.status == 'aprovado';
+        && meu().status == 'aprovado';
     }
 
-    // Cadastro de usuários. Cada pessoa só lê o próprio cadastro; o admin lê e altera todos.
+    // Perfil do usuário. Quem foi aprovado antes dos perfis existirem conta como leitor_financeiro.
+    function perfil() {
+      return meu().get('perfil', 'leitor_financeiro');
+    }
+
+    function ve(area) {
+      return admin() || (aprovado() && (
+        (area == 'financeiro' && perfil() in ['leitor_financeiro', 'leitor_geral', 'editor_financeiro', 'editor_geral']) ||
+        (area == 'faturamento' && perfil() in ['leitor_comercial', 'leitor_geral', 'editor_comercial', 'editor_geral'])));
+    }
+
+    function edita(area) {
+      return admin() || (aprovado() && (
+        (area == 'financeiro' && perfil() in ['editor_financeiro', 'editor_geral']) ||
+        (area == 'faturamento' && perfil() in ['editor_comercial', 'editor_geral'])));
+    }
+
+    // Cadastro de usuários. Cada pessoa só lê o próprio cadastro; o admin lê e altera todos (inclusive o perfil).
     match /usuarios/{uid} {
       allow read: if admin() || (logado() && request.auth.uid == uid);
 
@@ -46,10 +67,15 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
-    // Dados do relatório: só leitura para aprovados, gravação só do admin.
+    // Dados de cada área: leitura e gravação conforme o perfil.
     match /relatorio/{doc=**} {
-      allow read: if admin() || aprovado();
-      allow write: if admin();
+      allow read: if ve('financeiro');
+      allow write: if edita('financeiro');
+    }
+
+    match /faturamento/{doc=**} {
+      allow read: if ve('faturamento');
+      allow write: if edita('faturamento');
     }
 
     // Todo o resto fica fechado.

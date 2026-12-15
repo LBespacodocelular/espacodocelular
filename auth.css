@@ -47,3 +47,52 @@ body.mostra-auth #tela-auth { display:flex; }
 .barra-usuario { max-width:1200px; margin:0 auto; padding:10px 16px 0; box-sizing:border-box; display:flex; justify-content:flex-end; align-items:center; gap:12px; font-size:13px; color:var(--color-fg-muted); flex-wrap:wrap; }
 .barra-usuario a { color:var(--ec-bar); }
 .barra-usuario .btn { padding:5px 10px; font-size:12px; }
+
+/* ---------- Barra do topo (todas as páginas internas) ---------- */
+.barra { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 16px; padding: 8px 20px; background: var(--color-panel); border-bottom: 1px solid var(--color-border-line); flex-wrap: wrap; }
+.barra-marca { display: inline-flex; align-items: center; gap: 8px; color: var(--color-fg); text-decoration: none; font-weight: 600; font-size: 15px; }
+.barra-nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+.barra-nav a { color: var(--color-fg-muted); text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 999px; }
+.barra-nav a:hover { color: var(--color-fg); background: var(--color-bg); }
+.barra-nav a[aria-current="page"] { background: var(--ec-bar); color: #fff; font-weight: 600; }
+.barra-usu { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--color-fg-muted); }
+.barra-usu .btn { padding: 5px 10px; font-size: 12px; }
+@media (max-width: 640px) {
+  .barra { padding: 8px 12px; gap: 8px; }
+  .barra-marca span { display: none; }
+  .barra-nav { order: 3; flex-basis: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .barra-usu span { display: none; }
+}
+
+/* ---------- Tela de boas-vindas ---------- */
+#app-inicio { display: none; }
+body.mostra-inicio #app-inicio { display: block; }
+body.mostra-inicio #tela-carregando { display: none; }
+.inicio { max-width: 880px; margin: 0 auto; padding: 48px 20px 64px; text-align: center; }
+.inicio-logo { width: 120px; height: 120px; border-radius: 26px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.inicio h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 34px; margin: 16px 0 6px; }
+.inicio .sub { color: var(--color-fg-muted); font-size: 15px; margin: 0 0 32px; }
+.inicio-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; text-align: left; }
+.inicio-card { display: block; text-decoration: none; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 14px; padding: 20px; position: relative; overflow: hidden; transition: transform .12s, box-shadow .12s; }
+.inicio-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--card-c, var(--ec-bar)); }
+.inicio-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.inicio-card h2 { font-size: 18px; margin: 0 0 6px; }
+.inicio-card p { margin: 0; font-size: 13px; color: var(--color-fg-muted); line-height: 1.5; }
+.inicio-card .quando { margin-top: 12px; font-size: 12px; }
+.inicio-card.financeiro { --card-c: #2f6f9f; }
+.inicio-card.faturamento { --card-c: #2e7d4f; }
+.inicio-card.atualizar { --card-c: #c9733a; }
+.inicio-card.admin { --card-c: #8a6bb8; }
+.inicio .perfil { margin-top: 28px; font-size: 12px; color: var(--color-fg-muted); }
+
+/* ---------- Páginas simples (faturamento, atualizar, admin) ---------- */
+.pagina { max-width: 1000px; margin: 0 auto; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+.pagina h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 28px; margin: 0; }
+.cartao { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 12px; padding: 20px; }
+.cartao h2 { font-size: 18px; margin: 0 0 4px; }
+.cartao .sub { color: var(--color-fg-muted); font-size: 13px; margin: 0 0 12px; line-height: 1.5; }
+.vazio-grande { text-align: center; padding: 48px 20px; color: var(--color-fg-muted); }
+.vazio-grande b { display: block; color: var(--color-fg); font-size: 18px; margin-bottom: 6px; }
+body.mostra-pagina #app-pagina { display: block; }
+body.mostra-pagina #tela-carregando { display: none; }
+#app-pagina { display: none; }
