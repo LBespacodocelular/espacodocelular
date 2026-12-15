@@ -67,6 +67,11 @@
  #fat .lin2{grid-template-columns:1fr auto;row-gap:3px}#fat .lin2 .barras{grid-column:1/-1;grid-row:2}}
 .tip{position:fixed;pointer-events:none;background:var(--panel,#fff);color:inherit;border:1px solid #ddd;box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:8px 10px;font-size:13px;display:none;z-index:20;max-width:260px}
 .tip b{display:block;margin-bottom:2px}
+#fat .trilha{margin:-6px 0 16px;font-size:14px;color:var(--muted)}#fat .trilha a{color:var(--s1);text-decoration:none}#fat .trilha a:hover{text-decoration:underline}
+#fat .barra-filtros{position:sticky;top:0;z-index:4;background:var(--color-bg);padding:8px 0;margin-bottom:10px}
+#fat .rel-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:16px}
+#fat .rel-cards a{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--fg);text-decoration:none}
+#fat .rel-cards a:hover{border-color:var(--s1)}#fat .rel-cards span{color:var(--muted);font-size:13px}
 #fat-aviso{padding:40px 0;text-align:center;color:var(--muted)}
 </style>
 </head>
@@ -79,7 +84,7 @@
 <div class="previa" id="previa" hidden><b>Prévia para aprovação.</b> Dados reais do Microvix, atualizados automaticamente. Esta página ainda não aparece no menu.</div>
 <h1>Faturamento</h1>
 <p class="sub" id="sub">Carregando…</p>
-<div class="filtros">
+<div class="filtros barra-filtros">
   <select id="f-periodo" aria-label="Período">
     <option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7">Últimos 7 dias</option>
     <option value="mes">Mês atual</option><option value="dia">Escolher um dia…</option>
@@ -88,77 +93,122 @@
   <select id="f-loja" aria-label="Loja"></select>
   <span id="f-setor"></span>
 </div>
+<p class="trilha" id="trilha"></p>
 <div id="fat-aviso" hidden></div>
 <div id="fat-conteudo">
+
+<!-- ===== PAINEL ===== -->
+<div data-v="painel">
 <section class="kpis" id="kpis"></section>
-<section class="cartao"><h2>Vendas por setor</h2><p class="ajuda">Valor líquido (já com descontos). Use os botões de setor acima para filtrar.</p>
-  <div class="empilhado" id="setor-barra"></div><div class="legenda" id="setor-leg"></div></section>
+<div class="grade">
+  <section class="cartao"><h2>Vendas por setor</h2><p class="ajuda">Valor líquido (já com descontos).</p>
+    <div class="empilhado" id="setor-barra"></div><div class="legenda" id="setor-leg"></div></section>
+  <section class="cartao"><h2 id="dash-tempo-tit">Faturamento por hora</h2><p class="ajuda">Passe o mouse nas barras para ver o valor.</p>
+    <div id="dash-tempo" style="display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--line)"></div>
+    <div id="dash-tempo-eixo" style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:4px"></div></section>
+</div>
 <div class="grade">
   <section class="cartao"><h2>Lojas</h2><p class="ajuda">Ordenadas pelo faturamento, divididas por setor. Clique numa loja para ver só ela.</p><div id="lojas"></div></section>
   <div>
+    <section class="cartao"><h2>Vendas por financeira</h2><p class="ajuda">Aiva, Acreditacred, PayJoy e Renov, pelo plano de pagamento.</p><div id="dash-fin"></div></section>
+    <section class="cartao"><h2>Oferta junto com o aparelho</h2><p class="ajuda">Das vendas com celular ou tablet.</p><div class="oferta-topo" id="dash-oferta"></div></section>
+  </div>
+</div>
+<h2 class="secao" id="relatorios">Relatórios detalhados</h2>
+<p class="sub">Os relatórios usam o mesmo período e a mesma loja escolhidos no topo.</p>
+<div class="rel-cards">
+  <a href="#lojas"><b>Vendas por loja</b><span>Faturamento, notas, ticket, setores e financeiras de cada loja</span></a>
+  <a href="#vendedores"><b>Vendas por vendedor</b><span>Faturamento, ticket, aparelhos e Inovare por vendedor</span></a>
+  <a href="#produtos"><b>Produtos</b><span>Aparelhos por marca e modelos mais vendidos</span></a>
+  <a href="#oferta"><b>Oferta com o aparelho</b><span>Inovare, película e capa por loja e por vendedor</span></a>
+  <a href="#pagamentos"><b>Pagamentos e financeiras</b><span>Formas de pagamento e financeiras por loja</span></a>
+  <a href="#descontos"><b>Descontos e margem</b><span>Desconto e margem por loja, setor e vendedor</span></a>
+  <a href="#alerta"><b>⚠ Alerta de descontos</b><span>Aparelhos com desconto acima do limite, para auditoria</span></a>
+  <a href="#usados"><b>Usados e vale troca</b><span>Vales por motivo, Renov e venda de usados</span></a>
+</div>
+</div>
+
+<!-- ===== RELATÓRIOS ===== -->
+<div data-v="lojas" hidden>
+  <section class="cartao"><h2>Vendas por loja</h2><p class="ajuda">Respeita o filtro de setores do topo. Financeiras = Aiva, Acreditacred, PayJoy e Renov.</p>
+    <div class="tabela" style="max-height:none"><table id="lojas-tab"></table></div></section>
+</div>
+
+<div data-v="vendedores" hidden>
+  <section class="cartao"><h2>Vendas por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar. "Inovare por aparelho" = serviços Inovare vendidos a cada 100 aparelhos.</p>
+    <div class="tabela" style="max-height:none"><table id="vend"></table></div></section>
+</div>
+
+<div data-v="produtos" hidden>
+  <div class="grade">
     <section class="cartao"><h2>Aparelhos por marca</h2><p class="ajuda">Quantidade vendida (sem brindes e já descontadas devoluções).</p><div id="marcas"></div></section>
-    <section class="cartao"><h2>Modelos mais vendidos</h2><div id="modelos"></div></section>
+    <section class="cartao"><h2>Modelos mais vendidos</h2><div class="tabela"><div id="modelos"></div></div></section>
   </div>
 </div>
 
-<h2 class="secao">Oferta junto com o aparelho</h2>
-<p class="sub">Das vendas que tiveram celular ou tablet, quantas levaram também Inovare, película e capa. Uma venda = mesmo cliente, na mesma loja e no mesmo dia (mesmo que em notas separadas). Consumidor final sem cadastro conta por nota.</p>
-<div class="grade">
-  <section class="cartao"><h2>Aparelho × Inovare</h2><p class="ajuda">Vendas de aparelho que levaram algum serviço Inovare.</p>
-    <div class="oferta-topo" id="ino-topo"></div><div id="ino-lojas"></div></section>
-  <section class="cartao"><h2>Aparelho × Película e capa</h2><p class="ajuda">Vendas de aparelho que levaram película e/ou capa.</p>
-    <div class="oferta-topo" id="ac-topo"></div>
-    <div class="legenda" style="margin-bottom:8px"><span><i style="background:var(--s2)"></i>Película</span><span><i style="background:var(--s4)"></i>Capa</span></div>
-    <div id="ac-lojas"></div></section>
+<div data-v="oferta" hidden>
+  <p class="sub">Uma venda = mesmo cliente, na mesma loja e no mesmo dia (mesmo que em notas separadas). Consumidor final sem cadastro conta por nota.</p>
+  <div class="grade">
+    <section class="cartao"><h2>Aparelho × Inovare</h2><p class="ajuda">Vendas de aparelho que levaram algum serviço Inovare.</p>
+      <div class="oferta-topo" id="ino-topo"></div><div id="ino-lojas"></div></section>
+    <section class="cartao"><h2>Aparelho × Película e capa</h2><p class="ajuda">Vendas de aparelho que levaram película e/ou capa.</p>
+      <div class="oferta-topo" id="ac-topo"></div>
+      <div class="legenda" style="margin-bottom:8px"><span><i style="background:var(--s2)"></i>Película</span><span><i style="background:var(--s4)"></i>Capa</span></div>
+      <div id="ac-lojas"></div></section>
+  </div>
+  <section class="cartao"><h2>Oferta por vendedor</h2><p class="ajuda">A venda conta para quem vendeu o aparelho. Clique no título de uma coluna para ordenar.</p>
+    <div class="tabela"><table id="oferta-vend"></table></div></section>
 </div>
-<section class="cartao"><h2>Oferta por vendedor</h2><p class="ajuda">A venda conta para quem vendeu o aparelho. Clique no título de uma coluna para ordenar.</p>
-  <div class="tabela"><table id="oferta-vend"></table></div></section>
 
-<h2 class="secao">Formas de pagamento e financeiras</h2>
-<p class="sub">Pagamentos das notas de venda, pelo plano usado no caixa. Financeiras pelo nome do plano (Aiva, Acreditacred, PayJoy, Renov).</p>
-<section class="kpis" id="pg-kpis"></section>
-<section class="cartao"><h2>Como as vendas foram pagas</h2><p class="ajuda">Participação de cada forma no total recebido.</p>
-  <div class="empilhado" id="pg-barra"></div><div class="legenda" id="pg-leg"></div></section>
-<section class="cartao"><h2>Financeiras por loja</h2><p class="ajuda">Valor aprovado em cada financeira. "% da loja" = financeiras ÷ faturamento da loja.</p>
-  <div class="tabela"><table id="pg-lojas"></table></div></section>
+<div data-v="pagamentos" hidden>
+  <p class="sub">Pagamentos das notas de venda, pelo plano usado no caixa (atualizados às 13h, 18h e 22h).</p>
+  <section class="kpis" id="pg-kpis"></section>
+  <section class="cartao"><h2>Como as vendas foram pagas</h2><p class="ajuda">Participação de cada forma no total recebido.</p>
+    <div class="empilhado" id="pg-barra"></div><div class="legenda" id="pg-leg"></div></section>
+  <section class="cartao"><h2>Financeiras por loja</h2><p class="ajuda">Valor aprovado em cada financeira. "% da loja" = financeiras ÷ faturamento da loja.</p>
+    <div class="tabela"><table id="pg-lojas"></table></div></section>
+</div>
 
-<h2 class="secao">Descontos concedidos e margem</h2>
-<p class="sub">Desconto = diferença entre o preço de tabela e o valor vendido. Margem estimada pelo custo do produto no Microvix.</p>
-<section class="kpis" id="ds-kpis"></section>
-<div class="grade">
-  <section class="cartao"><h2>Desconto por loja</h2><p class="ajuda">% de desconto sobre o preço de tabela. Ordenado do maior para o menor.</p><div id="ds-lojas"></div></section>
-  <section class="cartao"><h2>Margem por setor</h2><p class="ajuda">Estimada: (vendido − custo) ÷ vendido.</p><div id="ds-setor"></div>
-    <h2 style="margin-top:18px">⚠ Alerta de descontos</h2>
-    <p class="ajuda">Itens com desconto acima do limite, para auditoria. Limite provisório — a diretoria define o valor final.</p>
+<div data-v="descontos" hidden>
+  <p class="sub">Desconto = diferença entre o preço de tabela e o valor vendido. Margem estimada pelo custo do produto no Microvix.</p>
+  <section class="kpis" id="ds-kpis"></section>
+  <div class="grade">
+    <section class="cartao"><h2>Desconto por loja</h2><p class="ajuda">% de desconto sobre o preço de tabela. Ordenado do maior para o menor.</p><div id="ds-lojas"></div></section>
+    <section class="cartao"><h2>Margem por setor</h2><p class="ajuda">Estimada: (vendido − custo) ÷ vendido.</p><div id="ds-setor"></div></section>
+  </div>
+  <section class="cartao"><h2>Desconto por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-vend"></table></div></section>
+</div>
+
+<div data-v="alerta" hidden>
+  <section class="cartao"><h2>⚠ Alerta de descontos — Telefonia</h2>
+    <p class="ajuda">Aparelhos vendidos com desconto acima do limite, para auditoria. Limite provisório — a diretoria define o valor final.</p>
     <div class="filtros" style="margin-bottom:8px;font-size:14px">Acima de
       <input id="lim-pct" class="lim" type="number" min="0" max="100" step="1" value="15"> % ou de R$ <input id="lim-val" class="lim" type="number" min="0" step="10" value="250"></div>
-    <div id="ds-top" class="tabela"></div></section>
+    <div id="ds-top" class="tabela" style="max-height:none"></div></section>
 </div>
-<section class="cartao"><h2>Desconto por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-vend"></table></div></section>
 
-<h2 class="secao">Usados</h2>
-<p class="sub">Vale troca = aparelho do cliente aceito como parte do pagamento. Renov = financeira dos usados. Venda de usados = produtos USADO e SWAP/americano.</p>
-<section class="kpis" id="us-kpis"></section>
-<section class="cartao"><h2>Vale troca no período</h2><p class="ajuda">Vales emitidos e usados em vendas (Troca Fácil), com o motivo escolhido na troca.</p>
-  <div class="filtros" id="vt-motivos" style="margin-bottom:6px"></div>
-  <div class="empilhado" id="vt-mbarra" style="height:18px"></div><div class="legenda" id="vt-mleg" style="margin-bottom:12px"></div>
-  <div class="oferta-topo" id="vt-topo"></div>
-  <div id="vt-dias-box"><h2 style="font-size:15px;margin:6px 0 6px">Vales emitidos por dia</h2><div id="vt-dias" style="display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--line)"></div>
-  <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:4px 0 14px" id="vt-eixo"></div></div>
-  <div class="grade"><div><h2 style="font-size:15px;margin:0 0 6px">Emitidos por loja</h2><div id="vt-lojas"></div></div>
-  <div><h2 style="font-size:15px;margin:0 0 6px">Usados em vendas, por vendedor (top 12)</h2><div class="tabela"><table id="vt-vend"></table></div></div></div>
-</section>
-<section class="cartao"><h2>Usados vendidos</h2><div class="tabela"><table id="us-tab"></table></div></section>
+<div data-v="usados" hidden>
+  <p class="sub">Vale troca = aparelho do cliente aceito como parte do pagamento. Renov = financeira dos usados. Venda de usados = produtos USADO e SWAP/americano.</p>
+  <section class="kpis" id="us-kpis"></section>
+  <section class="cartao"><h2>Vale troca no período</h2><p class="ajuda">Vales emitidos e usados em vendas (Troca Fácil), com o motivo escolhido na troca.</p>
+    <div class="filtros" id="vt-motivos" style="margin-bottom:6px"></div>
+    <div class="empilhado" id="vt-mbarra" style="height:18px"></div><div class="legenda" id="vt-mleg" style="margin-bottom:12px"></div>
+    <div class="oferta-topo" id="vt-topo"></div>
+    <div id="vt-dias-box"><h2 style="font-size:15px;margin:6px 0 6px">Vales emitidos por dia</h2><div id="vt-dias" style="display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--line)"></div>
+    <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:4px 0 14px" id="vt-eixo"></div></div>
+    <div class="grade"><div><h2 style="font-size:15px;margin:0 0 6px">Emitidos por loja</h2><div id="vt-lojas"></div></div>
+    <div><h2 style="font-size:15px;margin:0 0 6px">Usados em vendas, por vendedor (top 12)</h2><div class="tabela"><table id="vt-vend"></table></div></div></div>
+  </section>
+  <section class="cartao"><h2>Usados vendidos</h2><div class="tabela"><table id="us-tab"></table></div></section>
+</div>
 
-<section class="cartao"><h2>Vendedores</h2><p class="ajuda">Clique no título de uma coluna para ordenar. "Inovare por aparelho" = serviços Inovare vendidos a cada 100 aparelhos.</p>
-  <div class="tabela"><table id="vend"></table></div></section>
 <p class="nota" id="rodape"></p>
 </div>
 </div>
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=6"></script>
-<script type="module" src="faturamento.js?v=6"></script>
+<script src="faturamento-painel.js?v=7"></script>
+<script type="module" src="faturamento.js?v=7"></script>
 </body>
 </html>
