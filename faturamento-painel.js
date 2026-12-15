@@ -1,0 +1,348 @@
+// Painel de Faturamento: transforma os dados do coletor (Microvix) e desenha as visões.
+// Script comum (não-módulo): expõe window.painelFat = { montar, mostrar }.
+(function () {
+'use strict';
+
+// ---------- 1) Transformação dos dados brutos do coletor ----------
+// Item: [empresa, identificador, documento, serie, clienteHash, vendedor, cod_produto, qtd, valor_total, desconto,
+//        preco_tabela_epoca, custo_unit, operacao, tipo_transacao, cancelado, excluido, soma_relatorio, natureza, hora, ordem]
+const ehVenda = (l) => l[12] === 'S' && (l[13] === '' || l[13] === 'A') && l[14] === 'N' && l[15] === 'N' && l[16] === 'S';
+const ehDevolucao = (l) => l[12] === 'DS' && l[14] === 'N' && l[15] === 'N';
+const SETOR_MS = { TELEFONIA: 'Telefonia', 'ACESSÓRIOS': 'Acessórios', ACESSORIOS: 'Acessórios', ASSISTENCIA: 'Assistência', 'ASSISTÊNCIA': 'Assistência', TABLET: 'Tablet', GERAL: 'Geral', INOVARE: 'Inovare' };
+const limpa = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const titulo = (s) => limpa(s).toLowerCase().replace(/(^|[\s(/-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase())
+  .replace(/\b(Sc|Rs|Pr|Tcl|Adm|Lg)\b/g, (x) => x.toUpperCase()).replace(/(.)\b(Do|Da|De|Dos|Das|E)\b/g, (m, a, b) => a + b.toLowerCase());
+
+function nomeLoja(n) {
+  const t = titulo(String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, ''));
+  return t.replace(/^Quality Assistencia e Acessorios$/i, 'Quality').replace(/^Adm - Deposito$/i, 'ADM - Depósito');
+}
+function setorDe(cod, prod) {
+  if (prod && SETOR_MS[limpa(prod[1]).toUpperCase()]) return SETOR_MS[limpa(prod[1]).toUpperCase()];
+  const nome = prod ? prod[0] : '';
+  return /INOVARE/i.test(nome) ? 'Inovare' : 'Assistência';    // serviços sem estoque
+}
+function marcaModelo(nome) {
+  const n = limpa(nome);
+  let m = n.match(/^[A-Z] - AP \w+ - ([^-]+?) - (.+?) -/);
+  if (m) { const mc = titulo(m[1]); return [/^Iphone$/i.test(mc) ? 'Apple' : mc, limpa(m[2])]; }
+  m = n.match(/^(USADO|SWAP OU AMERICANO) - ([^-]+?) - ([^-]+)/i);
+  if (m) return [titulo(m[2]), limpa(m[3]) + ' (usado)'];
+  return [null, null];
+}
+function tipoAcess(setor, nome) {
+  if (setor !== 'Acessórios') return null;
+  const u = limpa(nome).toUpperCase();
+  if (u.startsWith('PEL')) return 'pelicula';
+  if (u.startsWith('CAPA') || u.startsWith('CASE')) return 'capa';
+  return null;
+}
+const sem = (s) => limpa(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+function grupoPlano(nome, forma) {
+  const n = sem(nome), f = sem(forma);
+  if (/VALE TROCA/.test(n) || /VALE TROCA/.test(f)) return 'Vale troca (usado)';
+  if (/RENOV/.test(n)) return 'Renov (usados)';
+  if (/^AIVA|AIVA/.test(n)) return 'Aiva';
+  if (/ACREDITACRED/.test(n)) return 'Acreditacred';
+  if (/PAYJOY/.test(n)) return 'PayJoy';
+  if (f === 'PIX' || /PIX/.test(n)) return 'Pix';
+  if (f === 'DINHEIRO') return 'Dinheiro';
+  return 'Cartão (maquininha)';
+}
+
+// docs: [{ dia, d: {itens, planos, trocas}, atualizadoEm: Date|null }], cad: { p, v, l }
+function montar(docs, cad) {
+  const P = cad.p || {}, V = cad.v || {}, L = {};
+  Object.keys(cad.l || {}).forEach((k) => { L[k] = nomeLoja(cad.l[k]); });
+  const linhas = [], planos = [], vales = [], identVenda = new Set(), vendaPorDoc = {};
+  let atualizado = null;
+  for (const { dia, d, atualizadoEm } of docs) {
+    if (atualizadoEm && (!atualizado || atualizadoEm > atualizado)) atualizado = atualizadoEm;
+    for (const l of d.itens || []) {
+      const venda = ehVenda(l), dev = !venda && ehDevolucao(l);
+      if (!venda && !dev) continue;
+      const sinal = venda ? 1 : -1, emp = l[0], prod = P[l[6]];
+      const nome = prod ? limpa(prod[0]) : 'Serviço ' + l[6];
+      const setor = setorDe(l[6], prod), [marca, modelo] = (setor === 'Telefonia' || setor === 'Tablet') ? marcaModelo(nome) : [null, null];
+      const qtd = Math.abs(l[7]), total = Math.abs(l[8]), tab = Math.max(total, Math.abs(l[10]) * qtd);
+      const docKey = `${emp}-${l[3]}-${l[2]}`;
+      if (venda) identVenda.add(l[1]);
+      const vend = V[emp + '|' + l[5]] || ('Vendedor ' + l[5]);
+      vendaPorDoc[emp + '|' + l[3] + '|' + l[2]] = titulo(vend);
+      linhas.push({
+        dia, loja_cod: emp, loja: L[emp] || ('Loja ' + emp), vendedor: titulo(vend), vend_cod: l[5], doc: docKey,
+        setor, marca, modelo: modelo || nome, produto: nome, cod: l[6],
+        venda: dia + '|' + emp + '|' + (l[4] ? 'c' + l[4] : 'd' + l[3] + '-' + l[2]),
+        tipo: tipoAcess(setor, nome), qtd: (l[8] / Math.max(qtd, 1) <= 0.05) ? 0 : sinal * qtd,
+        liquido: Math.round(sinal * total * 100) / 100, devolucao: dev,
+        desconto: Math.round(sinal * (tab - total) * 100) / 100, tabela: Math.round(sinal * tab * 100) / 100,
+        custo: Math.round(sinal * Math.abs(l[11]) * qtd * 100) / 100, hora: l[18],
+      });
+    }
+    for (const p of d.planos || []) {
+      if (!identVenda.has(p[1])) continue;                 // só pagamentos de notas de venda
+      planos.push({ dia, loja_cod: p[0], plano: limpa(p[2]), forma: limpa(p[3]), grupo: grupoPlano(p[2], p[3]), valor: p[4] });
+    }
+    for (const t of d.trocas || []) {
+      // [empresa, num_vale, valor_vale, motivo, doc_origem, serie_origem, doc_venda, serie_venda, valor_original, identificador]
+      vales.push({ dia, loja_cod: t[0], num: t[1], valor: Math.abs(t[2]), motivo: limpa(t[3]) || 'Sem motivo',
+        emitido: t[8] > 0, usado: t[8] < 0, vendedor: t[8] < 0 ? (vendaPorDoc[t[0] + '|' + t[7] + '|' + t[6]] || '') : '' });
+    }
+  }
+  const lojas = Object.keys(L).map((k) => [Number(k), L[k]]).sort((a, b) => a[0] - b[0]);
+  return { linhas, planos, vales, lojas, atualizado, dias: docs.map((x) => x.dia) };
+}
+
+// ---------- 2) Desenho ----------
+const SETORES = [['Telefonia', '--s1'], ['Acessórios', '--s2'], ['Inovare', '--s3'], ['Assistência', '--s4'], ['Tablet', '--s5'], ['Geral', '--s8']];
+const cor = (s) => `var(${(SETORES.find((x) => x[0] === s) || [0, '--s8'])[1]})`;
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
+const brl0 = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const n0 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+const pct = (v) => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const $ = (id) => document.getElementById(id);
+const dm = (d) => d.split('-').reverse().slice(0, 2).join('/');
+const kpiHtml = (arr) => arr.map(([r, v, d]) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+
+let D = null, rotulo = '', fLoja = 'todas', fSetor = new Set(SETORES.map((s) => s[0])), fMotivo = null;
+let ordem = { k: 'liquido', d: -1 }, ordemOf = { k: 'vendas', d: -1 }, ordemDs = { k: 'desconto', d: -1 };
+let tip;
+function dica(el, html) {
+  el.addEventListener('mousemove', (e) => { tip.innerHTML = html; tip.style.display = 'block';
+    const w = tip.offsetWidth; tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; });
+  el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+}
+const porLojaFiltro = (arr) => arr.filter((x) => fLoja === 'todas' || String(x.loja_cod) === fLoja);
+
+function somar(ls) {
+  const r = { liquido: 0, docs: new Set(), aparelhos: 0, inovare: 0, dev: 0, set: {} }; SETORES.forEach(([s]) => { r.set[s] = 0; });
+  for (const l of ls) {
+    r.liquido += l.liquido; r.set[l.setor] = (r.set[l.setor] || 0) + l.liquido; if (l.liquido > 0) r.docs.add(l.doc);
+    if (l.setor === 'Telefonia' || l.setor === 'Tablet') r.aparelhos += l.qtd; if (l.setor === 'Inovare') r.inovare += l.qtd; if (l.devolucao) r.dev += -l.liquido;
+  }
+  return r;
+}
+const trilho = (r, max) => SETORES.filter(([s]) => r.set[s] > 0).map(([s]) => `<span style="width:${r.set[s] / max * 100}%;background:${cor(s)}"></span>`).join('');
+
+function filtros() {
+  const sel = $('f-loja'), atual = fLoja;
+  sel.innerHTML = '<option value="todas">Todas as lojas</option>' + D.lojas.filter(([c]) => D.linhas.some((l) => l.loja_cod === c)).map(([c, n]) => `<option value="${c}">${c} · ${esc(n)}</option>`).join('');
+  sel.value = [...sel.options].some((o) => o.value === atual) ? atual : 'todas'; fLoja = sel.value;
+  sel.onchange = () => { fLoja = sel.value; tudo(); };
+  const ATIVOS = SETORES.filter(([s]) => D.linhas.some((l) => l.setor === s));
+  const fs = $('f-setor');
+  fs.innerHTML = ATIVOS.map(([s]) => `<button class="chip" aria-pressed="${fSetor.has(s)}" data-s="${s}"><i style="background:${cor(s)}"></i>${s}</button>`).join('');
+  fs.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const s = b.dataset.s;
+    if (fSetor.has(s) && fSetor.size > 1) fSetor.delete(s); else fSetor.add(s);
+    fs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', fSetor.has(x.dataset.s))); tudo(); };
+}
+
+function visao() {
+  const base = porLojaFiltro(D.linhas), ls = base.filter((l) => fSetor.has(l.setor));
+  const t = somar(ls), notas = t.docs.size, lojas = D.lojas;
+  const nomeLoja = fLoja === 'todas' ? `${new Set(D.linhas.map((l) => l.loja_cod)).size} lojas com venda` : (lojas.find((x) => String(x[0]) === fLoja) || [0, ''])[1];
+  $('sub').textContent = `${rotulo} · ${nomeLoja}` + (fSetor.size < SETORES.length ? ` · setores: ${[...fSetor].join(', ')}` : '');
+  const des = ls.reduce((a, l) => a + l.desconto, 0), tb = ls.reduce((a, l) => a + l.tabela, 0);
+  $('kpis').innerHTML = kpiHtml([
+    ['Faturamento líquido', brl(t.liquido), 'já com descontos e devoluções'],
+    ['Notas', n0(notas), 'notas de venda'],
+    ['Ticket médio', notas ? brl(t.liquido / notas) : '–', 'faturamento ÷ notas'],
+    ['Aparelhos vendidos', n0(t.aparelhos), 'celulares e tablets'],
+    ['Inovare por aparelho', t.aparelhos ? pct(t.inovare / t.aparelhos) : '–', `${n0(t.inovare)} serviços Inovare`],
+    ['Descontos concedidos', brl(des), pct(tb ? des / tb : 0) + ' sobre o preço de tabela'],
+    ['Devoluções', t.dev ? brl(t.dev) : 'Nenhuma', 'já descontadas do total'],
+  ]) + '<div class="kpi meta"><div class="r">Meta e projeção</div><div class="v">em breve</div><div class="d">depende das metas do Microvix</div></div>';
+  // setores
+  const tbs = somar(base), tot = Object.values(tbs.set).reduce((a, b) => a + b, 0);
+  const sb = $('setor-barra');
+  sb.innerHTML = SETORES.filter(([s]) => tbs.set[s] > 0).map(([s]) => `<span data-s="${s}" style="flex:${tbs.set[s]};background:${cor(s)};opacity:${fSetor.has(s) ? 1 : 0.25}"></span>`).join('');
+  sb.querySelectorAll('span').forEach((e) => dica(e, `<b>${e.dataset.s}</b>${brl(tbs.set[e.dataset.s])} · ${pct(tbs.set[e.dataset.s] / tot)}`));
+  $('setor-leg').innerHTML = SETORES.filter(([s]) => tbs.set[s]).map(([s]) => `<span><i style="background:${cor(s)}"></i>${s} <b>${brl0(tbs.set[s])}</b> <span class="mu">(${tot ? pct(tbs.set[s] / tot) : '0%'})</span></span>`).join('');
+  // lojas
+  const pl = lojas.map(([c, n]) => ({ c, n, r: somar(ls.filter((l) => l.loja_cod === c)) })).filter((x) => x.r.liquido !== 0).sort((a, b) => b.r.liquido - a.r.liquido);
+  const maxL = Math.max(...pl.map((x) => x.r.liquido), 1);
+  const el = $('lojas');
+  el.innerHTML = pl.length ? pl.map((x) => `<div class="lin clic"><div class="n">${x.c} · ${esc(x.n)}</div><div class="trilho">${trilho(x.r, maxL)}</div><div class="val">${brl0(x.r.liquido)}</div></div>`).join('') : '<div class="vazio">Sem vendas neste filtro.</div>';
+  el.querySelectorAll('.lin').forEach((e, i) => { const x = pl[i];
+    dica(e, `<b>${esc(x.n)}</b>${brl(x.r.liquido)} · ${x.r.docs.size} notas<br>` + SETORES.filter(([s]) => x.r.set[s]).map(([s]) => `${s}: ${brl0(x.r.set[s])}`).join('<br>'));
+    e.onclick = () => { fLoja = fLoja === String(x.c) ? 'todas' : String(x.c); $('f-loja').value = fLoja; tip.style.display = 'none'; tudo(); }; });
+  // marcas e modelos
+  const ap = base.filter((l) => (l.setor === 'Telefonia' || l.setor === 'Tablet') && fSetor.has(l.setor));
+  const agr = (k) => { const m = new Map(); for (const l of ap) { const key = k(l); const o = m.get(key) || { q: 0, v: 0 }; o.q += l.qtd; o.v += l.liquido; m.set(key, o); }
+    return [...m].filter((x) => x[1].q > 0).sort((a, b) => b[1].q - a[1].q || b[1].v - a[1].v); };
+  const mc = agr((l) => l.marca || 'Outras'), maxM = Math.max(...mc.map((x) => x[1].q), 1);
+  const em = $('marcas');
+  em.innerHTML = mc.length ? mc.map(([m, o]) => `<div class="lin"><div class="n">${esc(m)}</div><div class="trilho"><span style="width:${o.q / maxM * 100}%;background:var(--marca);border-radius:0 4px 4px 0"></span></div><div class="val">${n0(o.q)} un.</div></div>`).join('') : '<div class="vazio">Sem aparelhos neste filtro.</div>';
+  em.querySelectorAll('.lin').forEach((e, i) => { const [m, o] = mc[i]; dica(e, `<b>${esc(m)}</b>${n0(o.q)} aparelhos · ${brl(o.v)}<br>preço médio ${brl(o.v / o.q)}`); });
+  const md = agr((l) => (l.marca ? l.marca + ' ' : '') + l.modelo).slice(0, 10);
+  $('modelos').innerHTML = md.length ? '<table><tr><th>Modelo</th><th class="num">Qtd</th><th class="num">Preço médio</th></tr>' + md.map(([m, o]) => `<tr><td>${esc(m)}</td><td class="num">${n0(o.q)}</td><td class="num">${brl0(o.v / o.q)}</td></tr>`).join('') + '</table>' : '<div class="vazio">–</div>';
+  // vendedores
+  const vm = new Map(); for (const l of ls) { const k = l.loja_cod + '|' + l.vend_cod; if (!vm.has(k)) vm.set(k, { nome: l.vendedor, loja: l.loja, ls: [] }); vm.get(k).ls.push(l); }
+  const vs = [...vm.values()].map((v) => { const r = somar(v.ls); return { nome: v.nome, loja: v.loja, liquido: r.liquido, notas: r.docs.size, ticket: r.docs.size ? r.liquido / r.docs.size : 0, ap: r.aparelhos, ino: r.aparelhos ? r.inovare / r.aparelhos : -1, ac: r.set['Acessórios'] }; });
+  vs.sort((a, b) => { const x = a[ordem.k], y = b[ordem.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ordem.d; });
+  const cols = [['nome', 'Vendedor'], ['loja', 'Loja'], ['liquido', 'Faturamento', 1], ['notas', 'Notas', 1], ['ticket', 'Ticket médio', 1], ['ap', 'Aparelhos', 1], ['ino', 'Inovare por aparelho', 1], ['ac', 'Acessórios', 1]];
+  const tv = $('vend');
+  tv.innerHTML = '<tr>' + cols.map(([k, t2, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${t2}${ordem.k === k ? (ordem.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' +
+    vs.map((v) => `<tr><td>${esc(v.nome)}</td><td>${esc(v.loja)}</td><td class="num">${brl(v.liquido)}</td><td class="num">${v.notas}</td><td class="num">${brl0(v.ticket)}</td><td class="num">${n0(v.ap)}</td><td class="num">${v.ino < 0 ? '–' : pct(v.ino)}</td><td class="num">${brl0(v.ac)}</td></tr>`).join('');
+  tv.querySelectorAll('th').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordem = ordem.k === k ? { k, d: -ordem.d } : { k, d: (k === 'nome' || k === 'loja') ? 1 : -1 }; visao(); ajustar(); }; });
+}
+
+function oferta() {
+  const base = porLojaFiltro(D.linhas), vendas = new Map();
+  for (const l of base) {
+    if (!vendas.has(l.venda)) vendas.set(l.venda, { loja_cod: l.loja_cod, ap: 0, ino: 0, pel: 0, capa: 0, vend: new Set() });
+    const o = vendas.get(l.venda);
+    if ((l.setor === 'Telefonia' || l.setor === 'Tablet') && l.qtd > 0) { o.ap += l.qtd; o.vend.add(l.vendedor + '|' + l.loja); }
+    if (l.setor === 'Inovare' && l.liquido > 0) o.ino = 1;
+    if (l.tipo === 'pelicula' && l.qtd > 0) o.pel = 1;
+    if (l.tipo === 'capa' && l.qtd > 0) o.capa = 1;
+  }
+  const av = [...vendas.values()].filter((o) => o.ap > 0);
+  const conta = (arr) => ({ n: arr.length, ino: arr.filter((o) => o.ino).length, pel: arr.filter((o) => o.pel).length, capa: arr.filter((o) => o.capa).length, ambos: arr.filter((o) => o.pel && o.capa).length, nenhum: arr.filter((o) => !o.pel && !o.capa).length });
+  const t = conta(av), p = (a, b) => (b ? a / b : 0);
+  const big = (v, l) => `<div><div class="big">${pct(v)}</div><div class="lbl">${l}</div></div>`;
+  $('ino-topo').innerHTML = t.n ? big(p(t.ino, t.n), `${t.ino} de ${t.n} vendas com Inovare`) : '<div class="vazio">Sem venda de aparelho neste filtro.</div>';
+  $('ac-topo').innerHTML = t.n ? big(p(t.pel, t.n), `com película (${t.pel})`) + big(p(t.capa, t.n), `com capa (${t.capa})`) + big(p(t.ambos, t.n), `com as duas (${t.ambos})`) + big(p(t.nenhum, t.n), `sem nenhuma (${t.nenhum})`) : '';
+  const pl = D.lojas.map(([c, n]) => ({ c, n, r: conta(av.filter((o) => o.loja_cod === c)) })).filter((x) => x.r.n > 0);
+  const li = [...pl].sort((a, b) => p(b.r.ino, b.r.n) - p(a.r.ino, a.r.n) || b.r.n - a.r.n);
+  const ei = $('ino-lojas');
+  ei.innerHTML = li.map((x) => `<div class="lin2"><div class="n">${x.c} · ${esc(x.n)}</div><div class="barras"><div class="pista"><span style="width:${p(x.r.ino, x.r.n) * 100}%;background:var(--s3)"></span></div></div><div class="val"><b>${pct(p(x.r.ino, x.r.n))}</b> · ${x.r.ino}/${x.r.n}</div></div>`).join('');
+  ei.querySelectorAll('.lin2').forEach((e, i) => dica(e, `<b>${esc(li[i].n)}</b>${li[i].r.n} vendas com aparelho<br>${li[i].r.ino} com Inovare`));
+  const la = [...pl].sort((a, b) => p(b.r.pel + b.r.capa, b.r.n) - p(a.r.pel + a.r.capa, a.r.n) || b.r.n - a.r.n);
+  const ea = $('ac-lojas');
+  ea.innerHTML = la.map((x) => `<div class="lin2"><div class="n">${x.c} · ${esc(x.n)}</div><div class="barras"><div class="pista"><span style="width:${p(x.r.pel, x.r.n) * 100}%;background:var(--s2)"></span></div><div class="pista"><span style="width:${p(x.r.capa, x.r.n) * 100}%;background:var(--s4)"></span></div></div><div class="val"><b>${pct(p(x.r.pel, x.r.n))}</b> · <b>${pct(p(x.r.capa, x.r.n))}</b></div></div>`).join('');
+  ea.querySelectorAll('.lin2').forEach((e, i) => { const r = la[i].r; dica(e, `<b>${esc(la[i].n)}</b>${r.n} vendas com aparelho<br>película: ${r.pel} · capa: ${r.capa}<br>as duas: ${r.ambos} · nenhuma: ${r.nenhum}`); });
+  const vm = new Map();
+  for (const o of av) for (const k of o.vend) { if (!vm.has(k)) { const [nome, loja] = k.split('|'); vm.set(k, { nome, loja, arr: [] }); } vm.get(k).arr.push(o); }
+  const vs = [...vm.values()].map((v) => { const r = conta(v.arr); return { nome: v.nome, loja: v.loja, vendas: r.n, ino: p(r.ino, r.n), pel: p(r.pel, r.n), capa: p(r.capa, r.n), nenhum: r.nenhum }; });
+  vs.sort((a, b) => { const x = a[ordemOf.k], y = b[ordemOf.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ordemOf.d || b.vendas - a.vendas; });
+  const cols = [['nome', 'Vendedor'], ['loja', 'Loja'], ['vendas', 'Vendas c/ aparelho', 1], ['ino', 'Com Inovare', 1], ['pel', 'Com película', 1], ['capa', 'Com capa', 1], ['nenhum', 'Sem película nem capa', 1]];
+  const cel = (v, n) => `<td class="num${n >= 2 && v === 0 ? ' baixo' : ''}">${pct(v)}</td>`;
+  const tv = $('oferta-vend');
+  tv.innerHTML = '<tr>' + cols.map(([k, tt, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${tt}${ordemOf.k === k ? (ordemOf.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' +
+    vs.map((v) => `<tr><td>${esc(v.nome)}</td><td>${esc(v.loja)}</td><td class="num">${v.vendas}</td>${cel(v.ino, v.vendas)}${cel(v.pel, v.vendas)}${cel(v.capa, v.vendas)}<td class="num">${v.nenhum}</td></tr>`).join('');
+  tv.querySelectorAll('th').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemOf = ordemOf.k === k ? { k, d: -ordemOf.d } : { k, d: (k === 'nome' || k === 'loja') ? 1 : -1 }; oferta(); }; });
+}
+
+const GR = [['Aiva', '--s1'], ['Acreditacred', '--s3'], ['PayJoy', '--s5'], ['Renov (usados)', '--s6'], ['Cartão (maquininha)', '--s2'], ['Pix', '--s4'], ['Vale troca (usado)', '--s7'], ['Dinheiro', '--s8']];
+const FN = ['Aiva', 'Acreditacred', 'PayJoy', 'Renov (usados)'];
+const nomeL = (c) => (D.lojas.find((x) => x[0] === c) || [0, 'Loja ' + c])[1];
+
+function pagamentos() {
+  const pl = porLojaFiltro(D.planos), g = {}; GR.forEach(([k]) => { g[k] = 0; });
+  for (const p of pl) g[p.grupo] = (g[p.grupo] || 0) + p.valor;
+  const tot = Object.values(g).reduce((a, b) => a + b, 0), fin = FN.reduce((a, f) => a + g[f], 0), q = (v) => (tot ? pct(v / tot) : '–');
+  $('pg-kpis').innerHTML = kpiHtml([['Total recebido', brl(tot), 'todas as formas'], ['Financeiras', brl(fin), q(fin) + ' do total'],
+    ['Aiva', brl(g.Aiva), q(g.Aiva)], ['Acreditacred', brl(g.Acreditacred), q(g.Acreditacred)], ['PayJoy', brl(g.PayJoy), q(g.PayJoy)], ['Renov', brl(g['Renov (usados)']), q(g['Renov (usados)'])]]);
+  const pb = $('pg-barra');
+  pb.innerHTML = GR.filter(([k]) => g[k] > 0).map(([k, c]) => `<span data-k="${k}" style="flex:${g[k]};background:var(${c})"></span>`).join('');
+  pb.querySelectorAll('span').forEach((e) => dica(e, `<b>${e.dataset.k}</b>${brl(g[e.dataset.k])} · ${q(g[e.dataset.k])}`));
+  $('pg-leg').innerHTML = GR.filter(([k]) => g[k] > 0).map(([k, c]) => `<span><i style="background:var(${c})"></i>${k} <b>${brl0(g[k])}</b> <span class="mu">(${q(g[k])})</span></span>`).join('') || '<span class="vazio">Sem pagamentos neste filtro.</span>';
+  const lm = new Map();
+  for (const p of pl) { if (!FN.includes(p.grupo)) continue; if (!lm.has(p.loja_cod)) { const o = { c: p.loja_cod }; FN.forEach((f) => { o[f] = 0; }); lm.set(p.loja_cod, o); } lm.get(p.loja_cod)[p.grupo] += p.valor; }
+  const fatL = (c) => D.linhas.filter((l) => l.loja_cod === c).reduce((a, l) => a + l.liquido, 0);
+  const rows = [...lm.values()].map((o) => ({ ...o, t: FN.reduce((a, f) => a + o[f], 0), fat: fatL(o.c) })).sort((a, b) => b.t - a.t);
+  $('pg-lojas').innerHTML = '<tr><th>Loja</th>' + FN.map((f) => `<th class="num">${f.replace(' (usados)', '')}</th>`).join('') + '<th class="num">Total financeiras</th><th class="num">% da loja</th></tr>' +
+    (rows.length ? rows.map((o) => `<tr><td>${o.c} · ${esc(nomeL(o.c))}</td>${FN.map((f) => `<td class="num">${o[f] ? brl0(o[f]) : '–'}</td>`).join('')}<td class="num"><b>${brl0(o.t)}</b></td><td class="num">${o.fat > 0 ? pct(Math.min(o.t / o.fat, 9.99)) : '–'}</td></tr>`).join('') : '<tr><td class="vazio" colspan="7">Nenhuma venda por financeira neste filtro.</td></tr>');
+  return g;
+}
+
+function descontos() {
+  const base = porLojaFiltro(D.linhas), S = (a) => a.reduce((x, l) => x + l, 0);
+  const liq = S(base.map((l) => l.liquido)), des = S(base.map((l) => l.desconto)), tab = S(base.map((l) => l.tabela)), cus = S(base.map((l) => l.custo));
+  const comDesc = new Set(base.filter((l) => l.desconto > 0.009).map((l) => l.doc)).size, notas = new Set(base.filter((l) => l.liquido > 0).map((l) => l.doc)).size;
+  const tel = base.filter((l) => l.setor === 'Telefonia'), ta = S(tel.map((l) => l.liquido)), tc = S(tel.map((l) => l.custo));
+  $('ds-kpis').innerHTML = kpiHtml([['Desconto concedido', brl(des), 'sobre preço de tabela de ' + brl0(tab)], ['% de desconto', pct(tab ? des / tab : 0), 'desconto ÷ preço de tabela'],
+    ['Vendas com desconto', `${comDesc} de ${notas}`, pct(notas ? comDesc / notas : 0) + ' das notas'], ['Margem bruta estimada', pct(liq ? (liq - cus) / liq : 0), brl0(liq - cus) + ' de lucro bruto'],
+    ['Margem em Telefonia', ta ? pct((ta - tc) / ta) : '–', 'aparelhos']]);
+  const dl = D.lojas.map(([c, n]) => { const ls = base.filter((l) => l.loja_cod === c); return { c, n, d: S(ls.map((l) => l.desconto)), t: S(ls.map((l) => l.tabela)) }; }).filter((x) => x.t > 0).sort((a, b) => b.d / b.t - a.d / a.t);
+  const maxP = Math.max(...dl.map((x) => x.d / x.t), 0.0001), ed = $('ds-lojas');
+  ed.innerHTML = dl.map((x) => `<div class="lin2"><div class="n">${x.c} · ${esc(x.n)}</div><div class="barras"><div class="pista"><span style="width:${x.d / x.t / maxP * 100}%;background:var(--s2)"></span></div></div><div class="val"><b>${pct(x.d / x.t)}</b> · ${brl0(x.d)}</div></div>`).join('');
+  ed.querySelectorAll('.lin2').forEach((e, i) => dica(e, `<b>${esc(dl[i].n)}</b>Desconto ${brl(dl[i].d)}<br>sobre tabela de ${brl(dl[i].t)}`));
+  const st = SETORES.map(([s, c]) => { const ls = base.filter((l) => l.setor === s); const a = S(ls.map((l) => l.liquido)), b = S(ls.map((l) => l.custo)); return { s, c, a, m: a ? (a - b) / a : 0, d: S(ls.map((l) => l.desconto)) }; }).filter((x) => x.a > 0);
+  $('ds-setor').innerHTML = st.map((x) => `<div class="lin2"><div class="n">${x.s}</div><div class="barras"><div class="pista"><span style="width:${Math.max(0, x.m) * 100}%;background:var(${x.c})"></span></div></div><div class="val"><b>${pct(x.m)}</b> · desc. ${brl0(x.d)}</div></div>`).join('');
+  alerta();
+  const vm = new Map(); for (const l of base) { const k = l.loja_cod + '|' + l.vend_cod; if (!vm.has(k)) vm.set(k, { nome: l.vendedor, loja: l.loja, ls: [] }); vm.get(k).ls.push(l); }
+  const vs = [...vm.values()].map((v) => { const a = S(v.ls.map((l) => l.liquido)), d = S(v.ls.map((l) => l.desconto)), t = S(v.ls.map((l) => l.tabela)), c = S(v.ls.map((l) => l.custo)); return { nome: v.nome, loja: v.loja, liquido: a, desconto: d, pd: t ? d / t : 0, margem: a ? (a - c) / a : 0 }; });
+  vs.sort((a, b) => { const x = a[ordemDs.k], y = b[ordemDs.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ordemDs.d; });
+  const cols = [['nome', 'Vendedor'], ['loja', 'Loja'], ['liquido', 'Vendido', 1], ['desconto', 'Desconto (R$)', 1], ['pd', '% desconto', 1], ['margem', 'Margem estimada', 1]];
+  const tv = $('ds-vend');
+  tv.innerHTML = '<tr>' + cols.map(([k, t, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${t}${ordemDs.k === k ? (ordemDs.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' + vs.map((v) => `<tr><td>${esc(v.nome)}</td><td>${esc(v.loja)}</td><td class="num">${brl(v.liquido)}</td><td class="num">${brl(v.desconto)}</td><td class="num">${pct(v.pd)}</td><td class="num">${pct(v.margem)}</td></tr>`).join('');
+  tv.querySelectorAll('th').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemDs = ordemDs.k === k ? { k, d: -ordemDs.d } : { k, d: (k === 'nome' || k === 'loja') ? 1 : -1 }; descontos(); }; });
+}
+
+function alerta() {
+  const base = porLojaFiltro(D.linhas);
+  const limP = (+$('lim-pct').value || 0) / 100, limV = +$('lim-val').value || 0;
+  const top = base.filter((l) => l.desconto > 0 && l.tabela > 0 && (l.desconto / l.tabela >= limP || l.desconto >= limV)).sort((a, b) => b.desconto - a.desconto);
+  const varios = D.dias.length > 1;
+  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px"><b class="baixo">${top.length} ${top.length > 1 ? 'itens' : 'item'} para auditar</b> · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
+    '<table><tr><th>Produto</th><th>Loja / vendedor</th><th class="num">Vendido</th><th class="num">Desconto</th></tr>' + top.slice(0, 200).map((l) => `<tr><td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 34))}</td><td>${esc(l.loja)}<br><span class="mu" style="font-size:12px">${esc(l.vendedor)} · nota ${esc(l.doc.split('-').slice(1).join('/'))}${varios ? ' · ' + dm(l.dia) : ''}</span></td><td class="num">${brl0(l.liquido)}</td><td class="num"><b>${brl0(l.desconto)}</b><br><span class="mu" style="font-size:12px">${pct(l.desconto / l.tabela)}</span></td></tr>`).join('') + '</table>';
+}
+
+function usados(g) {
+  const base = porLojaFiltro(D.linhas), S = (a) => a.reduce((x, l) => x + l, 0);
+  const us = base.filter((l) => /^(USADO|SWAP)/i.test(l.produto)), ua = S(us.map((l) => l.liquido)), uc = S(us.map((l) => l.custo));
+  const vl = porLojaFiltro(D.vales), emit = vl.filter((v) => v.emitido), usad = vl.filter((v) => v.usado);
+  $('us-kpis').innerHTML = kpiHtml([['Vale troca usado em vendas', brl(g['Vale troca (usado)']), 'aparelhos do cliente aceitos como pagamento'], ['Renov', brl(g['Renov (usados)']), 'financeira dos usados'],
+    ['Usados vendidos', `${S(us.map((l) => l.qtd))} un.`, brl(ua)], ['Margem nos usados', ua ? pct((ua - uc) / ua) : '–', 'estimada pelo custo do Microvix']]);
+  // vales por motivo
+  const MOT = [...new Set(vl.map((v) => v.motivo))].sort((a, b) => vl.filter((v) => v.motivo === b).length - vl.filter((v) => v.motivo === a).length);
+  const MC = ['--s7', '--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s8'], corM = (m) => `var(${MC[MOT.indexOf(m) % MC.length]})`;
+  if (fMotivo === null) fMotivo = new Set(MOT); MOT.forEach((m) => { if (!fMotivo.has(m) && !fMotivo._vistos?.has(m)) fMotivo.add(m); });
+  fMotivo._vistos = new Set(MOT);
+  const em = $('vt-motivos');
+  em.innerHTML = MOT.length ? '<span class="mu" style="font-size:13px">Motivo:</span>' + MOT.map((m) => `<button class="chip" aria-pressed="${fMotivo.has(m)}" data-m="${esc(m)}"><i style="background:${corM(m)}"></i>${esc(m)} <span class="mu">${vl.filter((v) => v.motivo === m).length}</span></button>`).join('') : '';
+  em.querySelectorAll('button').forEach((b) => { b.onclick = () => { const m = b.dataset.m; if (fMotivo.has(m) && fMotivo.size > 1) fMotivo.delete(m); else fMotivo.add(m); usados(g); }; });
+  const vs = vl.filter((v) => fMotivo.has(v.motivo)), ve = vs.filter((v) => v.emitido), vu = vs.filter((v) => v.usado);
+  const totM = ve.reduce((a, v) => a + v.valor, 0) || 1;
+  const mb = $('vt-mbarra');
+  mb.innerHTML = MOT.map((m) => { const s = emit.filter((v) => v.motivo === m).reduce((a, v) => a + v.valor, 0); return s ? `<span data-m="${esc(m)}" style="flex:${s};background:${corM(m)};opacity:${fMotivo.has(m) ? 1 : 0.25}"></span>` : ''; }).join('');
+  mb.querySelectorAll('span').forEach((e) => { const m = e.dataset.m, a = emit.filter((v) => v.motivo === m), s = a.reduce((x, v) => x + v.valor, 0); dica(e, `<b>${esc(m)}</b>${a.length} vales emitidos · ${brl0(s)}`); });
+  $('vt-mleg').innerHTML = MOT.map((m) => { const a = emit.filter((v) => v.motivo === m), s = a.reduce((x, v) => x + v.valor, 0); return `<span><i style="background:${corM(m)}"></i>${esc(m)} <b>${brl0(s)}</b> <span class="mu">(${a.length} emitidos, médio ${a.length ? brl0(s / a.length) : '–'})</span></span>`; }).join('');
+  const emitDia = {}; emit.forEach((v) => { emitDia[v.loja_cod + '|' + v.num] = v.dia; });
+  const mesmo = vu.filter((v) => emitDia[v.loja_cod + '|' + v.num] === v.dia).length, comEmit = vu.filter((v) => emitDia[v.loja_cod + '|' + v.num]).length;
+  const ndias = D.dias.length;
+  $('vt-topo').innerHTML = [[ve.length, 'vales emitidos'], [brl0(ve.reduce((a, v) => a + v.valor, 0)), 'em vales emitidos'], [ve.length ? brl0(ve.reduce((a, v) => a + v.valor, 0) / ve.length) : '–', 'valor médio por vale'],
+    [vu.length, 'vales usados em vendas'], [brl0(vu.reduce((a, v) => a + v.valor, 0)), 'abatidos nas vendas'], [comEmit ? pct(mesmo / comEmit) : '–', 'usados no mesmo dia da emissão']]
+    .concat(ndias > 1 ? [[(ve.length / ndias).toLocaleString('pt-BR', { maximumFractionDigits: 1 }), 'vales por dia, em média']] : [])
+    .map(([v, l]) => `<div><div class="big">${v}</div><div class="lbl">${l}</div></div>`).join('');
+  // por dia (só com mais de um dia)
+  $('vt-dias-box').hidden = ndias < 2;
+  if (ndias > 1) {
+    const pd = D.dias.map((d) => { const a = ve.filter((v) => v.dia === d); return { d, n: a.length, v: a.reduce((x, y) => x + y.valor, 0) }; });
+    const mx = Math.max(...pd.map((x) => x.v), 1), edd = $('vt-dias');
+    edd.innerHTML = pd.map((x) => `<span style="flex:1;height:${x.v / mx * 100}%;min-height:${x.v ? 2 : 0}px;background:var(--s7);border-radius:3px 3px 0 0"></span>`).join('');
+    edd.querySelectorAll('span').forEach((e, i) => { const x = pd[i]; dica(e, `<b>${dm(x.d)}</b>${x.n} vales · ${brl0(x.v)}`); });
+    $('vt-eixo').innerHTML = `<span>${dm(D.dias[0])}</span><span>${dm(D.dias[D.dias.length - 1])}</span>`;
+  }
+  const lm = new Map(); for (const v of ve) { if (!lm.has(v.loja_cod)) lm.set(v.loja_cod, { c: v.loja_cod, n: 0, v: 0 }); const o = lm.get(v.loja_cod); o.n++; o.v += v.valor; }
+  const ls = [...lm.values()].sort((a, b) => b.v - a.v), mL = Math.max(...ls.map((x) => x.v), 1), el = $('vt-lojas');
+  el.innerHTML = ls.length ? ls.map((x) => `<div class="lin2"><div class="n">${x.c} · ${esc(nomeL(x.c))}</div><div class="barras"><div class="pista"><span style="width:${x.v / mL * 100}%;background:var(--s7)"></span></div></div><div class="val"><b>${brl0(x.v)}</b> · ${x.n}</div></div>`).join('') : '<div class="vazio">Nenhum vale emitido neste filtro.</div>';
+  el.querySelectorAll('.lin2').forEach((e, i) => dica(e, `<b>${esc(nomeL(ls[i].c))}</b>${ls[i].n} vales · ${brl(ls[i].v)}<br>médio ${brl0(ls[i].v / ls[i].n)}`));
+  const vm = new Map(); for (const v of vu) { if (!v.vendedor) continue; const k = v.loja_cod + '|' + v.vendedor; if (!vm.has(k)) vm.set(k, { nome: v.vendedor, loja: nomeL(v.loja_cod), n: 0, v: 0 }); const o = vm.get(k); o.n++; o.v += v.valor; }
+  const tv = [...vm.values()].sort((a, b) => b.v - a.v).slice(0, 12);
+  $('vt-vend').innerHTML = '<tr><th>Vendedor</th><th>Loja</th><th class="num">Vales</th><th class="num">Total</th><th class="num">Médio</th></tr>' + (tv.length ? tv.map((o) => `<tr><td>${esc(o.nome)}</td><td>${esc(o.loja)}</td><td class="num">${o.n}</td><td class="num">${brl0(o.v)}</td><td class="num">${brl0(o.v / o.n)}</td></tr>`).join('') : '<tr><td class="vazio" colspan="5">Nenhum vale usado em venda neste filtro.</td></tr>');
+  $('us-tab').innerHTML = us.length ? '<tr><th>Produto</th><th>Loja</th><th>Vendedor</th><th class="num">Vendido</th><th class="num">Custo</th><th class="num">Margem</th></tr>' + us.map((l) => `<tr><td>${esc(l.produto)}</td><td>${esc(l.loja)}</td><td>${esc(l.vendedor)}</td><td class="num">${brl0(l.liquido)}</td><td class="num">${brl0(l.custo)}</td><td class="num">${l.liquido ? pct((l.liquido - l.custo) / l.liquido) : '–'}</td></tr>`).join('') : '<tr><td class="vazio">Nenhum usado vendido neste filtro.</td></tr>';
+}
+
+function ajustar() { document.querySelectorAll('#fat .kpi .v').forEach((v) => { v.style.fontSize = ''; let f = 24; while (v.scrollWidth > v.clientWidth && f > 14) { f--; v.style.fontSize = f + 'px'; } }); }
+function tudo() {
+  visao(); oferta(); const g = pagamentos(); descontos(); usados(g); ajustar();
+  const quando = D.atualizado ? D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '–';
+  $('rodape').textContent = `Fonte: Microvix (API de Saída), atualizado automaticamente de hora em hora, das 9h às 22h. Última atualização: ${quando}. ` +
+    'Faturamento = notas de venda (mercadoria e serviço) menos devoluções, como no relatório Faturamento Vendedor. Setores conforme o cadastro de produtos do Microvix.';
+}
+
+function mostrar(dados, texto) {
+  D = dados; rotulo = texto; tip = $('tip');
+  filtros(); tudo();
+  if (!mostrar._ok) {
+    document.addEventListener('input', (e) => { if (e.target.id === 'lim-pct' || e.target.id === 'lim-val') alerta(); });
+    addEventListener('resize', ajustar); mostrar._ok = true;
+  }
+}
+
+window.painelFat = { montar, mostrar };
+})();
