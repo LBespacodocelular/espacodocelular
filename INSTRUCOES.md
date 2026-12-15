@@ -20,7 +20,8 @@ Este arquivo é a referência para **qualquer atualização** do site. Quem for 
 | `sessao.js` | Confere login, aprovação e perfil em todas as páginas internas e monta a barra do topo. |
 | `perfis.js` | Lista de perfis e áreas (a mesma lista está em `firestore.rules`). |
 | `dados.js` | Validação do formato e leitura/gravação no Firestore, por área. |
-| `firebase-config.js` | Configuração do Firebase e e-mail do administrador. |
+| `firebase-config.js` | Configuração do Firebase, e-mail do administrador e endereço do aviso de cadastro (`AVISO_CADASTRO_URL`). |
+| `acesso.html` | Página própria para criar/redefinir senha e verificar e-mail. Hoje fica em reserva: o Firebase não libera mudar o link dos e-mails neste projeto, então o link abre a página padrão do Firebase (em português) e volta ao site. |
 | `auth.css` | Visual das telas de login, barra do topo e páginas simples. |
 | `logo.png` / `favicon.png` | Logo da empresa. |
 | `firestore.rules` | Cópia das regras de segurança publicadas no console do Firebase. Se alterar aqui, publique no console também. |
@@ -116,8 +117,9 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Dados por área no Firestore: Financeiro em `relatorio/atual`, Faturamento em `faturamento/atual` (mesmo esquema de partes). As regras liberam leitura e gravação conforme o perfil.
 - Para mudar perfis ou áreas, altere juntos `perfis.js` e `firestore.rules` (e publique as regras).
 
-- **Autocadastro**: a pessoa cria a conta em "Criar conta" e fica `pendente` até o admin aprovar.
-- **Criado pelo admin**: nasce `aprovado` com senha temporária e `trocarSenha: true`; no 1º login o site exige criar uma senha própria.
+- **Autocadastro**: a pessoa informa só nome e e-mail em "Solicitar acesso". A conta nasce `pendente` com uma senha provisória aleatória que ninguém vê. O administrador recebe um e-mail de aviso (Google Apps Script "Aviso de cadastro - Painel Espaço do Celular", na conta luisobalestrin87@gmail.com) e o site mostra um contador de pendentes.
+- **Ao aprovar** (ou quando o admin cria o usuário), o site envia o e-mail "crie sua senha" do Firebase. A pessoa cria a senha uma única vez pelo link e já entra. Em Administração há o botão "Reenviar e-mail de senha".
+- Modelos de e-mail do Firebase: idioma português (Brasil). Texto, remetente e link próprios estão bloqueados pelo Firebase neste projeto (`email/modelo-senha.html` fica pronto para quando liberarem).
 - Situações em `usuarios/{uid}.status`: `pendente`, `aprovado`, `recusado`, `bloqueado`. Só `aprovado` lê os dados (garantido pelas regras do Firestore).
 - O administrador é `informatica@espacodocelular.com.br` com e-mail **verificado** (em `firebase-config.js` e `firestore.rules`).
 

@@ -15,4 +15,7 @@ export const ADMIN_EMAIL = "informatica@espacodocelular.com.br";
 
 export const SDK = "https://www.gstatic.com/firebasejs/13.5.0";
 
+// Endereço do Google Apps Script que avisa por e-mail o administrador a cada novo cadastro (vazio = sem aviso).
+export const AVISO_CADASTRO_URL = "https://script.google.com/macros/s/AKfycbyzPTP7x_EIOJuWwDXOZF1Q3CiY2m0lze-7rF8E8k1JM0rMG4Ll8_jfprtdHXunhbI/exec";
+
 export const app = initializeApp(firebaseConfig);

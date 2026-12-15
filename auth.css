@@ -96,3 +96,7 @@ body.mostra-inicio #tela-carregando { display: none; }
 body.mostra-pagina #app-pagina { display: block; }
 body.mostra-pagina #tela-carregando { display: none; }
 #app-pagina { display: none; }
+
+/* Avisos de cadastros pendentes */
+.barra-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #d93025; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.inicio-card .quando.alerta { color: #d93025; font-weight: 600; }

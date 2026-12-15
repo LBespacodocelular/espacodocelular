@@ -1,6 +1,6 @@
 // Página Financeiro: confere o acesso e carrega os dados do relatório de caixa.
-import { exigir, db } from "./sessao.js?v=4";
-import { lerRelatorio } from "./dados.js?v=4";
+import { exigir, db } from "./sessao.js?v=5";
+import { lerRelatorio } from "./dados.js?v=5";
 
 const s = await exigir('ver:financeiro', 'financeiro');
 const aviso = (texto) => {

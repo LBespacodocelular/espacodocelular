@@ -1,9 +1,9 @@
 // Sessão compartilhada pelas páginas internas: confere login, aprovação e perfil, e monta a barra do topo.
 // O login em si (cadastro, senha, aprovação) acontece em index.html.
-import { app, ADMIN_EMAIL } from "./firebase-config.js?v=4";
+import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { getFirestore, doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { AREAS, PERFIS, PERFIL_PADRAO } from "./perfis.js?v=4";
+import { getFirestore, doc, getDocFromServer, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { AREAS, PERFIS, PERFIL_PADRAO } from "./perfis.js?v=5";
 
 export const auth = getAuth(app);
 auth.languageCode = 'pt';
@@ -36,13 +36,27 @@ export function montarBarra(s, ativa) {
   const marca = document.createElement('a'); marca.href = './'; marca.className = 'barra-marca';
   marca.innerHTML = '<img src="logo.png" alt="" width="30" height="30" style="border-radius:7px"><span>Espaço do Celular</span>';
   const nav = document.createElement('nav'); nav.className = 'barra-nav';
-  links.forEach(([k, t, h]) => { const a = document.createElement('a'); a.href = h; a.textContent = t; if (k === ativa) a.setAttribute('aria-current', 'page'); nav.append(a); });
+  links.forEach(([k, t, h]) => { const a = document.createElement('a'); a.href = h; a.textContent = t; a.dataset.link = k; if (k === ativa) a.setAttribute('aria-current', 'page'); nav.append(a); });
   const usu = document.createElement('div'); usu.className = 'barra-usu';
   const em = document.createElement('span'); em.textContent = s.user.email; em.title = s.nomePerfil;
   const sair = document.createElement('button'); sair.type = 'button'; sair.className = 'btn'; sair.textContent = 'Sair';
   sair.onclick = async () => { await signOut(auth); location.replace('./'); };
   usu.append(em, sair);
   el.append(marca, nav, usu);
+  if (s.admin) contarPendentes().then((n) => {
+    if (!n) return;
+    const a = nav.querySelector('[data-link="admin"]');
+    const b = document.createElement('span'); b.className = 'barra-badge'; b.textContent = n; b.title = n + ' cadastro(s) aguardando aprovação';
+    a.append(b);
+  });
+}
+
+// Quantos cadastros aguardam aprovação (conta no servidor, sem baixar a lista).
+export async function contarPendentes() {
+  try {
+    const r = await getCountFromServer(query(collection(db, 'usuarios'), where('status', '==', 'pendente')));
+    return r.data().count || 0;
+  } catch (e) { return 0; }
 }
 
 // Para páginas internas: espera o login e exige uma permissão ('ver:financeiro', 'editar', 'admin').

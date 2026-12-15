@@ -1,7 +1,7 @@
 // Página "Atualizar dados": só para editores, e só nas áreas do perfil.
-import { exigir, db } from "./sessao.js?v=4";
-import { AREAS } from "./perfis.js?v=4";
-import { validarDados, gravarRelatorio, lerMeta } from "./dados.js?v=4";
+import { exigir, db } from "./sessao.js?v=5";
+import { AREAS } from "./perfis.js?v=5";
+import { validarDados, gravarRelatorio, lerMeta } from "./dados.js?v=5";
 
 const $ = (s) => document.querySelector(s);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

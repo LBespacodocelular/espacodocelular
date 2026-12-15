@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Espaço do Celular – Painel da diretoria</title>
 <link rel="icon" href="favicon.png" type="image/png">
-<link rel="stylesheet" href="auth.css?v=4">
+<link rel="stylesheet" href="auth.css?v=5">
 </head>
 <body>
 
@@ -28,29 +28,28 @@
         <p class="msg msg-erro" data-erro hidden></p>
         <button class="btn btn-primario" type="submit">Entrar</button>
       </form>
+      <p class="auth-sub" style="margin:14px 0 0;font-size:12px">Primeiro acesso? Use o link do e-mail "crie sua senha" que você recebeu quando o acesso foi liberado.</p>
       <div class="auth-links">
-        <button class="link" type="button" data-ir="cadastro">Criar conta</button>
+        <button class="link" type="button" data-ir="cadastro">Solicitar acesso</button>
         <button class="link" type="button" data-ir="esqueci">Esqueci minha senha</button>
       </div>
     </section>
 
     <section data-tela="cadastro" hidden>
-      <h1>Criar conta</h1>
-      <p class="auth-sub">Depois do cadastro, o acesso só é liberado quando o administrador aprovar.</p>
+      <h1>Solicitar acesso</h1>
+      <p class="auth-sub">Informe seu nome e e-mail. Quando o administrador aprovar, você recebe um e-mail para criar sua senha.</p>
       <form id="f-cadastro" novalidate>
         <label class="campo">Nome<input type="text" name="nome" autocomplete="name" required maxlength="80"></label>
         <label class="campo">E-mail<input type="email" name="email" autocomplete="username" required></label>
-        <label class="campo">Senha (mínimo 8 caracteres)<input type="password" name="senha" autocomplete="new-password" required minlength="8"></label>
-        <label class="campo">Repita a senha<input type="password" name="senha2" autocomplete="new-password" required minlength="8"></label>
         <p class="msg msg-erro" data-erro hidden></p>
-        <button class="btn btn-primario" type="submit">Criar conta</button>
+        <button class="btn btn-primario" type="submit">Solicitar acesso</button>
       </form>
       <div class="auth-links"><button class="link" type="button" data-ir="login">Já tenho conta</button></div>
     </section>
 
     <section data-tela="esqueci" hidden>
       <h1>Esqueci minha senha</h1>
-      <p class="auth-sub">Enviaremos um link para você criar uma nova senha.</p>
+      <p class="auth-sub">Enviaremos um link para você criar uma nova senha. Também serve se o e-mail de primeiro acesso se perdeu.</p>
       <form id="f-esqueci" novalidate>
         <label class="campo">E-mail<input type="email" name="email" autocomplete="username" required></label>
         <p class="msg msg-erro" data-erro hidden></p>
@@ -60,9 +59,15 @@
       <div class="auth-links"><button class="link" type="button" data-ir="login">Voltar ao login</button></div>
     </section>
 
+    <section data-tela="cadastrado" hidden>
+      <h1>Solicitação enviada</h1>
+      <p class="auth-sub">Recebemos seu pedido de acesso (<b data-cad-email></b>). Quando o administrador aprovar, você vai receber um e-mail para criar sua senha. Confira também a caixa de spam.</p>
+      <div class="auth-links"><button class="link" type="button" data-ir="login">Voltar ao login</button></div>
+    </section>
+
     <section data-tela="pendente" hidden>
       <h1>Aguardando aprovação</h1>
-      <p class="auth-sub">Seu cadastro (<b data-email></b>) foi recebido. O acesso será liberado assim que o administrador aprovar.</p>
+      <p class="auth-sub">Seu cadastro (<b data-email></b>) foi recebido. Quando o administrador aprovar, você recebe um e-mail para criar sua senha.</p>
       <div class="auth-links">
         <button class="btn" type="button" data-acao="recarregar">Já fui aprovado</button>
         <button class="link" type="button" data-acao="sair">Sair</button>
@@ -121,6 +126,6 @@
   </main>
 </div>
 
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

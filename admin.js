@@ -1,10 +1,10 @@
 // Página de administração: aprovação de cadastros, perfis e criação de usuários.
-import { exigir, db } from "./sessao.js?v=4";
-import { PERFIS, PERFIL_PADRAO } from "./perfis.js?v=4";
-import { firebaseConfig } from "./firebase-config.js?v=4";
+import { exigir, db, auth } from "./sessao.js?v=5";
+import { PERFIS, PERFIL_PADRAO } from "./perfis.js?v=5";
+import { firebaseConfig } from "./firebase-config.js?v=5";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
-  getAuth, signOut, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword
+  getAuth, signOut, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import {
   collection, getDocsFromServer, doc, setDoc, updateDoc, serverTimestamp
@@ -52,13 +52,29 @@ function desenharTabela(alvo, lista, vazio) {
       b.onclick = async () => {
         b.disabled = true;
         const extra = status === 'aprovado' ? { perfil: selPerfil.value } : {};
-        try { await updateDoc(doc(db, 'usuarios', u.uid), Object.assign({ status, alteradoEm: serverTimestamp() }, extra)); carregarUsuarios(); }
-        catch (e) { alert('Não foi possível alterar: ' + e.message); b.disabled = false; }
+        try {
+          await updateDoc(doc(db, 'usuarios', u.uid), Object.assign({ status, alteradoEm: serverTimestamp() }, extra));
+          // Na primeira aprovação, a pessoa recebe o e-mail para criar a senha.
+          if (status === 'aprovado' && u.status === 'pendente' && u.email) {
+            try { await enviarCriarSenha(u.email); aviso(`Acesso de ${u.email} liberado. Enviamos o e-mail para criar a senha.`); }
+            catch (e2) { aviso(`Acesso liberado, mas o e-mail não foi enviado (${e2.code || e2.message}). Use "Reenviar e-mail de senha".`, true); }
+          }
+          carregarUsuarios();
+        } catch (e) { alert('Não foi possível alterar: ' + e.message); b.disabled = false; }
       };
       return b;
     };
     if (u.status === 'pendente') acoes.append(botao('Aprovar', 'aprovado', 'btn-primario'), botao('Recusar', 'recusado', 'btn-perigo'));
-    else if (u.status === 'aprovado') acoes.append(botao('Bloquear', 'bloqueado', 'btn-perigo'));
+    else if (u.status === 'aprovado') {
+      const reenviar = el('button', { type: 'button', className: 'btn', textContent: 'Reenviar e-mail de senha', title: 'Manda de novo o link para a pessoa criar ou redefinir a senha' });
+      reenviar.onclick = async () => {
+        reenviar.disabled = true;
+        try { await enviarCriarSenha(u.email); aviso(`E-mail de senha reenviado para ${u.email}.`); }
+        catch (e) { aviso('Não foi possível enviar: ' + (e.code || e.message), true); }
+        reenviar.disabled = false;
+      };
+      acoes.append(reenviar, botao('Bloquear', 'bloqueado', 'btn-perigo'));
+    }
     else acoes.append(botao('Aprovar', 'aprovado'));
     let situacao = u.status;
     if (u.status === 'aprovado' && u.trocarSenha) situacao = 'aprovado';
@@ -76,13 +92,23 @@ function desenharTabela(alvo, lista, vazio) {
     tb));
 }
 
+// E-mail "crie sua senha" (é o mesmo modelo do "esqueci minha senha", em português e com a logo).
+async function enviarCriarSenha(email) {
+  auth.languageCode = 'pt';
+  await sendPasswordResetEmail(auth, email, { url: "https://lbespacodocelular.github.io/espacodocelular/" });
+}
+
 // Cria a conta numa instância separada do Firebase, para o administrador não ser deslogado.
+// Senha provisória aleatória: ninguém precisa saber, a pessoa cria a dela pelo link do e-mail.
 function senhaTemporaria() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const v = crypto.getRandomValues(new Uint32Array(12));
-  return Array.from(v, (n) => chars[n % chars.length]).join('');
+  const v = crypto.getRandomValues(new Uint32Array(6));
+  return Array.from(v, (n) => n.toString(36)).join('') + 'Aa1!';
 }
 let appSec = null;
+function aviso(texto, erro) {
+  const m = $('#aviso-lista'); m.className = 'msg ' + (erro ? 'msg-erro' : 'msg-ok'); m.textContent = texto; m.hidden = false;
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => { m.hidden = true; }, 8000);
+}
 $('#f-criar').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const f = ev.target, errEl = $('#criar-erro'), okEl = $('#criar-ok');
@@ -97,13 +123,14 @@ $('#f-criar').addEventListener('submit', async (ev) => {
     const senha = senhaTemporaria();
     const cred = await createUserWithEmailAndPassword(authSec, email, senha);
     await setDoc(doc(db, 'usuarios', cred.user.uid), {
-      email, nome, perfil: f.perfil.value, status: 'aprovado', trocarSenha: true, criadoEm: serverTimestamp(), criadoPor: 'admin'
+      email, nome, perfil: f.perfil.value, status: 'aprovado', trocarSenha: false, criadoEm: serverTimestamp(), criadoPor: 'admin'
     });
     await signOut(authSec);
-    okEl.replaceChildren(
-      el('div', { textContent: `Usuário ${email} criado. Senha temporária:` }),
-      el('div', { style: 'margin:6px 0' }, el('span', { className: 'senha-temp', textContent: senha })),
-      el('div', { textContent: 'Anote agora: ela não aparece de novo. No primeiro login a pessoa vai criar a própria senha.' }));
+    let enviado = true;
+    try { await enviarCriarSenha(email); } catch (e2) { enviado = false; }
+    okEl.textContent = enviado
+      ? `Usuário ${email} criado. Enviamos o e-mail para ele criar a senha.`
+      : `Usuário ${email} criado, mas o e-mail não foi enviado. Use "Reenviar e-mail de senha" na lista.`;
     okEl.hidden = false; f.reset(); opcoesPerfil(f.perfil, PERFIL_PADRAO); carregarUsuarios();
   } catch (e) {
     errEl.textContent = e.code === 'auth/email-already-in-use'
