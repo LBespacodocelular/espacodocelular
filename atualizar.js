@@ -1,7 +1,8 @@
 // Página "Atualizar dados": só para editores, e só nas áreas do perfil.
 import { exigir, db } from "./sessao.js?v=6";
 import { AREAS } from "./perfis.js?v=5";
-import { validarDados, gravarRelatorio, lerMeta } from "./dados.js?v=5";
+import { validarDados, gravarRelatorio, lerMeta, lerRelatorio } from "./dados.js?v=5";
+import { lerSaldosXlsx } from "./saldos-xlsx.js?v=1";
 import { MODELOS, textoModelo, converterFinanceiro, converterFaturamento } from "./csv.js?v=1";
 import { doc, getDocFromServer, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
@@ -84,6 +85,38 @@ $('#publicar').addEventListener('click', async () => {
     carregarResumoAtual();
   } catch (e) {
     msg.className = 'msg msg-erro'; msg.textContent = 'Não foi possível publicar: ' + (e.message || e.code);
+  } finally { msg.hidden = false; b.disabled = false; }
+});
+
+// ---------- Saldos bancários: planilha .xlsx -> troca só a lista de saldos do relatório publicado ----------
+let saldosLidos = null;
+$('#saldos-arquivo').addEventListener('change', async (ev) => {
+  const arq = ev.target.files[0]; $('#saldos-publicar-msg').hidden = true;
+  if (!arq) { saldosLidos = null; $('#saldos-previa').hidden = true; return; }
+  const r = await lerSaldosXlsx(await arq.arrayBuffer());
+  saldosLidos = r.erros.length ? null : r;
+  $('#saldos-previa-resumo').textContent = r.erros.length ? '' :
+    `Conferência: ${r.saldos.length} contas, saldo total ${brl.format(r.total)} em ${dt(r.data)}. Ao publicar, substitui os saldos atuais do site.`;
+  mostrarMsgs($('#saldos-previa-msgs'), r.erros, r.avisos);
+  $('#saldos-publicar').hidden = !!r.erros.length;
+  $('#saldos-previa').hidden = false;
+});
+
+$('#saldos-publicar').addEventListener('click', async () => {
+  if (!saldosLidos) return;
+  const b = $('#saldos-publicar'), msg = $('#saldos-publicar-msg');
+  b.disabled = true; msg.hidden = true;
+  try {
+    const atual = await lerRelatorio(db, 'financeiro');
+    const base = atual ? atual.dados : {};
+    const v = validarDados({ faturas: base.faturas || [], receber: base.receber || [], saldos: saldosLidos.saldos });
+    if (!v.ok) throw new Error('os dados publicados hoje têm problemas: ' + v.erros.slice(0, 3).join(' '));
+    await gravarRelatorio(db, v.dados, v.resumo, auth.currentUser.email, 'financeiro');
+    msg.className = 'msg msg-ok'; msg.textContent = `Saldos publicados: ${brl.format(saldosLidos.total)} em ${saldosLidos.saldos.length} contas (${dt(saldosLidos.data)}).`;
+    $('#saldos-arquivo').value = ''; $('#saldos-previa').hidden = true; saldosLidos = null;
+    carregarResumoAtual();
+  } catch (e) {
+    msg.className = 'msg msg-erro'; msg.textContent = 'Não foi possível publicar: ' + (e.code === 'permission-denied' ? 'sem permissão para o Financeiro.' : (e.message || e.code));
   } finally { msg.hidden = false; b.disabled = false; }
 });
 

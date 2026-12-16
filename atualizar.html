@@ -68,6 +68,18 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
       <button class="btn btn-primario" id="publicar" type="button">Publicar no site</button>
     </div>
     <p class="msg" id="publicar-msg" hidden style="margin-top:10px"></p>
+
+    <h3 style="margin-top:22px">Saldos bancários</h3>
+    <p class="sub">Envie a planilha de saldos do Santander (<b>.xlsx</b>, aba "Saldos", data na célula B1). Troca só os saldos: contas pagas e a receber continuam como estão.</p>
+    <div class="linha-form">
+      <label class="campo">Planilha de saldos<input type="file" id="saldos-arquivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+    </div>
+    <div id="saldos-previa" hidden>
+      <div class="resumo" id="saldos-previa-resumo"></div>
+      <div id="saldos-previa-msgs"></div>
+      <button class="btn btn-primario" id="saldos-publicar" type="button">Publicar saldos</button>
+    </div>
+    <p class="msg" id="saldos-publicar-msg" hidden style="margin-top:10px"></p>
   </section>
 
   <section class="cartao" data-area="faturamento" hidden>
@@ -96,6 +108,6 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 </div>
 </div>
 
-<script type="module" src="atualizar.js?v=7"></script>
+<script type="module" src="atualizar.js?v=8"></script>
 </body>
 </html>
