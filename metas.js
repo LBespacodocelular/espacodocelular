@@ -8,7 +8,6 @@ import {
 
 const ses = await exigir('ver:metas', 'metas');
 document.body.classList.add('mostra-pagina');
-if (/[?&]previa/.test(location.search) || ses.admin) document.getElementById('previa').hidden = false;
 
 const DIRETORIA = ses.ve.includes('faturamento');              // vê todas as lojas
 const EDITA_LOJA = ses.edita.includes('faturamento');          // altera a meta da loja (e de qualquer vendedor)

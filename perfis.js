@@ -3,7 +3,7 @@ export const AREAS = {
   financeiro: { nome: 'Financeiro', pagina: 'financeiro.html', descricao: 'Saldo, contas a receber e contas a pagar' },
   faturamento: { nome: 'Faturamento', pagina: 'faturamento.html', descricao: 'Vendas das lojas' },
   // previa: true = a página funciona pelo link direto, mas ainda não aparece no menu nem na tela inicial.
-  metas: { nome: 'Metas', pagina: 'metas.html', descricao: 'Meta x realizado por loja e vendedor', previa: true }
+  metas: { nome: 'Metas', pagina: 'metas.html', descricao: 'Meta x realizado por loja e vendedor' }
 };
 
 export const PERFIS = {
