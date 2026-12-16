@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Metas – Espaço do Celular</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="auth.css?v=5">
+<style>
+#mt{--fg:#1f1e1d;--muted:#6b6a66;--panel:#fff;--line:#e4e1d8;--grid:#ebe8e0;--marca:#2f6f9f;--alerta:#c0392b;--ok:#2e7d4f;
+ max-width:1280px;margin:0 auto;padding:20px 16px 48px;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){#mt{--fg:#efefef;--muted:#a3a19b;--panel:#242321;--line:#3a3936;--grid:#2f2e2b;--marca:#6aa6d6;--alerta:#ef7b6e;--ok:#6cc08e}}
+#mt *{box-sizing:border-box}
+#mt .mu{color:var(--muted)}
+#mt .previa{background:#fff6d6;color:#5a4500;border:1px solid #f0d77a;border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+@media (prefers-color-scheme:dark){#mt .previa{background:#3a3112;color:#f3dc8a;border-color:#6b5a1d}}
+#mt h1{font-size:28px;margin:0 0 2px}#mt .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+#mt .filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;position:sticky;top:0;z-index:4;background:var(--color-bg);padding:8px 0}
+#mt select,#mt input[type=text]{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+#mt .abas{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+#mt .abas button{font:inherit;font-size:14px;border:0;background:none;color:var(--muted);padding:7px 14px;cursor:pointer}
+#mt .abas button[aria-selected=true]{background:var(--marca);color:#fff;font-weight:600}
+#mt .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+@media (max-width:900px){#mt .kpis{grid-template-columns:repeat(2,1fr)}}
+#mt .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#mt .kpi .r{color:var(--muted);font-size:13px}#mt .kpi .v{font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#mt .kpi .d{color:var(--muted);font-size:12px;margin-top:2px}
+#mt .cartao{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+#mt .cartao h2{font-size:17px;margin:0 0 2px}#mt .cartao .ajuda{color:var(--muted);font-size:13px;margin:0 0 10px}
+#mt .topo-cartao{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+#mt .tabela{overflow:auto;max-height:72vh}
+#mt table{width:100%;border-collapse:collapse;font-size:13px}
+#mt th{text-align:right;color:var(--muted);font-weight:600;font-size:12px;border-bottom:1px solid var(--line);padding:6px 7px;white-space:nowrap;position:sticky;top:0;background:var(--panel);z-index:1;cursor:pointer}
+#mt th.txt,#mt td.txt{text-align:left}
+#mt thead tr.grupos th{text-align:center;cursor:default;border-bottom:0;color:var(--fg);top:0}
+#mt thead tr.cols th{top:27px}
+#mt th.g,#mt td.g{border-left:1px solid var(--line)}
+#mt td{padding:6px 7px;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#mt td.pc{font-weight:600;color:#1f1e1d}
+#mt td.nome{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+#mt tr.total td{font-weight:700;border-top:2px solid var(--line);background:var(--panel);position:sticky;bottom:0}
+#mt tr.semmeta td{color:var(--muted)}
+#mt tr.clic{cursor:pointer}#mt tr.clic:hover td.nome{text-decoration:underline}
+#mt .aviso{background:#fdecea;color:#7a1c12;border:1px solid #f3b8ae;border-radius:10px;padding:9px 12px;font-size:14px;margin:0 0 12px}
+@media (prefers-color-scheme:dark){#mt .aviso{background:#3b1d19;color:#f3b0a6;border-color:#6b2c25}}
+#mt .ok{color:var(--ok)}#mt .ruim{color:var(--alerta);font-weight:600}
+#mt .selo{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);margin-left:6px}
+#mt input.num{width:104px;text-align:right;font:inherit;font-size:13px;padding:5px 7px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+#mt input.txt{width:100%;min-width:180px;font-size:13px;padding:5px 7px}
+#mt select.peq{font-size:13px;padding:5px 7px;max-width:220px}
+#mt input.erro{border-color:var(--alerta);outline:1px solid var(--alerta)}
+#mt .acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#mt .vazio{color:var(--muted);font-size:14px;padding:12px 0}
+#mt .nota{color:var(--muted);font-size:12px;margin-top:10px}
+#mt .hist li{padding:7px 0;border-bottom:1px solid var(--grid);font-size:14px;list-style:none}
+#mt .hist ul{padding:0;margin:0}#mt .hist .q{color:var(--muted);font-size:12px}
+#mt .hist pre{white-space:pre-wrap;font:inherit;font-size:13px;margin:4px 0 0;color:var(--fg)}
+#mt-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+.tip{position:fixed;pointer-events:none;background:#fff;color:#1f1e1d;border:1px solid #ddd;box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:8px 10px;font-size:13px;display:none;z-index:40;max-width:280px}
+.tip b{display:block;margin-bottom:2px}
+@media (prefers-color-scheme:dark){.tip{background:#2c2b28;color:#f1f0ec;border-color:#4a4945}}
+</style>
+</head>
+<body>
+<div id="tela-carregando" role="status"><div class="spinner"></div><div id="carregando-texto">Verificando acesso…</div></div>
+
+<div id="app-pagina">
+<header class="barra" id="barra"></header>
+<div id="mt">
+<div class="previa" id="previa" hidden><b>Prévia para aprovação.</b> Metas de dezembro carregadas da planilha; realizado do Microvix, atualizado de hora em hora. Esta página ainda não aparece no menu.</div>
+<h1>Metas</h1>
+<p class="sub" id="sub">Carregando…</p>
+<div class="filtros">
+  <select id="f-mes" aria-label="Mês"></select>
+  <select id="f-loja" aria-label="Loja"></select>
+  <div class="abas" role="tablist" id="abas">
+    <button type="button" role="tab" data-v="lojas">Lojas</button>
+    <button type="button" role="tab" data-v="vendedores">Vendedores</button>
+    <button type="button" role="tab" data-v="historico">Histórico</button>
+  </div>
+</div>
+<div id="mt-aviso" hidden></div>
+<div id="mt-conteudo">
+  <section class="kpis" id="kpis"></section>
+  <div id="v-lojas" data-view="lojas"></div>
+  <div id="v-vendedores" data-view="vendedores"></div>
+  <div id="v-historico" data-view="historico"></div>
+  <p class="nota" id="nota"></p>
+</div>
+</div>
+</div>
+<div class="tip" id="tip"></div>
+<script type="module" src="metas.js?v=1"></script>
+</body>
+</html>

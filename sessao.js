@@ -3,7 +3,7 @@
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocFromServer, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { AREAS, PERFIS, PERFIL_PADRAO } from "./perfis.js?v=5";
+import { AREAS, PERFIS, PERFIL_PADRAO } from "./perfis.js?v=6";
 
 // Login só vale enquanto a aba/janela estiver aberta: fechou o navegador, precisa entrar de novo.
 function criarAuth() {
@@ -25,7 +25,8 @@ export async function lerSessao(user) {
   const u = snap.data();
   if (u.status !== 'aprovado' || u.trocarSenha) return null;
   const perfil = PERFIS[u.perfil] ? u.perfil : PERFIL_PADRAO;
-  return { user, admin: false, perfil, nomePerfil: PERFIS[perfil].nome, ve: PERFIS[perfil].ve, edita: PERFIS[perfil].edita, nome: u.nome || '' };
+  const lojas = PERFIS[perfil].porLoja && Array.isArray(u.lojas) ? u.lojas.map(String) : [];
+  return { user, admin: false, perfil, nomePerfil: PERFIS[perfil].nome, ve: PERFIS[perfil].ve, edita: PERFIS[perfil].edita, nome: u.nome || '', lojas };
 }
 
 // Barra do topo: logo, links para o que a pessoa pode acessar, e-mail e Sair.
@@ -33,7 +34,7 @@ export function montarBarra(s, ativa) {
   const el = document.getElementById('barra');
   if (!el) return;
   const links = [['inicio', 'Início', './']];
-  Object.entries(AREAS).forEach(([k, a]) => { if (s.ve.includes(k)) links.push([k, a.nome, a.pagina]); });
+  Object.entries(AREAS).forEach(([k, a]) => { if (s.ve.includes(k) && (!a.previa || k === ativa)) links.push([k, a.nome, a.pagina]); });
   if (s.edita.length) links.push(['atualizar', 'Atualizar dados', 'atualizar.html']);
   if (s.admin) links.push(['admin', 'Administração', 'admin.html']);
   el.innerHTML = '';

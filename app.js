@@ -7,8 +7,8 @@ import {
 import {
   getFirestore, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=6";
-import { AREAS } from "./perfis.js?v=5";
+import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=7";
+import { AREAS } from "./perfis.js?v=6";
 import { lerMeta as lerMetaArea } from "./dados.js?v=5";
 
 const auth = getAuth(app);
@@ -189,7 +189,7 @@ async function abrirInicio(user) {
     cards.push(a); return a;
   };
   for (const k of Object.keys(AREAS)) {
-    if (!ses.ve.includes(k)) continue;
+    if (!ses.ve.includes(k) || AREAS[k].previa) continue;
     const c = card(k, AREAS[k].nome, AREAS[k].descricao, AREAS[k].pagina, 'Verificando atualização…');
     lerMeta(k).then((t) => { c.querySelector('.quando').textContent = t; });
   }
@@ -212,7 +212,7 @@ function avisarCadastro(nome, email) {
 }
 
 async function lerMeta(area) {
-  if (area === 'faturamento') return 'Atualizado automaticamente do Microvix, de hora em hora.';
+  if (area === 'faturamento' || area === 'metas') return 'Atualizado automaticamente do Microvix, de hora em hora.';
   try {
     const m = await lerMetaArea(db, area);
     if (!m) return 'Ainda sem dados publicados.';

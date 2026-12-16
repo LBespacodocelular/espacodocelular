@@ -1,5 +1,5 @@
 // Página Faturamento: confere o acesso, lê os dados do coletor (Microvix) no Firestore e desenha o painel.
-import { exigir, db } from "./sessao.js?v=6";
+import { exigir, db } from "./sessao.js?v=7";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:faturamento', 'faturamento');

@@ -1,13 +1,13 @@
 // Página de administração: aprovação de cadastros, perfis e criação de usuários.
-import { exigir, db, auth } from "./sessao.js?v=6";
-import { PERFIS, PERFIL_PADRAO } from "./perfis.js?v=5";
+import { exigir, db, auth } from "./sessao.js?v=7";
+import { PERFIS, PERFIL_PADRAO } from "./perfis.js?v=6";
 import { firebaseConfig } from "./firebase-config.js?v=5";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
   getAuth, signOut, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import {
-  collection, getDocsFromServer, doc, setDoc, updateDoc, serverTimestamp
+  collection, getDocsFromServer, getDoc, doc, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const $ = (s) => document.querySelector(s);
@@ -46,7 +46,10 @@ function desenharTabela(alvo, lista, vazio) {
       try { await updateDoc(doc(db, 'usuarios', u.uid), { perfil: selPerfil.value, alteradoEm: serverTimestamp() }); }
       catch (e) { alert('Não foi possível trocar o perfil: ' + e.message); }
       selPerfil.disabled = false;
+      if (PERFIS[selPerfil.value].porLoja || (PERFIS[u.perfil] && PERFIS[u.perfil].porLoja)) carregarUsuarios();
     };
+    const celPerfil = el('td', {}, selPerfil);
+    if (u.status !== 'pendente' && PERFIS[u.perfil] && PERFIS[u.perfil].porLoja) celPerfil.append(seletorLojas(u));
     const botao = (texto, status, cls) => {
       const b = el('button', { type: 'button', className: 'btn ' + (cls || ''), textContent: texto });
       b.onclick = async () => {
@@ -83,13 +86,49 @@ function desenharTabela(alvo, lista, vazio) {
     tb.append(el('tr', {},
       el('td', {}, el('div', { textContent: u.nome || '—' }), el('div', { className: 'sub', style: 'margin:0', textContent: u.email || '' })),
       el('td', {}, selo, obs),
-      el('td', {}, selPerfil),
+      celPerfil,
       el('td', { className: 'col-data', textContent: (u.criadoPor === 'admin' ? 'criado por você · ' : 'autocadastro · ') + quando(u.criadoEm) }),
       acoes));
   });
   alvo.replaceChildren(el('table', { className: 'tab' },
     el('thead', {}, el('tr', {}, el('th', { textContent: 'Pessoa' }), el('th', { textContent: 'Situação' }), el('th', { textContent: 'Perfil' }), el('th', { className: 'col-data', textContent: 'Origem' }), el('th'))),
     tb));
+}
+
+// Lojas do gerente: lista das lojas do Microvix (cadastro do coletor) com caixas de marcar.
+let lojasCache = null;
+async function listaLojas() {
+  if (lojasCache) return lojasCache;
+  try {
+    const s = await getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_lojas'));
+    const l = s.exists() ? (JSON.parse(s.data().json).l || {}) : {};
+    const nome = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, '').toLowerCase().replace(/(^|[\s(/-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Sc|Rs|Pr|Adm)\b/g, (x) => x.toUpperCase());
+    lojasCache = Object.keys(l).map((k) => [k, nome(l[k])]).sort((a, b) => a[1].localeCompare(b[1]));
+  } catch (e) { lojasCache = []; }
+  return lojasCache;
+}
+function seletorLojas(u) {
+  const atuais = new Set((u.lojas || []).map(String));
+  const det = el('details', { className: 'sel-lojas' });
+  const sum = el('summary', { textContent: atuais.size ? `Lojas (${atuais.size})` : 'Escolher lojas' });
+  if (!atuais.size) sum.style.color = 'var(--color-bad)';
+  const caixa = el('div', { style: 'display:flex;flex-direction:column;gap:3px;margin:6px 0;max-height:220px;overflow:auto;font-size:13px' });
+  const salvar = el('button', { type: 'button', className: 'btn', textContent: 'Salvar lojas', style: 'padding:5px 10px;font-size:12px' });
+  det.append(sum, caixa, salvar);
+  det.addEventListener('toggle', async () => {
+    if (!det.open || caixa.childElementCount) return;
+    (await listaLojas()).forEach(([k, n]) => {
+      const cb = el('input', { type: 'checkbox', value: k, checked: atuais.has(k) });
+      caixa.append(el('label', { style: 'display:flex;gap:6px;align-items:center' }, cb, n));
+    });
+  });
+  salvar.onclick = async () => {
+    const lojas = Array.from(caixa.querySelectorAll('input:checked')).map((c) => c.value);
+    salvar.disabled = true;
+    try { await updateDoc(doc(db, 'usuarios', u.uid), { lojas, alteradoEm: serverTimestamp() }); aviso(`Lojas de ${u.email || u.nome} salvas (${lojas.length}).`); carregarUsuarios(); }
+    catch (e) { aviso('Não foi possível salvar as lojas: ' + e.message, true); salvar.disabled = false; }
+  };
+  return det;
 }
 
 // E-mail "crie sua senha" (é o mesmo modelo do "esqueci minha senha", em português e com a logo).
