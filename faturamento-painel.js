@@ -132,10 +132,14 @@ function filtros() {
   sel.onchange = () => { fLoja = sel.value; tudo(); };
   const ATIVOS = SETORES.filter(([s]) => D.linhas.some((l) => l.setor === s));
   const fs = $('f-setor');
-  fs.innerHTML = ATIVOS.map(([s]) => `<button class="chip" aria-pressed="${fSetor.has(s)}" data-s="${s}"><i style="background:${cor(s)}"></i>${s}</button>`).join('');
+  const todos = () => ATIVOS.every(([s]) => fSetor.has(s));
+  fs.innerHTML = `<button class="chip todos" aria-pressed="${todos()}" data-s="*">Todos os setores</button>` + ATIVOS.map(([s]) => `<button class="chip" aria-pressed="${fSetor.has(s)}" data-s="${s}"><i style="background:${cor(s)}"></i>${s}</button>`).join('');
   fs.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const s = b.dataset.s;
-    if (fSetor.has(s) && fSetor.size > 1) fSetor.delete(s); else fSetor.add(s);
-    fs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', fSetor.has(x.dataset.s))); tudo(); };
+    if (s === '*') fSetor = new Set(SETORES.map((x) => x[0]));
+    else if (todos()) fSetor = new Set([s]);                       // com todos marcados, clicar num setor mostra só ele
+    else if (fSetor.has(s)) { fSetor.delete(s); if (!ATIVOS.some(([x]) => fSetor.has(x))) fSetor = new Set(SETORES.map((x) => x[0])); }
+    else fSetor.add(s);
+    fs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.s === '*' ? todos() : fSetor.has(x.dataset.s))); tudo(); };
 }
 
 function visao() {
@@ -254,7 +258,7 @@ function pagamentos() {
 }
 
 function descontos() {
-  const base = porLojaFiltro(D.linhas), S = (a) => a.reduce((x, l) => x + l, 0);
+  const base = porLojaFiltro(D.linhas).filter((l) => fSetor.has(l.setor)), S = (a) => a.reduce((x, l) => x + l, 0);
   const liq = S(base.map((l) => l.liquido)), des = S(base.map((l) => l.desconto)), tab = S(base.map((l) => l.tabela)), cus = S(base.map((l) => l.custo));
   const comDesc = new Set(base.filter((l) => l.desconto > 0.009).map((l) => l.doc)).size, notas = new Set(base.filter((l) => l.liquido > 0).map((l) => l.doc)).size;
   const tel = base.filter((l) => l.setor === 'Telefonia'), ta = S(tel.map((l) => l.liquido)), tc = S(tel.map((l) => l.custo));

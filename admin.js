@@ -1,5 +1,5 @@
 // Página de administração: aprovação de cadastros, perfis e criação de usuários.
-import { exigir, db, auth } from "./sessao.js?v=5";
+import { exigir, db, auth } from "./sessao.js?v=6";
 import { PERFIS, PERFIL_PADRAO } from "./perfis.js?v=5";
 import { firebaseConfig } from "./firebase-config.js?v=5";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";

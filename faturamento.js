@@ -1,8 +1,8 @@
 // Página Faturamento: confere o acesso, lê os dados do coletor (Microvix) no Firestore e desenha o painel.
-import { exigir, db } from "./sessao.js?v=5";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { exigir, db } from "./sessao.js?v=6";
+import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
-await exigir('ver:faturamento', 'faturamento');
+const ses = await exigir('ver:faturamento', 'faturamento');
 document.body.classList.add('mostra-pagina');
 if (/previa/i.test(location.pathname)) document.getElementById('previa').hidden = false;
 
@@ -31,6 +31,13 @@ async function cadastros() {
 function periodo() {
   const op = $('f-periodo').value;
   $('f-dia').hidden = op !== 'dia';
+  $('f-periodo-box').hidden = op !== 'periodo';
+  if (op === 'periodo') {
+    let a = $('f-ini').value || hoje.slice(0, 8) + '01', b = $('f-fim').value || hoje;
+    if (a > b) [a, b] = [b, a];
+    const ds = []; for (let d = a; d <= b && ds.length < 92; d = somaDias(d, 1)) ds.push(d);
+    return { dias: ds, texto: `De ${br(ds[0])} a ${br(ds[ds.length - 1])}` + (ds[ds.length - 1] < b ? ' (máximo de 92 dias)' : '') };
+  }
   if (op === 'hoje') return { dias: [hoje], texto: `Hoje, ${br(hoje)}` };
   if (op === 'ontem') { const o = somaDias(hoje, -1); return { dias: [o], texto: `Ontem, ${br(o)}` }; }
   if (op === '7') { const ds = []; for (let i = 6; i >= 0; i--) ds.push(somaDias(hoje, -i)); return { dias: ds, texto: `Últimos 7 dias (${br(ds[0]).slice(0, 5)} a ${br(hoje).slice(0, 5)})` }; }
@@ -62,6 +69,30 @@ async function carregar() {
 }
 
 $('f-dia').max = hoje; $('f-dia').value = hoje;
+$('f-ini').max = hoje; $('f-fim').max = hoje; $('f-ini').value = hoje.slice(0, 8) + '01'; $('f-fim').value = hoje;
+$('f-ini').onchange = carregar; $('f-fim').onchange = carregar;
+
+// Limite do alerta de descontos: lido do Firestore; quem edita o Faturamento pode salvar.
+const CONFIG = doc(db, ...CAMINHO, '_config');
+(async () => {
+  try {
+    const c = await getDoc(CONFIG);
+    if (c.exists()) { const v = JSON.parse(c.data().json); if (v.alertaPct != null) $('lim-pct').value = v.alertaPct; if (v.alertaValor != null) $('lim-val').value = v.alertaValor; $('lim-pct').dispatchEvent(new Event('input', { bubbles: true })); }
+  } catch (e) { /* usa o padrão */ }
+  if (ses && ses.edita.includes('faturamento')) {
+    const btn = $('lim-salvar'); btn.hidden = false;
+    btn.onclick = async () => {
+      const pct = Number($('lim-pct').value), val = Number($('lim-val').value);
+      if (!(pct >= 0 && pct <= 100) || !(val >= 0)) { $('lim-msg').textContent = 'Confira os valores.'; return; }
+      btn.disabled = true; $('lim-msg').textContent = 'Salvando…';
+      try {
+        await setDoc(CONFIG, { json: JSON.stringify({ alertaPct: pct, alertaValor: val }), atualizadoEm: serverTimestamp(), atualizadoPor: ses.user.email });
+        $('lim-msg').textContent = 'Salvo. O aviso passa a usar este limite na próxima atualização (até 1 hora).';
+      } catch (e) { $('lim-msg').textContent = 'Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message); }
+      btn.disabled = false;
+    };
+  }
+})();
 $('f-periodo').onchange = carregar;
 $('f-dia').onchange = carregar;
 carregar();

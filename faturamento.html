@@ -65,8 +65,10 @@
 #fat .lim{width:72px;font:inherit;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
 @media (max-width:600px){#fat .lin{grid-template-columns:1fr auto;row-gap:3px}#fat .lin .trilho{grid-column:1/-1;grid-row:2}
  #fat .lin2{grid-template-columns:1fr auto;row-gap:3px}#fat .lin2 .barras{grid-column:1/-1;grid-row:2}}
-.tip{position:fixed;pointer-events:none;background:var(--panel,#fff);color:inherit;border:1px solid #ddd;box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:8px 10px;font-size:13px;display:none;z-index:20;max-width:260px}
+.tip{position:fixed;pointer-events:none;background:#fff;color:#1f1e1d;border:1px solid #ddd;box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:8px 10px;font-size:13px;display:none;z-index:20;max-width:260px}
 .tip b{display:block;margin-bottom:2px}
+@media (prefers-color-scheme:dark){.tip{background:#2c2b28;color:#f1f0ec;border-color:#4a4945;box-shadow:0 4px 16px rgba(0,0,0,.5)}}
+#fat .chip.todos{font-weight:600}#fat .periodo-sep{color:var(--muted);font-size:14px}
 #fat .trilha{margin:-6px 0 16px;font-size:14px;color:var(--muted)}#fat .trilha a{color:var(--s1);text-decoration:none}#fat .trilha a:hover{text-decoration:underline}
 #fat .barra-filtros{position:sticky;top:0;z-index:4;background:var(--color-bg);padding:8px 0;margin-bottom:10px}
 #fat .rel-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:16px}
@@ -87,9 +89,10 @@
 <div class="filtros barra-filtros">
   <select id="f-periodo" aria-label="Período">
     <option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7">Últimos 7 dias</option>
-    <option value="mes">Mês atual</option><option value="dia">Escolher um dia…</option>
+    <option value="mes">Mês atual</option><option value="dia">Escolher um dia…</option><option value="periodo">Escolher período…</option>
   </select>
   <input type="date" id="f-dia" aria-label="Dia" hidden>
+  <span id="f-periodo-box" hidden><input type="date" id="f-ini" aria-label="Data de início"> <span class="periodo-sep">até</span> <input type="date" id="f-fim" aria-label="Data de fim"></span>
   <select id="f-loja" aria-label="Loja"></select>
   <span id="f-setor"></span>
 </div>
@@ -181,9 +184,10 @@
 
 <div data-v="alerta" hidden>
   <section class="cartao"><h2>⚠ Alerta de descontos — Telefonia</h2>
-    <p class="ajuda">Aparelhos vendidos com desconto acima do limite, para auditoria. Limite provisório — a diretoria define o valor final.</p>
+    <p class="ajuda">Aparelhos vendidos com desconto acima do limite, para auditoria. O limite salvo também gera o aviso no topo do site para quem acessa o Faturamento (atualizado de hora em hora).</p>
     <div class="filtros" style="margin-bottom:8px;font-size:14px">Acima de
-      <input id="lim-pct" class="lim" type="number" min="0" max="100" step="1" value="15"> % ou de R$ <input id="lim-val" class="lim" type="number" min="0" step="10" value="250"></div>
+      <input id="lim-pct" class="lim" type="number" min="0" max="100" step="1" value="15"> % ou de R$ <input id="lim-val" class="lim" type="number" min="0" step="10" value="250">
+      <button type="button" class="chip" id="lim-salvar" hidden>Salvar como limite do aviso</button><span class="mu" id="lim-msg" style="font-size:13px"></span></div>
     <div id="ds-top" class="tabela" style="max-height:none"></div></section>
 </div>
 
@@ -208,7 +212,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=7"></script>
-<script type="module" src="faturamento.js?v=7"></script>
+<script src="faturamento-painel.js?v=8"></script>
+<script type="module" src="faturamento.js?v=8"></script>
 </body>
 </html>

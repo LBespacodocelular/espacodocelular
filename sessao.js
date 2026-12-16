@@ -1,11 +1,15 @@
 // Sessão compartilhada pelas páginas internas: confere login, aprovação e perfil, e monta a barra do topo.
 // O login em si (cadastro, senha, aprovação) acontece em index.html.
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
-import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { getFirestore, doc, getDocFromServer, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocFromServer, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { AREAS, PERFIS, PERFIL_PADRAO } from "./perfis.js?v=5";
 
-export const auth = getAuth(app);
+// Login só vale enquanto a aba/janela estiver aberta: fechou o navegador, precisa entrar de novo.
+function criarAuth() {
+  try { return initializeAuth(app, { persistence: browserSessionPersistence }); } catch (e) { return getAuth(app); }
+}
+export const auth = criarAuth();
 auth.languageCode = 'pt';
 export const db = getFirestore(app);
 
@@ -43,12 +47,60 @@ export function montarBarra(s, ativa) {
   sair.onclick = async () => { await signOut(auth); location.replace('./'); };
   usu.append(em, sair);
   el.append(marca, nav, usu);
+  vigiarInatividade();
+  if (s.ve.includes('faturamento')) avisarDescontos(el, nav);
   if (s.admin) contarPendentes().then((n) => {
     if (!n) return;
     const a = nav.querySelector('[data-link="admin"]');
     const b = document.createElement('span'); b.className = 'barra-badge'; b.textContent = n; b.title = n + ' cadastro(s) aguardando aprovação';
     a.append(b);
   });
+}
+
+// Sai sozinho depois de 60 minutos sem uso (mouse, teclado, toque ou rolagem).
+const LIMITE_INATIVO = 60 * 60 * 1000;
+function vigiarInatividade() {
+  if (vigiarInatividade.ok) return; vigiarInatividade.ok = true;
+  let ultimo = Date.now();
+  ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => addEventListener(ev, () => { ultimo = Date.now(); }, { passive: true }));
+  const conferir = async () => {
+    if (Date.now() - ultimo < LIMITE_INATIVO) return;
+    try { await signOut(auth); } catch (e) { /* segue */ }
+    location.replace('./');
+  };
+  setInterval(conferir, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); });
+}
+
+// Aviso de descontos acima do limite (Telefonia), calculado pelo coletor do Microvix.
+const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+async function avisarDescontos(barra, nav) {
+  try {
+    const snap = await getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_alertas'));
+    if (!snap.exists()) return;
+    const a = JSON.parse(snap.data().json);
+    if (a.dia !== hojeSP() || !a.itens || !a.itens.length) return;
+    const link = nav.querySelector('[data-link="faturamento"]');
+    if (link) {
+      const b = document.createElement('span'); b.className = 'barra-badge'; b.textContent = '⚠ ' + a.itens.length;
+      b.title = a.itens.length + ' desconto(s) acima do limite hoje (Telefonia)'; link.append(b);
+    }
+    let vistos = {}; try { vistos = JSON.parse(localStorage.getItem('alertasVistos') || '{}'); } catch (e) { /* sem armazenamento */ }
+    const novos = a.itens.filter((i) => !vistos[a.dia + '|' + i.id]);
+    if (!novos.length || document.getElementById('aviso-descontos')) return;
+    const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+    const m = novos[0];
+    const d = document.createElement('div'); d.id = 'aviso-descontos'; d.setAttribute('role', 'status');
+    d.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:9px 16px;background:#fdecea;color:#7a1c12;border-bottom:1px solid #f3b8ae;font-size:14px';
+    const t = document.createElement('span');
+    t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'novos descontos' : 'novo desconto'} acima do limite hoje em Telefonia (${a.pct}% ou ${brl(a.valor)}). Maior: ${m.loja}, ${brl(m.desconto)} (${m.pct}%).`;
+    const marcar = () => { a.itens.forEach((i) => { vistos[a.dia + '|' + i.id] = 1; }); try { localStorage.setItem('alertasVistos', JSON.stringify(vistos)); } catch (e) { /* ok */ } d.remove(); };
+    const ver = document.createElement('a'); ver.href = 'faturamento.html#alerta'; ver.textContent = 'Ver alertas'; ver.style.cssText = 'color:#7a1c12;font-weight:600';
+    ver.onclick = () => { marcar(); if (location.pathname.endsWith('faturamento.html')) { location.hash = 'alerta'; return false; } };
+    const fechar = document.createElement('button'); fechar.type = 'button'; fechar.textContent = 'Dispensar'; fechar.className = 'btn'; fechar.onclick = marcar;
+    d.append(t, ver, fechar);
+    barra.insertAdjacentElement('afterend', d);
+  } catch (e) { /* sem aviso */ }
 }
 
 // Quantos cadastros aguardam aprovação (conta no servidor, sem baixar a lista).
