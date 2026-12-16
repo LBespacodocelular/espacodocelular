@@ -173,7 +173,7 @@ function visao() {
     ['Inovare por aparelho', t.aparelhos ? pct(t.inovare / t.aparelhos) : '–', `${n0(t.inovare)} serviços Inovare`],
     ['Descontos concedidos', brl(des), pct(tb ? des / tb : 0) + ' sobre o preço de tabela'],
     ['Devoluções', t.dev ? brl(t.dev) : 'Nenhuma', 'já descontadas do total'],
-  ]) + '<div class="kpi meta"><div class="r">Meta e projeção</div><div class="v">em breve</div><div class="d">depende das metas do Microvix</div></div>';
+  ]);
   // setores
   const tbs = somar(base), tot = Object.values(tbs.set).reduce((a, b) => a + b, 0);
   const sb = $('setor-barra');

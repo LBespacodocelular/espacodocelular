@@ -291,7 +291,7 @@ function vLojas() {
 function editarLojas(box) {
   const ls = Object.values(D.L).filter((l) => DIRETORIA || MINHAS.includes(l.cod)).sort((a, b) => a.nome.localeCompare(b.nome));   // todas, mesmo com filtro de loja
   box.innerHTML = `<section class="cartao"><h2>Editar metas das lojas – ${nomeMes(D.mes)}</h2><p class="ajuda">Valores em reais. Deixe 0 nas lojas sem meta. A troca fica registrada no histórico.</p>
-    <div class="tabela"><table><thead><tr class="cols"><th class="txt">Loja</th><th class="txt">Gerente</th>${GRUPOS.map(([, n]) => `<th>${n}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+    <div class="tabela"><table class="ed"><thead><tr class="cols"><th class="txt">Loja</th><th class="txt">Gerente</th>${GRUPOS.map(([, n]) => `<th>${n}</th>`).join('')}<th>Total</th></tr></thead><tbody>
     ${ls.map((l) => { const m = l.meta || {}; return `<tr data-l="${l.cod}"><td class="txt">${esc(l.nome)}</td><td class="txt"><input type="text" class="txt" data-c="gerente" value="${esc(m.gerente || '')}" maxlength="80"></td>
       ${GRUPOS.map(([k]) => `<td><input type="text" inputmode="decimal" class="num" data-c="${k}" value="${m[k] ? num2(m[k]) : ''}" placeholder="0"></td>`).join('')}<td class="tt">${brl0((m.ap || 0) + (m.ac || 0) + (m.sv || 0))}</td></tr>`; }).join('')}
     </tbody></table></div>
@@ -348,15 +348,15 @@ function editarVendedores(box, lj) {
   let linhas = (lj.vend || []).map((v) => Object.assign({}, v));
   const fora = lj.vs.filter((v) => v.fora);
   const sel = (cod) => `<select class="peq" data-c="cod"><option value="">— sem vínculo —</option>${opCad.map(([c, n]) => `<option value="${esc(c)}"${c === cod ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
-  const linhaHtml = (v) => `<tr data-cod="${esc(v.cod || '')}"><td class="txt"><input type="text" class="txt" data-c="nome" value="${esc(v.nome || '')}" maxlength="90"></td><td class="txt">${sel(v.cod && !String(v.cod).startsWith('m:') ? v.cod : '')}</td>
+  const linhaHtml = (v) => `<tr data-cod="${esc(v.cod || '')}"><td class="txt vend"><input type="text" class="txt" data-c="nome" value="${esc(v.nome || '')}" maxlength="90" placeholder="Nome">${sel(v.cod && !String(v.cod).startsWith('m:') ? v.cod : '')}</td>
     <td class="txt"><select class="peq" data-c="cargo">${CARGOS.map((c) => `<option${c === (v.cargo || 'Pista') ? ' selected' : ''}>${c}</option>`).join('')}</select></td>
     ${GRUPOS.map(([k]) => `<td><input type="text" inputmode="decimal" class="num" data-c="${k}" value="${v[k] ? num2(v[k]) : ''}" placeholder="0"></td>`).join('')}
-    <td><button class="btn" type="button" data-x title="Tirar da lista">✕</button></td></tr>`;
+    <td><button class="x" type="button" data-x title="Tirar da lista" aria-label="Tirar da lista">✕</button></td></tr>`;
   box.innerHTML = `<section class="cartao"><h2>Editar metas dos vendedores – ${esc(lj.nome)}, ${nomeMes(D.mes)}</h2>
-    <p class="ajuda">Ligue cada pessoa ao cadastro do Microvix (coluna "No Microvix") para o realizado aparecer. Quem fica sem meta pode ficar na lista com cargo "Sem meta".</p>
-    <div class="tabela"><table><thead><tr class="cols"><th class="txt">Nome</th><th class="txt">No Microvix</th><th class="txt">Cargo</th>${GRUPOS.map(([, n]) => `<th>${n}</th>`).join('')}<th></th></tr></thead>
+    <p class="ajuda">Ligue cada pessoa ao cadastro do Microvix (caixa abaixo do nome) para o realizado aparecer. Quem fica sem meta pode ficar na lista com cargo "Sem meta".</p>
+    <div class="tabela"><table class="ed"><thead><tr class="cols"><th class="txt">Vendedor / cadastro no Microvix</th><th class="txt">Cargo</th>${GRUPOS.map(([, n]) => `<th>${n}</th>`).join('')}<th></th></tr></thead>
     <tbody id="ed-corpo">${linhas.map(linhaHtml).join('')}</tbody>
-    <tfoot><tr class="total"><td class="txt" colspan="3">Soma dos vendedores x meta da loja</td>${GRUPOS.map(([k]) => `<td id="soma-${k}"></td>`).join('')}<td></td></tr></tfoot></table></div>
+    <tfoot><tr class="total"><td class="txt" colspan="2">Soma dos vendedores x meta da loja</td>${GRUPOS.map(([k]) => `<td id="soma-${k}"></td>`).join('')}<td></td></tr></tfoot></table></div>
     <div class="acoes"><button class="btn" id="add" type="button">+ Adicionar vendedor</button>
       ${fora.length ? `<button class="btn" id="add-fora" type="button">Incluir quem vendeu e não está na lista (${fora.length})</button>` : ''}
       <button class="btn" id="copiar" type="button">Copiar do mês anterior</button></div>
