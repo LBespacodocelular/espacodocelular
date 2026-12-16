@@ -302,9 +302,9 @@ function descontos() {
 function alerta() {
   const base = porLojaFiltro(D.linhas).filter((l) => l.setor === 'Telefonia');
   const limP = (+$('lim-pct').value || 0) / 100, limV = +$('lim-val').value || 0;
-  const top = base.filter((l) => l.desconto > 0 && l.tabela > 0 && (l.desconto / l.tabela >= limP || l.desconto >= limV)).sort((a, b) => b.desconto - a.desconto);
+  const top = base.filter((l) => l.desconto > 0 && l.tabela > 0 && (l.desconto / l.tabela >= limP || (limV > 0 && l.desconto >= limV))).sort((a, b) => b.desconto - a.desconto);
   const varios = D.dias.length > 1;
-  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px"><b class="baixo">${top.length} ${top.length > 1 ? 'itens' : 'item'} para auditar</b> · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
+  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${top.length} ${top.length > 1 ? 'itens' : 'item'} para auditar</b> · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto</span>${document.getElementById('aviso-descontos') ? '<button type="button" class="btn" onclick="dispatchEvent(new Event(\'auditar-alertas\'));this.remove()">Marcar alertas de hoje como auditados</button>' : ''}</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
     '<table><tr><th>Produto</th><th>Loja / vendedor</th><th class="num">Vendido</th><th class="num">Desconto</th></tr>' + top.slice(0, 200).map((l) => `<tr><td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 34))}</td><td>${esc(l.loja)}<br><span class="mu" style="font-size:12px">${esc(l.vendedor)} · nota ${esc(l.doc.split('-').slice(1).join('/'))}${varios ? ' · ' + dm(l.dia) : ''}</span></td><td class="num">${brl0(l.liquido)}</td><td class="num"><b>${brl0(l.desconto)}</b><br><span class="mu" style="font-size:12px">${pct(l.desconto / l.tabela)}</span></td></tr>`).join('') + '</table>';
 }
 

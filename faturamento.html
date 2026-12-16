@@ -187,7 +187,7 @@
   <section class="cartao"><h2>⚠ Alerta de descontos — Telefonia</h2>
     <p class="ajuda">Aparelhos vendidos com desconto acima do limite, para auditoria. O limite salvo também gera o aviso no topo do site para quem acessa o Faturamento (atualizado de hora em hora).</p>
     <div class="filtros" style="margin-bottom:8px;font-size:14px">Acima de
-      <input id="lim-pct" class="lim" type="number" min="0" max="100" step="1" value="15"> % ou de R$ <input id="lim-val" class="lim" type="number" min="0" step="10" value="250">
+      <input id="lim-pct" class="lim" type="number" min="0" max="100" step="1" value="15"> % ou de R$ <input id="lim-val" class="lim" type="number" min="0" step="10" value="250"> <span class="mu" style="font-size:12px">(R$ 0 = só pelo percentual)</span>
       <button type="button" class="chip" id="lim-salvar" hidden>Salvar como limite do aviso</button><span class="mu" id="lim-msg" style="font-size:13px"></span></div>
     <div id="ds-top" class="tabela" style="max-height:none"></div></section>
 </div>
@@ -213,7 +213,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=10"></script>
+<script src="faturamento-painel.js?v=11"></script>
 <script type="module" src="faturamento.js?v=10"></script>
 </body>
 </html>
