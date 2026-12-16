@@ -2,6 +2,8 @@
 import { exigir, db } from "./sessao.js?v=6";
 import { AREAS } from "./perfis.js?v=5";
 import { validarDados, gravarRelatorio, lerMeta } from "./dados.js?v=5";
+import { MODELOS, textoModelo, converterFinanceiro, converterFaturamento } from "./csv.js?v=1";
+import { doc, getDocFromServer, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const $ = (s) => document.querySelector(s);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -39,30 +41,37 @@ async function carregarResumoAtual() {
 }
 
 let validado = null;
-$('#arquivo').addEventListener('change', async (ev) => {
-  const arq = ev.target.files[0]; if (!arq) return;
-  $('#json-colado').value = await arq.text();
-  conferir();
-});
-$('#conferir').addEventListener('click', conferir);
-$('#json-colado').addEventListener('input', () => { validado = null; $('#previa').hidden = true; });
 
-function conferir() {
-  const msg = $('#publicar-msg'); msg.hidden = true;
-  const texto = $('#json-colado').value.trim();
-  if (!texto) { validado = null; $('#previa').hidden = true; return; }
-  const v = validarDados(texto);
+// Botões "Baixar arquivo-modelo" (o arquivo é gerado aqui mesmo, sem dados).
+document.querySelectorAll('[data-modelo]').forEach((b) => b.addEventListener('click', () => {
+  const area = b.dataset.modelo;
+  const url = URL.createObjectURL(new Blob([textoModelo(area)], { type: 'text/csv;charset=utf-8' }));
+  const a = el('a', { href: url, download: MODELOS[area].arquivo }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}));
+
+const mostrarMsgs = (box, erros, avisos) => {
+  box.replaceChildren();
+  if (erros.length) box.append(el('p', { className: 'msg msg-erro', textContent: 'Corrija antes de publicar:' }), el('ul', { className: 'lista-msg' }, ...erros.map((t) => el('li', { textContent: t }))));
+  if (avisos.length) box.append(el('ul', { className: 'lista-msg' }, ...avisos.map((t) => el('li', { textContent: 'Aviso: ' + t }))));
+};
+
+// ---------- Financeiro: CSV -> mesmo formato de antes -> conferência -> publicação ----------
+$('#arquivo').addEventListener('change', async (ev) => {
+  const arq = ev.target.files[0]; $('#publicar-msg').hidden = true;
+  if (!arq) { validado = null; $('#previa').hidden = true; return; }
+  const c = converterFinanceiro(await arq.text());
+  let v = { ok: false, erros: c.erros, avisos: [], resumo: null };
+  if (!c.erros.length) { v = validarDados(c.dados); v.avisos = c.avisos.concat(v.avisos); }
   validado = v.ok ? v : null;
   const r = v.resumo;
   $('#previa-resumo').textContent = r
-    ? `Conferência: CONTAS A PAGAR ${brl.format(r.pago_total)} em ${r.pago_faturas} faturas, baixas de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)} (${r.portais.join(', ')}). CONTAS A RECEBER ${brl.format(r.receber_bruto)} bruto em ${r.receber_titulos} títulos, ${brl.format(r.receber_aberto_liq)} em aberto líquido, vencimentos de ${dt(r.venc_ini)} a ${dt(r.venc_fim)}. SALDOS ${brl.format(r.saldo_total)} em ${r.contas} contas, em ${dt(r.saldo_data)}. Saldo projetado: ${brl.format(r.saldo_projetado)}.`
+    ? `Conferência: CONTAS PAGAS ${brl.format(r.pago_total)} em ${r.pago_faturas} faturas, pagamentos de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)} (${r.portais.join(', ') || '—'}). A RECEBER ${brl.format(r.receber_bruto)} bruto em ${r.receber_titulos} títulos, ${brl.format(r.receber_aberto_liq)} em aberto líquido, vencimentos de ${dt(r.venc_ini)} a ${dt(r.venc_fim)}. SALDOS ${brl.format(r.saldo_total)} em ${r.contas} contas, em ${dt(r.saldo_data)}. Saldo projetado: ${brl.format(r.saldo_projetado)}.`
     : '';
-  const box = $('#previa-msgs'); box.replaceChildren();
-  if (v.erros.length) box.append(el('p', { className: 'msg msg-erro', textContent: 'Corrija antes de publicar:' }), el('ul', { className: 'lista-msg' }, ...v.erros.map((t) => el('li', { textContent: t }))));
-  if (v.avisos.length) box.append(el('ul', { className: 'lista-msg' }, ...v.avisos.map((t) => el('li', { textContent: 'Aviso: ' + t }))));
+  mostrarMsgs($('#previa-msgs'), v.erros, v.avisos);
   $('#publicar').hidden = !v.ok;
   $('#previa').hidden = false;
-}
+});
 
 $('#publicar').addEventListener('click', async () => {
   if (!validado) return;
@@ -71,9 +80,53 @@ $('#publicar').addEventListener('click', async () => {
   try {
     await gravarRelatorio(db, validado.dados, validado.resumo, auth.currentUser.email, 'financeiro');
     msg.className = 'msg msg-ok'; msg.textContent = 'Publicado. Quem abrir ou recarregar o relatório já vê os dados novos.';
-    $('#json-colado').value = ''; $('#arquivo').value = ''; $('#previa').hidden = true; validado = null;
+    $('#arquivo').value = ''; $('#previa').hidden = true; validado = null;
     carregarResumoAtual();
   } catch (e) {
     msg.className = 'msg msg-erro'; msg.textContent = 'Não foi possível publicar: ' + (e.message || e.code);
   } finally { msg.hidden = false; b.disabled = false; }
 });
+
+// ---------- Faturamento: CSV de outros sistemas -> faturamento/importado/dias/{dia} ----------
+let fatValidado = null;
+$('#fat-arquivo').addEventListener('change', async (ev) => {
+  const arq = ev.target.files[0]; $('#fat-publicar-msg').hidden = true;
+  if (!arq) { fatValidado = null; $('#fat-previa').hidden = true; return; }
+  const c = converterFaturamento(await arq.text());
+  fatValidado = c.erros.length ? null : c;
+  const r = c.resumo;
+  $('#fat-previa-resumo').textContent = c.erros.length ? '' :
+    `Conferência: ${r.linhas} itens em ${r.notas} notas, total vendido ${brl.format(r.vendido)} (já descontadas devoluções). ` +
+    `Dias: ${r.dias.map(dt).join(', ')}. Lojas: ${r.lojas.join(', ')}. Ao publicar, substitui o que já tinha sido enviado destas lojas nestes dias.`;
+  mostrarMsgs($('#fat-previa-msgs'), c.erros, c.avisos);
+  $('#fat-publicar').hidden = !!c.erros.length;
+  $('#fat-previa').hidden = false;
+});
+
+$('#fat-publicar').addEventListener('click', async () => {
+  if (!fatValidado) return;
+  const b = $('#fat-publicar'), msg = $('#fat-publicar-msg');
+  b.disabled = true; msg.hidden = true;
+  try {
+    const n = await gravarImportacao(db, fatValidado.dias, auth.currentUser.email);
+    msg.className = 'msg msg-ok'; msg.textContent = `Publicado em ${n} dia(s). As vendas já aparecem no Faturamento.`;
+    $('#fat-arquivo').value = ''; $('#fat-previa').hidden = true; fatValidado = null;
+  } catch (e) {
+    msg.className = 'msg msg-erro'; msg.textContent = 'Não foi possível publicar: ' + (e.code === 'permission-denied' ? 'sem permissão para o Faturamento.' : (e.message || e.code));
+  } finally { msg.hidden = false; b.disabled = false; }
+});
+
+// Junta com o que já foi enviado: troca só as lojas presentes no arquivo, em cada dia (gravação em lote único).
+async function gravarImportacao(db, dias, email) {
+  const lote = writeBatch(db);
+  for (const dia of Object.keys(dias)) {
+    const ref = doc(db, 'faturamento', 'importado', 'dias', dia);
+    const s = await getDocFromServer(ref);
+    const antes = s.exists() ? JSON.parse(s.data().json).linhas || [] : [];
+    const lojas = new Set(dias[dia].map((x) => x[0]));
+    const linhas = antes.filter((x) => !lojas.has(x[0])).concat(dias[dia]);
+    lote.set(ref, { json: JSON.stringify({ dia, linhas }), atualizadoEm: serverTimestamp(), atualizadoPor: email || '' });
+  }
+  await lote.commit();
+  return Object.keys(dias).length;
+}

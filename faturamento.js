@@ -20,6 +20,12 @@ async function lerDoc(id) {
   return { d: JSON.parse(f.json), atualizadoEm: f.atualizadoEm && f.atualizadoEm.toDate ? f.atualizadoEm.toDate() : null };
 }
 
+// Vendas de outros sistemas enviadas por CSV (Atualizar dados > Faturamento).
+async function lerImportado(dia) {
+  try { const s = await getDoc(doc(db, 'faturamento', 'importado', 'dias', dia)); return s.exists() ? (JSON.parse(s.data().json).linhas || []) : null; }
+  catch (e) { return null; }
+}
+
 let cad = null;
 async function cadastros() {
   if (cad) return cad;
@@ -52,7 +58,11 @@ async function carregar() {
   const { dias, texto } = periodo();
   $('sub').textContent = texto + ' · carregando…';
   try {
-    const [c, docs] = await Promise.all([cadastros(), Promise.all(dias.map(async (dia) => { const r = await lerDoc(dia); return r ? { dia, ...r } : null; }))]);
+    const [c, docs] = await Promise.all([cadastros(), Promise.all(dias.map(async (dia) => {
+      const [r, imp] = await Promise.all([lerDoc(dia), lerImportado(dia)]);
+      if (!r && !imp) return null;
+      return { dia, d: r ? r.d : { itens: [], planos: [], trocas: [] }, atualizadoEm: r ? r.atualizadoEm : null, imp: imp || [] };
+    }))]);
     const ok = docs.filter(Boolean);
     const dados = window.painelFat.montar(ok, c);
     if (!dados.linhas.length) {

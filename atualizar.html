@@ -31,6 +31,7 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 .abas-area { display:flex; gap:6px; flex-wrap:wrap; }
 .abas-area button { font:inherit; font-size:14px; border:1px solid var(--color-border-line); background:var(--color-panel); color:var(--color-fg-muted); border-radius:999px; padding:6px 14px; cursor:pointer; }
 .abas-area button[aria-selected="true"] { background:var(--ec-bar); border-color:var(--ec-bar); color:#fff; font-weight:600; }
+.ajuda-csv { margin:10px 0 0; font-size:13px; } .ajuda-csv summary { cursor:pointer; color:var(--ec-bar); }
 .vazio { color:var(--color-fg-muted); font-size:13px; padding:8px 0; }
 @media (max-width:640px) { .tab .col-data { display:none; } }
 </style>
@@ -46,14 +47,21 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 
   <section class="cartao" data-area="financeiro" hidden>
     <h2>Financeiro</h2>
-    <p class="sub">Escolha o arquivo <b>.json</b> no formato do INSTRUCOES.md (ou cole o conteúdo abaixo). Nada é publicado antes de você conferir o resumo e clicar em Publicar.</p>
+    <p class="sub">Envie o arquivo <b>.csv</b> no padrão do modelo (contas pagas, a receber e saldos). Nada é publicado antes de você conferir o resumo e clicar em Publicar. Cada publicação substitui todo o conjunto do Financeiro.</p>
     <p class="resumo" id="dados-atuais">Dados publicados: carregando…</p>
     <div class="linha-form">
-      <label class="campo">Arquivo de dados (.json)<input type="file" id="arquivo" accept=".json,application/json"></label>
+      <label class="campo">Arquivo CSV<input type="file" id="arquivo" accept=".csv,text/csv"></label>
+      <button class="btn" type="button" data-modelo="financeiro">Baixar arquivo-modelo</button>
     </div>
-    <p class="sub" style="margin:10px 0 4px">ou cole o JSON:</p>
-    <textarea id="json-colado" spellcheck="false" placeholder='{"faturas": [...], "receber": [...], "saldos": [...]}'></textarea>
-    <div style="margin-top:10px"><button class="btn" id="conferir" type="button">Conferir</button></div>
+    <details class="ajuda-csv"><summary>Como preencher</summary>
+      <ul class="lista-msg">
+        <li>Uma linha por lançamento, com a coluna <b>tipo</b>: <b>PAGO</b> (conta paga), <b>RECEBER</b> (título a receber) ou <b>SALDO</b> (saldo de conta).</li>
+        <li><b>PAGO</b>: portal ("Espaço do Celular" ou "Conect / Franqueadora"), empresa, centro_custo, categoria, data (do pagamento), valor e qtd (quantas faturas; pode ficar 1).</li>
+        <li><b>RECEBER</b>: empresa, pagador (adquirente ou financeira; pessoa física como "Colaborador"), data (vencimento), status ("Em aberto" ou "Recebido"), valor, taxa_cartao e qtd.</li>
+        <li><b>SALDO</b>: conta, data e valor.</li>
+        <li>Datas como 16/12/2026; valores como 1.234,56. Colunas que não se aplicam ficam vazias. Linhas iguais são somadas automaticamente.</li>
+        <li>Não coloque nomes de clientes nem de fornecedores.</li>
+      </ul></details>
     <div id="previa" hidden>
       <div class="resumo" id="previa-resumo"></div>
       <div id="previa-msgs"></div>
@@ -64,14 +72,30 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 
   <section class="cartao" data-area="faturamento" hidden>
     <h2>Faturamento</h2>
-    <div class="vazio-grande">
-      <b>Envio em construção</b>
-      Quando o arquivo-modelo do faturamento estiver definido, o envio aparece aqui: escolher o arquivo, conferir o resumo e publicar.
+    <p class="sub">Vendas de sistemas sem integração (fora do Microvix), em <b>.csv</b> no padrão do modelo. Elas aparecem no painel e nos relatórios de Faturamento junto com as do Microvix. Reenviar o mesmo dia e loja substitui o envio anterior dessa loja nesse dia.</p>
+    <div class="linha-form">
+      <label class="campo">Arquivo CSV<input type="file" id="fat-arquivo" accept=".csv,text/csv"></label>
+      <button class="btn" type="button" data-modelo="faturamento">Baixar arquivo-modelo</button>
     </div>
+    <details class="ajuda-csv"><summary>Como preencher</summary>
+      <ul class="lista-msg">
+        <li>Uma linha por produto vendido. Itens da mesma venda repetem data, loja e nota.</li>
+        <li><b>setor</b>: Telefonia, Acessórios, Inovare, Assistência, Tablet ou Geral. <b>marca</b> e <b>modelo</b> só para aparelhos.</li>
+        <li><b>valor_tabela</b> e <b>valor_vendido</b> são o total da linha (quantidade × preço); a diferença conta como desconto. <b>custo</b> é o custo total da linha (opcional, para a margem).</li>
+        <li><b>forma_pagamento</b> (opcional): Aiva, Acreditacred, PayJoy, Renov, Cartão, Pix, Dinheiro ou Vale troca.</li>
+        <li><b>cliente</b> (opcional): só o código do cliente no sistema, para juntar acessórios e aparelho comprados em notas separadas. Nunca nome ou CPF.</li>
+        <li><b>tipo</b>: VENDA ou DEVOLUCAO (vazio = venda). Datas como 16/12/2026; valores como 1.234,56. As linhas de exemplo do modelo são ignoradas.</li>
+      </ul></details>
+    <div id="fat-previa" hidden>
+      <div class="resumo" id="fat-previa-resumo"></div>
+      <div id="fat-previa-msgs"></div>
+      <button class="btn btn-primario" id="fat-publicar" type="button">Publicar no site</button>
+    </div>
+    <p class="msg" id="fat-publicar-msg" hidden style="margin-top:10px"></p>
   </section>
 </div>
 </div>
 
-<script type="module" src="atualizar.js?v=6"></script>
+<script type="module" src="atualizar.js?v=7"></script>
 </body>
 </html>
