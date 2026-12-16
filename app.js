@@ -193,7 +193,7 @@ async function abrirInicio(user) {
     const c = card(k, AREAS[k].nome, AREAS[k].descricao, AREAS[k].pagina, 'Verificando atualização…');
     lerMeta(k).then((t) => { c.querySelector('.quando').textContent = t; });
   }
-  const envia = ses.edita.filter((k) => k !== 'faturamento');   // o Faturamento é atualizado sozinho
+  const envia = ses.edita.filter((k) => k !== 'faturamento' && k !== 'metas');   // Faturamento e Metas são atualizados sozinhos
   if (envia.length) card('atualizar', 'Atualizar dados', 'Enviar os arquivos do dia: ' + envia.map((k) => AREAS[k].nome).join(' e ') + '.', 'atualizar.html');
   if (ses.admin) {
     const c = card('admin', 'Administração', 'Aprovar cadastros, criar usuários e definir perfis.', 'admin.html', ' ');
