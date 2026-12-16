@@ -16,6 +16,7 @@ Este arquivo é a referência para **qualquer atualização** do site. Quem for 
 | `financeiro.html` / `financeiro.js` | Relatório diário de caixa (fluxo diário, contas a receber, saldos, contas a pagar). Não contém dados. |
 | `faturamento.html` | Área de Faturamento (em construção). |
 | `atualizar.html` / `atualizar.js` | Envio de dados, só para editores e só nas áreas do perfil. |
+| `curva-telefonia.html` / `curva-telefonia.js` / `curva-telefonia-painel.js` | Relatório "Curva de produto – Telefonia" (2022 a 2026: resumo por ano, lojas × anos, comparação de dois anos por loja, curva ABC, fabricantes, faixas de preço, ranking de modelos). Lê o Firestore `faturamento/historico_telefonia` (campo `json`). Quem edita o Faturamento publica o arquivo `dados-curva-telefonia-AAAA-MM-DD.json` no rodapé da própria página. Aberto pelo cartão em Faturamento > Relatórios detalhados. Usa d3 pela CDN jsdelivr. |
 | `admin.html` / `admin.js` | Aprovar/recusar/bloquear cadastros, criar usuários e definir perfis (só o administrador). |
 | `sessao.js` | Confere login, aprovação e perfil em todas as páginas internas e monta a barra do topo. |
 | `perfis.js` | Lista de perfis e áreas (a mesma lista está em `firestore.rules`). |

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Curva de produto – Telefonia – Espaço do Celular</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="auth.css?v=5">
+<style>
+#cv{--fg:#1f1e1d;--muted:#6b6a66;--panel:#fff;--line:#e4e1d8;--grid:#ebe8e0;--ok:#0f8a3c;--bad:#c0392b;--warn:#b7791f;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#9a9a9a;
+ max-width:1180px;margin:0 auto;padding:20px 16px 48px;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){#cv{--fg:#efefef;--muted:#a3a19b;--panel:#242321;--line:#3a3936;--grid:#2f2e2b;--ok:#3cc46b;--bad:#ef6b5b;--warn:#e0a64a;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#8a8a8a}}
+#cv *{box-sizing:border-box}
+#cv h1{font-size:28px;margin:0 0 2px}#cv .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+#cv .lead{max-width:75ch;margin:0 0 14px}
+#cv .trilha{margin:-6px 0 16px;font-size:14px;color:var(--muted)}#cv .trilha a{color:var(--s1);text-decoration:none}#cv .trilha a:hover{text-decoration:underline}
+#cv h2.secao{font-size:20px;margin:26px 0 10px}
+#cv .rel-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:16px}
+#cv .rel-cards a{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--fg);text-decoration:none}
+#cv .rel-cards a:hover{border-color:var(--s1)}#cv .rel-cards span{color:var(--muted);font-size:13px}
+#cv .aviso{border-left:3px solid var(--warn);background:var(--panel);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:16px}
+#cv .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+#cv .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+#cv .kpi .r{color:var(--muted);font-size:13px}#cv .kpi .v{font-size:24px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#cv .kpi .d{color:var(--muted);font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+#cv .cartao{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px;position:relative}
+#cv .cartao h2{font-size:17px;margin:0 0 2px}#cv .cartao .ajuda{color:var(--muted);font-size:13px;margin:0 0 12px}
+#cv .topo{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+#cv select{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+#cv .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+#cv table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+#cv th{color:var(--muted);font-weight:600;font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap;text-align:right}
+#cv td{padding:7px 8px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+#cv th.t,#cv td.t{text-align:left}
+#cv tr.total td{font-weight:700;border-top:2px solid var(--line)}
+#cv th.grupo{text-align:center;color:var(--fg);border-bottom:1px solid var(--line)}
+#cv .sep{border-left:1px solid var(--line)}
+#cv td .pq{color:var(--muted);font-size:11px;line-height:1.1}
+#cv #t-faixas td,#cv #t-faixas th{padding:6px 5px;font-size:13px}
+#cv .tabela{overflow-x:auto}
+#cv .pos{color:var(--ok)}#cv .neg{color:var(--bad)}
+#cv .pill{display:inline-block;min-width:20px;text-align:center;border-radius:4px;padding:0 5px;font-size:12px;font-weight:600}
+#cv .cA{background:rgba(15,138,60,.18)}#cv .cB{background:rgba(242,166,0,.22)}#cv .cC{background:rgba(150,150,150,.2)}
+#cv .grafico{min-height:120px;position:relative}
+#cv .grafico svg text{fill:var(--muted);font-size:12px}
+#cv .legenda{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin-top:8px}
+#cv .legenda i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
+#cv details{color:var(--muted);font-size:13px}#cv details summary{cursor:pointer;color:var(--fg)}
+#cv .editor{border:1px dashed var(--line);border-radius:12px;padding:12px 16px;margin-top:16px;font-size:14px}
+#cv-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+.tip{position:fixed;pointer-events:none;background:#fff;color:#1f1e1d;border:1px solid #ddd;box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:8px 10px;font-size:13px;display:none;z-index:20;white-space:nowrap}
+.tip b{display:block;margin-bottom:2px}
+@media (prefers-color-scheme:dark){.tip{background:#2c2b28;color:#f1f0ec;border-color:#4a4945}}
+</style>
+</head>
+<body>
+<div id="tela-carregando" role="status"><div class="spinner"></div><div id="carregando-texto">Verificando acesso…</div></div>
+
+<div id="app-pagina">
+<header class="barra" id="barra"></header>
+<div id="cv">
+<h1>Curva de produto – Telefonia</h1>
+<p class="sub" id="sub">Aparelhos vendidos (novos, swap/recondicionados e usados) · fontes: uCase e Microvix</p>
+<p class="trilha" id="trilha"></p>
+<div id="cv-aviso" hidden></div>
+<div id="cv-conteudo" hidden>
+
+<!-- ===== PAINEL ===== -->
+<div data-v="painel">
+<p class="lead" id="leitura"></p>
+<div class="aviso" id="periodos"></div>
+<section class="kpis" id="kpis"></section>
+<section class="cartao"><h2>Curva ABC: quanto o faturamento se concentra</h2>
+  <p class="ajuda">Eixo X: modelos do que mais faturou ao que menos faturou (em % do total de modelos do ano). Eixo Y: faturamento acumulado. Quanto mais a curva sobe à esquerda, mais concentrado em poucos modelos.</p>
+  <div class="grafico" id="g-pareto" style="min-height:300px"></div></section>
+<div class="grade">
+  <section class="cartao"><h2>Fabricantes: participação no faturamento</h2><div class="grafico" id="g-fabr"></div></section>
+  <section class="cartao"><h2>Faixa de preço: participação em aparelhos</h2><div class="grafico" id="g-faixa"></div><p class="sub" style="margin:8px 0 0"><a href="#faixas" style="color:var(--s1)">Ver quantidade e valor por faixa →</a></p></section>
+</div>
+<section class="cartao"><h2>Novo × swap/recondicionado × usado (aparelhos)</h2><div class="grafico" id="g-tipos"></div></section>
+
+<h2 class="secao" id="relatorios">Relatórios detalhados</h2>
+<div class="rel-cards">
+  <a href="#resumo"><b>Resumo por ano</b><span>Lojas, aparelhos, faturamento, ticket, modelos e líder de cada ano</span></a>
+  <a href="#lojas"><b>Lojas × anos</b><span>Cada loja em cada ano: aparelhos, faturamento, ticket e participação</span></a>
+  <a href="#comparar"><b>Comparar dois anos por loja</b><span>Ex.: 2022 × 2023, com a variação de cada loja</span></a>
+  <a href="#faixas"><b>Faixa de preço por ano</b><span>Quantidade e valor vendidos em cada faixa, com totais</span></a>
+  <a href="#ranking"><b>Ranking de modelos</b><span>Modelos por faturamento, classe ABC e posição no ano anterior</span></a>
+  <a href="#top10"><b>Top 10 de cada ano</b><span>Os 10 modelos que mais faturaram, ano a ano, lado a lado</span></a>
+</div>
+</div>
+
+<!-- ===== RELATÓRIOS ===== -->
+<div data-v="resumo" hidden>
+<section class="cartao"><h2>Resumo por ano</h2><p class="ajuda">Modelos A = modelos que, somados, chegam a 80% do faturamento do ano.</p>
+  <div class="tabela"><table id="t-resumo"></table></div></section>
+</div>
+
+<div data-v="lojas" hidden>
+<section class="cartao">
+  <div class="topo"><div><h2>Lojas × anos</h2><p class="ajuda">Cada loja em cada ano, na ordem em que começaram a vender. Vazio = a loja ainda não vendia.</p></div>
+    <select id="s-metrica" aria-label="Indicador"><option value="aparelhos">Aparelhos</option><option value="faturamento">Faturamento</option><option value="ticket_medio">Ticket médio</option><option value="part">Part. no faturamento do ano</option></select></div>
+  <div class="tabela"><table id="t-lojas"></table></div></section>
+</div>
+
+<div data-v="comparar" hidden>
+<section class="cartao">
+  <div class="topo"><div><h2>Comparar dois anos por loja</h2><p class="ajuda">Aparelhos e faturamento de telefonia de cada loja nos dois anos escolhidos.</p></div>
+    <div><select id="s-a" aria-label="Ano base"></select> × <select id="s-b" aria-label="Ano comparado"></select></div></div>
+  <div class="tabela"><table id="t-comparar"></table></div></section>
+</div>
+
+<div data-v="faixas" hidden>
+<section class="cartao"><h2>Faixa de preço por ano</h2><p class="ajuda">Faixa pelo valor unitário de venda (já com desconto). Embaixo de cada número, a participação da faixa no total do ano.</p>
+  <div class="tabela"><table id="t-faixas"></table></div></section>
+</div>
+
+<div data-v="ranking" hidden>
+<section class="cartao">
+  <div class="topo"><div><h2>Ranking de modelos</h2><p class="ajuda">Ordenado por faturamento. Classe A até 80% acumulado, B até 95%, C o resto.</p></div>
+    <select id="s-ano" aria-label="Ano"></select></div>
+  <div class="tabela"><table id="t-rank"></table></div></section>
+</div>
+
+<div data-v="top10" hidden>
+<section class="cartao"><h2>Top 10 de cada ano, lado a lado</h2><div class="tabela"><table id="t-top10"></table></div></section>
+</div>
+
+<details><summary>Como o relatório foi montado</summary>
+<p>Telefonia = grupos AP. GERAL e USADO da base de vendas do uCase (out/2022 até a migração de cada loja) e setor TELEFONIA do relatório Produtos/Serviços Vendidos do Microvix (depois da migração), sem tablets e notebooks. O item 19093 "SANSUNG A20 – USADO" (cerca de 4 mil vendas a R$ 41 em média, 2022–2024) entra como aparelho; ele aumenta a quantidade e reduz o ticket médio desses anos. Grafias diferentes do mesmo aparelho foram unificadas por fabricante + modelo + memória. Faturamento = valor de venda já com desconto (no Microvix, quantidade × preço de venda líquido). Lojas com nomes diferentes nos dois sistemas foram unificadas (ex.: "Floripa 1" = Florianópolis; "Blumenau" do uCase = Blumenau Shopping).</p>
+</details>
+<p class="sub" id="rodape" style="margin-top:12px"></p>
+</div>
+
+<div class="editor" id="editor" hidden>
+  <b>Atualizar os dados deste relatório</b> <span class="sub">(só editores do Faturamento)</span><br>
+  <input type="file" id="arquivo" accept=".json,application/json"> <button type="button" class="btn" id="publicar" disabled>Publicar</button>
+  <span id="msg" class="sub"></span>
+</div>
+</div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="curva-telefonia-painel.js?v=3"></script>
+<script type="module" src="curva-telefonia.js?v=3"></script>
+</body>
+</html>
