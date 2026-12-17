@@ -3,7 +3,7 @@
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocFromServer, setDoc, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { AREAS, acessoDe } from "./perfis.js?v=8";
+import { AREAS, acessoDe } from "./perfis.js?v=9";
 import { precisaTrocar } from "./senha.js?v=1";
 
 // Login só vale enquanto a aba/janela estiver aberta: fechou o navegador, precisa entrar de novo.
@@ -54,7 +54,7 @@ export function montarBarra(s, ativa) {
   if (s.ve.includes('faturamento')) avisarDescontos(el, nav, s.user.uid);
   // Exportar para Excel em todas as páginas de relatório
   if (!['admin', 'atualizar', 'inicio'].includes(ativa) && !document.querySelector('script[data-excel]')) {
-    const sc = document.createElement('script'); sc.src = 'excel.js?v=1'; sc.dataset.excel = '1'; document.head.append(sc);
+    const sc = document.createElement('script'); sc.src = 'excel.js?v=2'; sc.dataset.excel = '1'; document.head.append(sc);
   }
   if (s.admin) contarPendentes().then((n) => {
     if (!n) return;

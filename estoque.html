@@ -51,6 +51,17 @@
 #es .vazio{color:var(--muted);font-size:14px;padding:12px 0}
 #es .nota{color:var(--muted);font-size:12px;margin-top:10px}
 #es-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+#es .tabela.matriz{max-height:calc(100vh - var(--topo-h,110px) - 40px)}
+#es table.matriz td,#es table.matriz th{padding:4px 5px;font-size:12px}
+#es table.matriz thead tr:nth-child(2) th{top:25px}
+#es table.matriz .fixa{position:sticky;left:0;z-index:2;background:var(--panel);min-width:190px;max-width:240px;border-right:1px solid var(--line);white-space:normal}
+#es table.matriz thead .fixa{z-index:3}
+#es table.matriz tr.marca td{background:var(--grid);font-weight:700;border-top:2px solid var(--line)}
+#es table.matriz tr.marca td.fixa{background:var(--grid)}
+#es table.matriz tr.total td.fixa{z-index:3}
+#es .g{border-left:1px solid var(--line)}
+#es input.ideal{width:52px;font:inherit;font-size:12px;padding:2px 4px;text-align:right;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--fg)}
+#es .top select{font-size:13px;padding:5px 8px}
 </style>
 </head>
 <body>
@@ -63,6 +74,7 @@
 <p class="sub" id="sub">Carregando…</p>
 <div class="filtros" data-fixo>
   <div class="abas" role="tablist" id="abas">
+    <button type="button" role="tab" data-v="matriz">Estoque × venda por loja</button>
     <button type="button" role="tab" data-v="giro">Giro e cobertura</button>
     <button type="button" role="tab" data-v="d1cf">D1 e CF</button>
     <button type="button" role="tab" data-v="balanco">Balanço</button>
@@ -76,6 +88,7 @@
 <div id="es-aviso" hidden></div>
 <div id="es-conteudo">
   <section class="kpis" id="kpis"></section>
+  <div id="v-matriz" data-view="matriz"></div>
   <div id="v-giro" data-view="giro"></div>
   <div id="v-d1cf" data-view="d1cf"></div>
   <div id="v-balanco" data-view="balanco"></div>
@@ -83,6 +96,6 @@
 </div>
 </div>
 </div>
-<script type="module" src="estoque.js?v=2"></script>
+<script type="module" src="estoque.js?v=3"></script>
 </body>
 </html>

@@ -12,8 +12,8 @@ export const AREAS = {
     editar: 'Exceções de alerta de desconto, vendas de outros sistemas (CSV) e curva de Telefonia' },
   metas: { nome: 'Metas', pagina: 'metas.html', descricao: 'Meta x realizado por loja e vendedor', porLoja: true,
     editar: 'Metas das lojas e dos vendedores (com lojas restritas: só os vendedores das lojas marcadas)' },
-  // soLeitura: vem sozinho do Microvix, não tem envio de arquivo nem edição.
-  estoque: { nome: 'Estoque', pagina: 'estoque.html', descricao: 'Giro e cobertura, D1 e CF, divergências de balanço', soLeitura: true }
+  estoque: { nome: 'Estoque', pagina: 'estoque.html', descricao: 'Estoque × venda por loja, giro e cobertura, D1 e CF, balanço',
+    editar: 'Estoque ideal por loja (planejamento de reposição e compra)' }
 };
 
 // Modelos prontos: o administrador escolhe um e ajusta tela por tela, se quiser.
@@ -22,8 +22,8 @@ export const PERFIS = {
   leitor_comercial: { nome: 'Leitor Comercial', acesso: { faturamento: 'ver', metas: 'ver', estoque: 'ver' } },
   leitor_geral: { nome: 'Leitor Geral', acesso: { financeiro: 'ver', faturamento: 'ver', metas: 'ver', estoque: 'ver' } },
   editor_financeiro: { nome: 'Editor Financeiro', acesso: { financeiro: 'editar' } },
-  editor_comercial: { nome: 'Editor Comercial', acesso: { faturamento: 'editar', metas: 'editar', estoque: 'ver' } },
-  editor_geral: { nome: 'Editor Geral', acesso: { financeiro: 'editar', faturamento: 'editar', metas: 'editar', estoque: 'ver' } },
+  editor_comercial: { nome: 'Editor Comercial', acesso: { faturamento: 'editar', metas: 'editar', estoque: 'editar' } },
+  editor_geral: { nome: 'Editor Geral', acesso: { financeiro: 'editar', faturamento: 'editar', metas: 'editar', estoque: 'editar' } },
   // Gerente: só Metas, só das lojas marcadas; altera as metas dos vendedores delas.
   gerente_loja: { nome: 'Gerente de loja', acesso: { metas: 'editar' }, todasLojas: false }
 };

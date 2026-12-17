@@ -4,8 +4,8 @@
 //   _estmes_{AAAA-MM} = { dias, q: {emp: {cod: qtd vendida}}, a: [[dia, emp, doc, série, E/S, cod, qtd, custo, tabela, descrição, hora]] }
 //   _est_{hoje} = { q, a } (ajustes de hoje, ainda fora do mês)
 //   _produtos = { p: {cod: [nome, setor, marca, linha]} }, _lojas = { l: {emp: nome} }
-import { exigir, db } from "./sessao.js?v=11";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { exigir, db } from "./sessao.js?v=12";
+import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:estoque', 'estoque');
 document.body.classList.add('mostra-pagina');
@@ -84,7 +84,7 @@ const INFO = {}; const inf = (cod) => INFO[cod] || (INFO[cod] = info(cod));
 const lojaNome = (emp) => nomeLoja(D.L[emp]) || 'Loja ' + emp;
 
 // ---------- estado e filtros ----------
-const st = { v: 'giro', loja: 'todas', setor: '', linha: '', busca: '', top: 50, d1cf: 'todos', mes: 'todos', origem: 'todos', fb: null, abertos: new Set(), ord: {} };
+const st = { per: '7', mostra: 'ev', soAtivos: true, v: 'giro', loja: 'todas', setor: '', linha: '', busca: '', top: 50, d1cf: 'todos', mes: 'todos', origem: 'todos', fb: null, abertos: new Set(), ord: {} };
 const lojasSel = () => st.loja === 'todas' ? Object.keys(D.L).filter((e) => D.EST[e] || D.VEND[e]) : [st.loja];
 function passa(i, extra) {
   if (st.setor && i.setor !== st.setor) return false;
@@ -462,6 +462,135 @@ function balanco() {
   $('nota').textContent = `Balanços do Painel de Balanços do Microvix e ajustes manuais de estoque desde ${br(INICIO + '-01')}. Cada lote de itens do balanço é ligado ao balanço finalizado da mesma loja com mais produtos contados em comum. Ajustes automáticos da transferência entre filiais não entram.`;
 }
 
+// ---------- 4) Matriz por loja (estoque x venda, modelo da planilha de compra) ----------
+// Linhas: produtos agrupados por marca. Colunas: estoque ideal por loja, depósito, e para cada loja estoque e venda
+// no período; no fim total da rede, cobertura, ranking e sugestão de reposição/compra.
+const EDITA = (ses.edita || []).includes('estoque');
+const VENDA_DIA = {};                                   // cache de _est_{dia}
+let IDEAL = null, idealMudou = {};
+const ABREV = [[/ITAJA/, 'ITJ'], [/NAVEGANTES/, 'NAV'], [/QUALITY/, 'QUAL'], [/CAMBORI/, 'CAMB'], [/AVENTUREIRO/, 'AVT'], [/JOINVILLE\s*2|JOINVILLE II/, 'JVL 2'], [/JOINVILLE/, 'JVL 1'],
+  [/JARAGU/, 'JGS'], [/BRUSQUE/, 'BRQ'], [/BLUMENAU.*SHOP|SHOP.*BLUMENAU/, 'BNU SHOP'], [/BLUMENAU/, 'BNU CENTRO'], [/PALHO/, 'PLH'], [/FLORIPA.*SHOP|FLORIANOPOLIS.*SHOP/, 'FLN SHOP'],
+  [/FLORIAN/, 'FLN'], [/SAO JOSE/, 'SJ'], [/CRICI/, 'CRI'], [/TUBAR/, 'TUB'], [/ESTACAO|CURITIBA/, 'CTBA'], [/COLOMBO/, 'CLB'], [/SAO LEOPOLDO/, 'SL'], [/NOVO HAMBURGO/, 'NH'],
+  [/CACHOEIRINHA/, 'CACH'], [/PORTO ALEGRE/, 'POA'], [/CANOAS/, 'CAN'], [/GRAVATA/, 'GRV'], [/CAXIAS/, 'CAX'], [/ESTEIO/, 'EST'], [/ADM|DEPOSITO/, 'ADM']];
+const abrev = (emp) => { const n = sem(D.L[emp] || ''); const a = ABREV.find(([r]) => r.test(n)); return a ? a[1] : lojaNome(emp).slice(0, 8); };
+const ehDeposito = (emp) => /ADM|DEPOSITO|IMPORT/.test(sem(D.L[emp] || ''));
+const curto = (nome) => limpa(nome).replace(/^[A-Z]\s*-\s*AP\s+\w+\s*-\s*[^-]+-\s*/i, '').replace(/^(USADO|SWAP OU AMERICANO)\s*-\s*/i, 'Usado · ');
+function marcaDe(cod) {
+  const p = D.P[cod]; let m = p && limpa(p[2]);
+  if (!m) { const x = limpa(p ? p[0] : '').match(/^[A-Z]\s*-\s*AP\s+\w+\s*-\s*([^-]+)-/i); m = x ? x[1] : ''; }
+  m = titulo(m || 'Outros'); return /^Iphone$|^Apple/i.test(m) ? 'Apple' : m;
+}
+function diasPeriodo() {
+  if (st.per === 'mes') { const out = []; for (let d = MES_ATUAL + '-01'; d <= HOJE; d = somaDia(d, 1)) out.push(d); return out; }
+  const n = Number(st.per) || 7, out = []; for (let i = n - 1; i >= 0; i--) out.push(somaDia(HOJE, -i)); return out.filter((d) => d >= INICIO + '-01');
+}
+async function carregarVendas(dias) {
+  await Promise.all(dias.filter((d) => !(d in VENDA_DIA)).map(async (d) => { VENDA_DIA[d] = await ler('_est_' + d); }));
+  if (IDEAL === null) {
+    try { const s = await getDoc(doc(db, 'estoque', 'ideal')); IDEAL = s.exists() ? (JSON.parse(s.data().json || '{}').i || {}) : {}; }
+    catch (e) { IDEAL = {}; IDEAL._semPermissao = true; }
+  }
+}
+async function matriz() {
+  const box = $('v-matriz');
+  const dias = diasPeriodo();
+  if (dias.some((d) => !(d in VENDA_DIA)) || IDEAL === null) { box.innerHTML = '<div class="cartao"><p class="vazio">Carregando vendas do período…</p></div>'; await carregarVendas(dias); if (st.v !== 'matriz') return; }
+  const lojasF = lojasSel(), deps = lojasF.filter(ehDeposito), lojas = lojasF.filter((e) => !ehDeposito(e));
+  const ordemLoja = (e) => { const i = ABREV.findIndex(([r]) => r.test(sem(D.L[e] || ''))); return i < 0 ? 99 : i; };
+  lojas.sort((a, b) => ordemLoja(a) - ordemLoja(b) || lojaNome(a).localeCompare(lojaNome(b), 'pt-BR'));
+  // venda no período por loja/produto
+  const V = {}; dias.forEach((d) => { const x = VENDA_DIA[d]; if (!x) return; Object.keys(x.q || {}).forEach((emp) => { const o = V[emp] = V[emp] || {}; Object.keys(x.q[emp]).forEach((c) => { o[c] = (o[c] || 0) + x.q[emp][c]; }); }); });
+  const nDias = dias.filter((d) => VENDA_DIA[d]).length || 1;
+  const cods = new Set(); [...lojas, ...deps].forEach((e) => { Object.keys(D.EST[e] || {}).forEach((c) => cods.add(c)); Object.keys(V[e] || {}).forEach((c) => cods.add(c)); });
+  const ideal = (c) => (c in idealMudou ? idealMudou[c] : (IDEAL[c] || 0));
+  let rows = [...cods].map((c) => {
+    const i = inf(c); if (!passa(i)) return null;
+    const est = {}, ven = {}; let te = 0, tv = 0, dep = 0, repor = 0, rup = 0;
+    lojas.forEach((e) => { const q = ((D.EST[e] || {})[c] || {}).q || 0, v = (V[e] || {})[c] || 0; est[e] = q; ven[e] = v; te += Math.max(q, 0); tv += v;
+      const id = ideal(c); if (id > 0 && q < id) repor += id - Math.max(q, 0); if ((id > 0 || v > 0) && q <= 0) rup++; });
+    deps.forEach((e) => { const q = ((D.EST[e] || {})[c] || {}).q || 0; dep += Math.max(q, 0); tv += (V[e] || {})[c] || 0; });
+    const px = Object.values(D.EST).map((o) => o[c]).find((x) => x && x.c) || {};
+    return { cod: c, nome: curto(i.nome), nomeTodo: i.nome, marca: marcaDe(c), setor: i.setor, est, ven, te, tv, dep, repor, comprar: Math.max(0, repor - dep), rup,
+      cob: tv > 0 ? (te + dep) / (tv / nDias) : (te + dep > 0 ? Infinity : NaN), c: px.c, v: px.v, ideal: ideal(c) };
+  }).filter(Boolean);
+  if (st.soAtivos) rows = rows.filter((r) => r.te + r.dep > 0 || r.tv > 0 || r.ideal > 0);
+  // ranking: geral e dentro da marca, pela venda no período
+  [...rows].sort((a, b) => b.tv - a.tv).forEach((r, k) => { r.rank = r.tv > 0 ? k + 1 : null; });
+  const marcas = {}; rows.forEach((r) => { (marcas[r.marca] = marcas[r.marca] || []).push(r); });
+  Object.values(marcas).forEach((ls) => [...ls].sort((a, b) => b.tv - a.tv).forEach((r, k) => { r.rankM = r.tv > 0 ? k + 1 : null; }));
+  const ordM = Object.keys(marcas).sort((a, b) => marcas[b].reduce((s, r) => s + r.tv, 0) - marcas[a].reduce((s, r) => s + r.tv, 0) || a.localeCompare(b));
+  const totV = rows.reduce((s, r) => s + r.tv, 0), totE = rows.reduce((s, r) => s + r.te + r.dep, 0);
+  kpis([
+    ['Em estoque', num0(totE) + ' un.', `${num0(rows.reduce((s, r) => s + r.dep, 0))} no depósito`],
+    ['Vendidos no período', num0(totV) + ' un.', `${nDias} dia(s) · ${num1(totV / nDias)} por dia`],
+    ['Cobertura da rede', totV ? num0(totE / (totV / nDias)) + ' dias' : '—', 'estoque ÷ venda média por dia'],
+    ['Rupturas', num0(rows.reduce((s, r) => s + r.rup, 0)), 'loja × produto sem estoque com venda ou com estoque ideal'],
+    ['Sugestão de compra', num0(rows.reduce((s, r) => s + r.comprar, 0)) + ' un.', `repor nas lojas ${num0(rows.reduce((s, r) => s + r.repor, 0))} − depósito`]
+  ]);
+  const mE = st.mostra !== 'v', mV = st.mostra !== 'e', porLoja = (mE ? 1 : 0) + (mV ? 1 : 0);
+  const COR_RUP = 'rgb(255,199,206)', COR_BAIXO = 'rgb(255,235,156)', COR_VENDA = 'rgb(198,239,206)';
+  const celLoja = (r, e) => {
+    const q = r.est[e], v = r.ven[e], id = r.ideal;
+    const corE = (id > 0 || v > 0) && q <= 0 ? COR_RUP : (id > 0 && q < id ? COR_BAIXO : '');
+    return (mE ? `<td class="g" style="${corE ? 'background:' + corE : ''}">${q ? num0(q) : ''}</td>` : '') + (mV ? `<td style="${v > 0 ? 'background:' + COR_VENDA : ''}">${v ? num0(v) : ''}</td>` : '');
+  };
+  const idealCel = (r) => EDITA && !IDEAL._semPermissao ? `<td class="g"><input class="ideal" type="number" min="0" step="1" data-c="${esc(r.cod)}" value="${r.ideal || ''}"></td>` : `<td class="g">${r.ideal || ''}</td>`;
+  const fim = (r) => `<td class="g">${num0(r.te + r.dep)}</td><td>${num0(r.tv)}</td><td>${Number.isFinite(r.cob) ? num0(r.cob) : (r.cob === Infinity ? '<span class="mu">sem venda</span>' : '')}</td>
+    <td class="mu">${r.rankM || ''}</td><td class="mu">${r.rank || ''}</td><td class="g">${r.repor ? num0(r.repor) : ''}</td><td class="${r.comprar ? 'ruim' : ''}">${r.comprar ? num0(r.comprar) : ''}</td><td>${brl0(r.c)}</td><td>${brl0(r.v)}</td>`;
+  const somaM = (ls) => { const o = { est: {}, ven: {}, te: 0, tv: 0, dep: 0, repor: 0, comprar: 0 }; ls.forEach((r) => { lojas.forEach((e) => { o.est[e] = (o.est[e] || 0) + Math.max(r.est[e], 0); o.ven[e] = (o.ven[e] || 0) + r.ven[e]; }); ['te', 'tv', 'dep', 'repor', 'comprar'].forEach((k) => { o[k] += r[k]; }); }); return o; };
+  const linhaM = (m, o, cls) => `<tr class="${cls}"><td class="txt fixa"><b>${esc(m)}</b></td><td class="g"></td>${deps.length ? `<td class="g">${num0(o.dep)}</td>` : ''}${lojas.map((e) => (mE ? `<td class="g">${o.est[e] ? num0(o.est[e]) : ''}</td>` : '') + (mV ? `<td>${o.ven[e] ? num0(o.ven[e]) : ''}</td>` : '')).join('')}
+    <td class="g">${num0(o.te + o.dep)}</td><td>${num0(o.tv)}</td><td>${o.tv ? num0((o.te + o.dep) / (o.tv / nDias)) : ''}</td><td></td><td></td><td class="g">${o.repor ? num0(o.repor) : ''}</td><td>${o.comprar ? num0(o.comprar) : ''}</td><td></td><td></td></tr>`;
+  let corpo = '';
+  ordM.forEach((m) => {
+    const ls = marcas[m].sort((a, b) => b.tv - a.tv || b.te - a.te || a.nome.localeCompare(b.nome, 'pt-BR'));
+    corpo += linhaM(m + ` · ${ls.length} ${ls.length === 1 ? 'produto' : 'produtos'}`, somaM(ls), 'marca');
+    ls.forEach((r) => { corpo += `<tr><td class="txt fixa nome" title="${esc(r.nomeTodo)} · cód. ${esc(r.cod)}">${esc(r.nome)}</td>${idealCel(r)}${deps.length ? `<td class="g">${r.dep ? num0(r.dep) : ''}</td>` : ''}${lojas.map((e) => celLoja(r, e)).join('')}${fim(r)}</tr>`; });
+  });
+  const cabLojas = lojas.map((e) => `<th class="g" colspan="${porLoja}" title="${esc(lojaNome(e))}">${esc(abrev(e))}</th>`).join('');
+  const sub2 = lojas.map(() => (mE ? '<th class="g">Est.</th>' : '') + (mV ? '<th>Venda</th>' : '')).join('');
+  // participação por marca
+  const part = ordM.map((m) => { const o = somaM(marcas[m]); return { m, v: o.tv, e: o.te + o.dep }; });
+  const per = { 7: 'Últimos 7 dias', 15: 'Últimos 15 dias', 30: 'Últimos 30 dias', mes: 'Mês atual' }[st.per];
+  box.innerHTML = `
+  <div class="cartao"><div class="linha2"><div><h2>Estoque × venda por loja ${st.setor ? '· ' + esc(st.setor) : ''}</h2>
+    <p class="ajuda">${esc(per)} (${br(dias[0])} a ${br(dias[dias.length - 1])}, hoje incluído). Estoque: foto de ${br(D.fotoDia)}. Vermelho: loja sem estoque de um produto que vende ou tem estoque ideal; amarelo: abaixo do ideal; verde: vendeu.${EDITA && !IDEAL._semPermissao ? ' Digite o estoque ideal por loja e salve.' : ''}</p></div>
+    <div class="top">
+      <select id="m-per" aria-label="Período da venda">${[['7', 'Últimos 7 dias'], ['15', 'Últimos 15 dias'], ['30', 'Últimos 30 dias'], ['mes', 'Mês atual']].map(([k, n]) => `<option value="${k}" ${st.per === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      ${[['ev', 'Estoque e venda'], ['e', 'Só estoque'], ['v', 'Só venda']].map(([k, n]) => `<button type="button" data-mostra="${k}" aria-pressed="${st.mostra === k}">${n}</button>`).join('')}
+      <label class="mu" style="font-size:13px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="m-ativos" ${st.soAtivos ? 'checked' : ''}> só com estoque ou venda</label>
+      ${EDITA && !IDEAL._semPermissao ? '<button type="button" class="excel-btn" id="m-salvar" style="border-color:var(--marca);color:var(--marca)" hidden>Salvar estoque ideal</button>' : ''}
+    </div></div>
+    ${IDEAL._semPermissao ? '<p class="nota" style="margin:0 0 8px">O estoque ideal por loja ainda não está liberado: publique as regras novas do Firestore.</p>' : ''}
+    ${rows.length ? `<div class="tabela matriz"><table class="matriz" data-excel-nome="Estoque x venda por loja">
+      <thead><tr><th class="txt fixa" rowspan="2">Produto</th><th class="g" rowspan="2" title="Estoque ideal em cada loja">Ideal / loja</th>${deps.length ? '<th class="g" rowspan="2" title="' + esc(deps.map(lojaNome).join(', ')) + '">Depósito</th>' : ''}${cabLojas}<th class="g" colspan="3">Rede</th><th class="g" colspan="2">Ranking</th><th class="g" colspan="2">Sugestão</th><th class="g" colspan="2">Preço</th></tr>
+      <tr>${sub2}<th class="g">Estoque</th><th>Venda</th><th>Cobertura (dias)</th><th class="g">Marca</th><th>Geral</th><th class="g">Repor lojas</th><th>Comprar</th><th class="g">Custo</th><th>Venda</th></tr></thead>
+      <tbody>${corpo}</tbody>
+      <tfoot>${linhaM('Total', somaM(rows), 'total')}</tfoot></table></div>` : '<p class="vazio">Nenhum produto com esses filtros.</p>'}
+  </div>
+  <div class="cartao" style="max-width:520px"><h2>Participação por marca</h2><p class="ajuda">Vendidos no período e estoque atual.</p>
+    <div class="tabela curta"><table><thead><tr><th class="txt">Marca</th><th>Vendidos</th><th>% venda</th><th>Estoque</th><th>% estoque</th></tr></thead>
+    <tbody>${part.map((p) => `<tr><td class="txt">${esc(p.m)}</td><td>${num0(p.v)}</td><td>${totV ? (p.v / totV * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : ''}</td><td>${num0(p.e)}</td><td>${totE ? (p.e / totE * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : ''}</td></tr>`).join('')}</tbody>
+    <tfoot><tr class="total"><td class="txt">Total</td><td>${num0(totV)}</td><td>100%</td><td>${num0(totE)}</td><td>100%</td></tr></tfoot></table></div></div>`;
+  $('m-per').onchange = () => { st.per = $('m-per').value; desenhar(); };
+  box.querySelectorAll('[data-mostra]').forEach((b) => { b.onclick = () => { st.mostra = b.dataset.mostra; desenhar(); }; });
+  $('m-ativos').onchange = () => { st.soAtivos = $('m-ativos').checked; desenhar(); };
+  const bs = $('m-salvar');
+  if (bs) {
+    if (Object.keys(idealMudou).length) bs.hidden = false;
+    box.querySelectorAll('input.ideal').forEach((inp) => { inp.onchange = () => { const v = Math.max(0, Math.round(Number(inp.value) || 0)); idealMudou[inp.dataset.c] = v; bs.hidden = false; bs.textContent = `Salvar estoque ideal (${Object.keys(idealMudou).length})`; }; });
+    bs.onclick = async () => {
+      bs.disabled = true; bs.textContent = 'Salvando…';
+      const novo = Object.assign({}, IDEAL); delete novo._semPermissao;
+      Object.keys(idealMudou).forEach((c) => { if (idealMudou[c] > 0) novo[c] = idealMudou[c]; else delete novo[c]; });
+      try {
+        await setDoc(doc(db, 'estoque', 'ideal'), { json: JSON.stringify({ i: novo }), atualizadoEm: new Date(), atualizadoPor: ses.user.email });
+        IDEAL = novo; idealMudou = {}; desenhar();
+      } catch (e) { alert('Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão (publique as regras novas do Firestore).' : e.message)); bs.disabled = false; bs.textContent = 'Salvar estoque ideal'; }
+    };
+  }
+  $('nota').textContent = 'Venda = quantidade vendida menos devoluções no período (as lojas do uCase ainda não entram). Repor lojas = quanto falta em cada loja para chegar ao estoque ideal; Comprar = repor − estoque do depósito.';
+}
+
 // ---------- filtros e desenho ----------
 function montarFiltros() {
   const lojas = Object.keys(D.L).filter((e) => D.EST[e] || D.VEND[e]).sort((a, b) => lojaNome(a).localeCompare(lojaNome(b), 'pt-BR'));
@@ -486,7 +615,8 @@ function desenhar() {
   document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== st.v; });
   $('f-mes').hidden = st.v !== 'balanco';
   const y = scrollY;
-  if (st.v === 'giro') giro(); else if (st.v === 'd1cf') d1cf(); else balanco();
+  if (st.v === 'matriz' && !st.setorMatriz) { st.setorMatriz = true; if (!st.setor) { st.setor = 'Telefonia'; $('f-setor').value = 'Telefonia'; $('f-setor').onchange(); return; } }
+  if (st.v === 'giro') giro(); else if (st.v === 'd1cf') d1cf(); else if (st.v === 'matriz') matriz(); else balanco();
   scrollTo(0, y);
   $('sub').textContent = `Estoque de ${br(D.fotoDia) || '—'} · vendas de ${br(D.dias[0]) || '—'} a ${br(D.dias[D.dias.length - 1]) || '—'}`;
 }
@@ -499,7 +629,7 @@ try {
     $('sub').textContent = '';
   } else {
     montarFiltros();
-    const v = location.hash.slice(1); if (['giro', 'd1cf', 'balanco'].includes(v)) st.v = v;
+    const v = location.hash.slice(1); if (['giro', 'd1cf', 'balanco', 'matriz'].includes(v)) st.v = v;
     desenhar();
   }
 } catch (e) {

@@ -42,7 +42,9 @@ function valorDe(txt) {
 }
 function num(s) { return Number(String(s).replace(/\./g, '').replace(',', '.')); }
 function texto(el) {
+  const vals = [...el.querySelectorAll('input:not([type=checkbox]), select')].map((i) => i.value);
   const c = el.cloneNode(true);
+  [...c.querySelectorAll('input:not([type=checkbox]), select')].forEach((i, k) => i.replaceWith(vals[k] || ''));
   c.querySelectorAll('button, input, select, .excel-btn, script, style').forEach((x) => x.remove());
   c.querySelectorAll('br').forEach((b) => b.replaceWith(' · '));
   c.querySelectorAll('div, p').forEach((d) => d.prepend(' · '));

@@ -44,7 +44,8 @@ service cloud.firestore {
     function editaAntigo(area) {
       return (area == 'financeiro' && perfil() in ['editor_financeiro', 'editor_geral'])
         || (area == 'faturamento' && perfil() in ['editor_comercial', 'editor_geral'])
-        || (area == 'metas' && perfil() in ['editor_comercial', 'editor_geral', 'gerente_loja']);
+        || (area == 'metas' && perfil() in ['editor_comercial', 'editor_geral', 'gerente_loja'])
+        || (area == 'estoque' && perfil() in ['editor_comercial', 'editor_geral']);
     }
 
     function ve(area) {
@@ -113,6 +114,12 @@ service cloud.firestore {
     // Estoque: só os documentos de estoque e os cadastros que a página usa.
     match /faturamento/microvix/dias/{id} {
       allow read: if ve('estoque') && (id.matches('_est.*') || id in ['_produtos', '_lojas']);
+    }
+
+    // Estoque: estoque ideal por loja (planejamento de compra), editado no site.
+    match /estoque/{doc=**} {
+      allow read: if ve('estoque');
+      allow write: if edita('estoque');
     }
 
     // Metas por mês. Lojas: quem edita Metas com todas as lojas. Vendedores: quem edita Metas, na loja liberada.
