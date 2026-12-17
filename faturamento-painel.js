@@ -307,6 +307,13 @@ let EXC = [];
 function excecaoDe(l) {
   return EXC.find((e) => String(e.cod) === String(l.cod) && l.dia >= e.ini && l.dia <= e.fim && (!e.lojas || !e.lojas.length || e.lojas.map(String).includes(String(l.loja_cod))));
 }
+let ordemAl = { k: 'pd', d: -1 };
+// Colunas do alerta (clique no título para classificar)
+const COLS_AL = [
+  ['produto', 'Produto'], ['loja', 'Loja'], ['vendedor', 'Vendedor'], ['dia', 'Data / nota'], ['fp', 'Forma de pagamento'],
+  ['tabela', 'Preço tabela', 1], ['liquido', 'Vendido', 1], ['desconto', 'Desconto R$', 1], ['pd', '% desconto', 1],
+  ['custo', 'Custo', 1], ['mg', 'Margem R$', 1], ['mp', 'Margem %', 1], ['aud', 'Auditoria', 1]
+];
 function alerta() {
   const base = porLojaFiltro(D.linhas).filter((l) => l.setor === 'Telefonia');
   const limP = (+$('lim-pct').value || 0) / 100, limV = +$('lim-val').value || 0;
@@ -318,26 +325,44 @@ function alerta() {
     if (e.limPct != null && l.desconto / l.tabela >= e.limPct / 100) { l._exc = e; top.push(l); return; }   // passou até do limite da promoção
     l._exc = e; promo.push(l);
   });
-  const ordP = (a, b) => b.desconto / b.tabela - a.desconto / a.tabela || b.desconto - a.desconto;
-  top.sort(ordP); promo.sort(ordP);
   const varios = D.dias.length > 1;
   const AUD = window.auditoriaAlertas, chave = (l) => l.dia + '|' + l.ident + '|' + l.ordem;
   const aud = (l) => !!(AUD && l.ident && AUD.auditado(chave(l)));
-  top.sort((a, b) => aud(a) - aud(b));                       // os ainda não auditados primeiro
+  const pags = (l) => (D.pagto || {})[l.loja_cod + '|' + l.ident] || [];
+  const fpTexto = (l) => pags(l).map((p) => p.plano || p.forma).join(' + ');
+  const valor = (l, k) => k === 'pd' ? l.desconto / l.tabela : k === 'mg' ? (l.semCusto ? NaN : l.liquido - l.custo) : k === 'mp' ? (l.semCusto || !l.liquido ? NaN : (l.liquido - l.custo) / l.liquido)
+    : k === 'aud' ? (aud(l) ? 1 : 0) : k === 'fp' ? fpTexto(l) : k === 'dia' ? l.dia + (l.hora || '') : k === 'custo' && l.semCusto ? NaN : l[k];
+  const ordenar = (arr) => arr.sort((a, b) => {
+    const x = valor(a, ordemAl.k), y = valor(b, ordemAl.k);
+    const r = typeof x === 'string' || typeof y === 'string' ? String(x || '').localeCompare(String(y || ''), 'pt-BR') : (Number.isFinite(x) ? x : -Infinity) - (Number.isFinite(y) ? y : -Infinity);
+    return r * ordemAl.d || b.desconto / b.tabela - a.desconto / a.tabela;
+  });
+  ordenar(top); ordenar(promo);
   const fp = (l) => {
-    const ps = (D.pagto || {})[l.loja_cod + '|' + l.ident];
+    const ps = pags(l);
     if (!l.ident) return '<span class="mu">—</span>';
-    if (!ps || !ps.length) return '<span class="mu" title="O coletor lê os pagamentos das vendas em alerta a cada hora">ainda não lido</span>';
+    if (!ps.length) return '<span class="mu" title="O coletor lê os pagamentos das vendas em alerta a cada hora">ainda não lido</span>';
     return ps.map((p) => `${esc(p.plano || p.forma)}${p.parcelas > 1 && !/\d\s*x/i.test(p.plano || '') ? ` <span class="mu">${p.parcelas}x</span>` : ''} <span class="mu">${brl0(p.valor)}</span>`).join('<br>');
   };
-  const linha = (l, comExc) => `<tr class="${aud(l) ? 'auditado' : ''}"><td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 34))}${l._exc && !comExc ? `<br><span class="mu" style="font-size:12px">acima até do limite da exceção "${esc(l._exc.motivo)}" (${l._exc.limPct}%)</span>` : ''}${comExc ? `<br><span class="selo-promo">${esc(l._exc.motivo)}</span>` : ''}</td><td>${esc(l.loja)}<br><span class="mu" style="font-size:12px">${esc(l.vendedor)} · nota ${esc(l.doc.split('-').slice(1).join('/'))}${varios ? ' · ' + dm(l.dia) : ''}</span></td><td style="font-size:12px">${fp(l)}</td><td class="num">${brl0(l.liquido)}</td><td class="num"><b>${pct(l.desconto / l.tabela)}</b><br><span class="mu" style="font-size:12px">${brl0(l.desconto)}</span></td>${comExc ? '' : `<td class="num">${l.ident && AUD ? `<label class="aud"><input type="checkbox" data-aud="${esc(chave(l))}" ${aud(l) ? 'checked' : ''}> ${aud(l) ? 'auditado' : 'auditar'}</label>` : ''}</td>`}</tr>`;
-  const cab = (comExc) => `<tr><th>Produto</th><th>Loja / vendedor</th><th>Forma de pagamento</th><th class="num">Vendido</th><th class="num">Desconto</th>${comExc ? '' : '<th class="num">Auditoria</th>'}</tr>`;
+  const mgCel = (l) => { const m = valor(l, 'mg'), p = valor(l, 'mp'); return Number.isFinite(m) ? `<td class="num ${m < 0 ? 'baixo' : ''}">${brl0(m)}</td><td class="num ${p < 0 ? 'baixo' : ''}">${pct(p)}</td>` : '<td class="num mu">—</td><td class="num mu">—</td>'; };
+  const linha = (l, comExc) => `<tr class="${aud(l) ? 'auditado' : ''}">
+    <td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 40))}${l._exc && !comExc ? `<br><span class="mu" style="font-size:12px">acima até do limite da exceção "${esc(l._exc.motivo)}" (${l._exc.limPct}%)</span>` : ''}${comExc ? `<br><span class="selo-promo">${esc(l._exc.motivo)}</span>` : ''}</td>
+    <td>${esc(l.loja)}</td><td>${esc(l.vendedor)}</td><td style="white-space:nowrap">${dm(l.dia)}${varios ? '' : ''} <span class="mu" style="font-size:12px">· nota ${esc(l.doc.split('-').slice(1).join('/'))}</span></td>
+    <td style="font-size:12px">${fp(l)}</td><td class="num">${brl0(l.tabela)}</td><td class="num">${brl0(l.liquido)}</td><td class="num">${brl0(l.desconto)}</td><td class="num"><b>${pct(l.desconto / l.tabela)}</b></td>
+    <td class="num">${l.semCusto ? '<span class="mu">—</span>' : brl0(l.custo)}</td>${mgCel(l)}
+    ${comExc ? '' : `<td class="num">${l.ident && AUD ? `<label class="aud"><input type="checkbox" data-aud="${esc(chave(l))}" ${aud(l) ? 'checked' : ''}> ${aud(l) ? 'auditado' : 'auditar'}</label>` : ''}</td>`}</tr>`;
+  const cab = (comExc) => '<tr>' + COLS_AL.filter(([k]) => !(comExc && k === 'aud')).map(([k, t, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}" style="cursor:pointer;white-space:nowrap">${t}${ordemAl.k === k ? (ordemAl.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>';
+  const tot = (arr) => { const S = (f) => arr.reduce((a, l) => a + f(l), 0), cc = arr.filter((l) => !l.semCusto), vc = S((l) => l.semCusto ? 0 : l.liquido), c = S((l) => l.semCusto ? 0 : l.custo), tb = S((l) => l.tabela), ds = S((l) => l.desconto);
+    return `<tr class="tot"><td colspan="5"><b>Total (${arr.length})</b></td><td class="num">${brl0(tb)}</td><td class="num">${brl0(S((l) => l.liquido))}</td><td class="num">${brl0(ds)}</td><td class="num"><b>${tb ? pct(ds / tb) : '—'}</b></td><td class="num">${cc.length ? brl0(c) : '—'}</td><td class="num">${cc.length ? brl0(vc - c) : '—'}</td><td class="num">${vc ? pct((vc - c) / vc) : '—'}</td>${arr === top ? '<td></td>' : ''}</tr>`; };
   const pend = top.filter((l) => !aud(l));
-  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${pend.length} ${pend.length === 1 ? 'item' : 'itens'} para você auditar</b>${top.length > pend.length ? ` · ${top.length - pend.length} já auditado(s) por você` : ''} · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto · ordenado pelo % de desconto</span>${pend.length && AUD ? '<button type="button" class="btn" id="aud-todos">Marcar todos como auditados</button>' : ''}</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
-    (top.length ? '<table id="ds-alerta">' + cab(false) + top.slice(0, 300).map((l) => linha(l, false)).join('') + '</table>' : '') +
-    (promo.length ? `<details class="promo"><summary>${promo.length} ${promo.length > 1 ? 'itens' : 'item'} acima do limite dentro de exceção (promoção), sem alerta · ${brl(promo.reduce((a, l) => a + l.desconto, 0))} em desconto</summary><table>${cab(true)}${promo.slice(0, 200).map((l) => linha(l, true)).join('')}</table></details>` : '');
+  const LIM = 1000;
+  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${pend.length} ${pend.length === 1 ? 'item' : 'itens'} para você auditar</b>${top.length > pend.length ? ` · ${top.length - pend.length} já auditado(s) por você` : ''} · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto · clique no título de uma coluna para classificar</span>${pend.length && AUD ? '<button type="button" class="btn" id="aud-todos">Marcar todos como auditados</button>' : ''}${$('f-periodo') && $('f-periodo').value !== 'mes' ? '<button type="button" class="chip" id="al-mes">Ver o mês inteiro</button>' : ''}</p>` : `<div class="vazio">Nenhum desconto acima do limite.${$('f-periodo') && $('f-periodo').value !== 'mes' ? ' <button type="button" class="chip" id="al-mes">Ver o mês inteiro</button>' : ''}</div>`) +
+    (top.length ? '<table id="ds-alerta">' + cab(false) + top.slice(0, LIM).map((l) => linha(l, false)).join('') + tot(top) + '</table>' + (top.length > LIM ? `<p class="mu" style="font-size:12px">Mostrando ${LIM} de ${top.length}. O Excel "dados do período" no topo traz todas.</p>` : '') : '') +
+    (promo.length ? `<details class="promo"><summary>${promo.length} ${promo.length > 1 ? 'itens' : 'item'} acima do limite dentro de exceção (promoção), sem alerta · ${brl(promo.reduce((a, l) => a + l.desconto, 0))} em desconto</summary><table>${cab(true)}${promo.slice(0, LIM).map((l) => linha(l, true)).join('')}${tot(promo)}</table></details>` : '');
+  $('ds-top').querySelectorAll('th[data-k]').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemAl = ordemAl.k === k ? { k, d: -ordemAl.d } : { k, d: ['produto', 'loja', 'vendedor', 'fp'].includes(k) ? 1 : -1 }; alerta(); }; });
   $('ds-top').querySelectorAll('input[data-aud]').forEach((cb) => { cb.onchange = () => { cb.disabled = true; AUD.marcar([cb.dataset.aud], cb.checked); }; });
   const bt = $('aud-todos'); if (bt) bt.onclick = () => { bt.disabled = true; AUD.marcar(pend.filter((l) => l.ident).map(chave)); };
+  const bm = $('al-mes'); if (bm) bm.onclick = () => { const f = $('f-periodo'); f.value = 'mes'; f.dispatchEvent(new Event('change')); };
 }
 addEventListener('auditoria-alertas', () => { if (D && document.getElementById('ds-top')) alerta(); });
 // Excel com os dados do período e dos filtros (loja e setores): itens vendidos, pagamentos e vales.
