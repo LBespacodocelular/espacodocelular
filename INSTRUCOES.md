@@ -148,6 +148,8 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
   - `gravarDia_` chama `estDia_` → `_est_{dia}` = `{ q: {emp: {cod: qtd vendida}}, a: [[emp, doc, série, E/S, cod, qtd, custo, tabela, descrição, hora]] }`. Ajuste de balanço = tipo J, operação E (sobra) ou S (falta), sem "ajuste automático da rotina de transferência".
   - `_estmes_{AAAA-MM}` soma os dias fechados do mês (`estoqueMes_`), refeito no fim do `historico` para os meses marcados em `EST_SUJO`.
   - `estoquePrepararHistorico()` (rodado em 17/12): montou dezembro e pôs 448 loja-dias na `FILA_HIST` para trazer a descrição dos balanços já lançados.
+- **Balanços**: o movimento do balanço só traz "Balanço do item" (tipo J). A descrição vem do Painel de Balanços pela API: `estoqueBalancos_()` lê `LinxBalancos` (descrição, empresa, data, status) e `LinxBalancosArquivos` (produtos contados) e grava `_estbal = { b: [[id, empresa, descrição, data_lancamento, depósito]], p: { id: [cod] } }` (só finalizados). Roda quando o coletor vê ajustes e ao fim da foto do estoque. A página liga cada lote (loja + dia + hora) ao balanço finalizado da loja com mais produtos em comum. Ajustes tipo J com texto próprio = "Ajuste manual".
+- **Agrupamento das descrições** (`estoque.js > motivo/unirParecidos`): tira datas, números, nomes de loja e plural, troca sinônimos (zerando → Zeragem, divergencias → Divergência...), categoria pela palavra-chave de maior prioridade (`CATS`) e junta motivos com 80% das raízes em comum.
 - Lojas no uCase (Tijucas, São João Batista) ainda não entram.
 
 ## Permissões por usuário (17/12/2026)

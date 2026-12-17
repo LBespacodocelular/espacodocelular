@@ -38,11 +38,12 @@ const ler = async (id) => {
   catch (e) { console.error(id, e); return null; }
 };
 
-const D = { P: {}, L: {}, EST: {}, VEND: {}, AJ: [], dias: [], fotoDia: '', meses: [] };
+const D = { P: {}, L: {}, EST: {}, VEND: {}, AJ: [], dias: [], fotoDia: '', meses: [], BAL: [], BALP: {} };
 
 async function carregar() {
   const meses = []; for (let m = INICIO; m <= MES_ATUAL; m = somaMes(m, 1)) meses.push(m);
-  const [prod, lojas, foto, hoje, ...mds] = await Promise.all([ler('_produtos'), ler('_lojas'), ler('_estoque'), ler('_est_' + HOJE), ...meses.map((m) => ler('_estmes_' + m))]);
+  const [prod, lojas, foto, hoje, bal, ...mds] = await Promise.all([ler('_produtos'), ler('_lojas'), ler('_estoque'), ler('_est_' + HOJE), ler('_estbal'), ...meses.map((m) => ler('_estmes_' + m))]);
+  if (bal) { D.BAL = (bal.b || []).map(([id, emp, descr, dt]) => ({ id: String(id), emp: String(emp), descr: limpa(descr), dt: String(dt || '') })); D.BALP = bal.p || {}; }
   D.P = (prod && prod.p) || {};
   D.L = (lojas && lojas.l) || {};
   D.fotoDia = foto ? foto.dia : '';
@@ -65,7 +66,8 @@ async function carregar() {
     (hoje.a || []).forEach((x) => D.AJ.push([HOJE].concat(x)));
   }
   D.dias = [...dias].sort();
-  D.AJ = D.AJ.map(([dia, emp, docN, serie, op, cod, qtd, custo, tab, descr, hora]) => ({ dia, emp: String(emp), doc: docN, serie, op, cod: String(cod), qtd, custo, tab, descr: limpa(descr) || '(sem descrição)', hora }));
+  D.AJ = D.AJ.map(([dia, emp, docN, serie, op, cod, qtd, custo, tab, descr, hora]) => ({ dia, emp: String(emp), doc: docN, serie, op, cod: String(cod), qtd, custo, tab, obs: limpa(descr), hora: String(hora || '') }));
+  ligarBalancos();
 }
 
 // Cadastro do produto
@@ -82,7 +84,7 @@ const INFO = {}; const inf = (cod) => INFO[cod] || (INFO[cod] = info(cod));
 const lojaNome = (emp) => nomeLoja(D.L[emp]) || 'Loja ' + emp;
 
 // ---------- estado e filtros ----------
-const st = { v: 'giro', loja: 'todas', setor: '', linha: '', busca: '', top: 50, d1cf: 'todos', mes: 'todos', descr: '', abertos: new Set(), ord: {} };
+const st = { v: 'giro', loja: 'todas', setor: '', linha: '', busca: '', top: 50, d1cf: 'todos', mes: 'todos', origem: 'todos', fb: null, abertos: new Set(), ord: {} };
 const lojasSel = () => st.loja === 'todas' ? Object.keys(D.L).filter((e) => D.EST[e] || D.VEND[e]) : [st.loja];
 function passa(i, extra) {
   if (st.setor && i.setor !== st.setor) return false;
@@ -275,62 +277,189 @@ function d1cf() {
 }
 
 // ---------- 3) Balanço ----------
+// O movimento do balanço só diz "Balanço do item". Cada balanço finalizado grava seus itens no mesmo minuto:
+// o lote (loja + dia + hora) é ligado ao balanço finalizado da loja com mais produtos contados em comum.
+const GENERICO = /^balan[cç]o do item\.?$/i;
+function ligarBalancos() {
+  const lotes = {};
+  D.AJ.forEach((a) => {
+    if (!GENERICO.test(a.obs)) { a.origem = 'Ajuste manual'; a.descr = a.obs || '(sem descrição)'; return; }
+    a.origem = 'Balanço';
+    const k = a.emp + '|' + a.dia + '|' + a.hora.slice(0, 5);
+    (lotes[k] = lotes[k] || { emp: a.emp, dia: a.dia, itens: [] }).itens.push(a);
+  });
+  const usados = new Set();
+  Object.values(lotes).sort((x, y) => (x.dia + x.itens[0].hora).localeCompare(y.dia + y.itens[0].hora)).forEach((l) => {
+    const cods = new Set(l.itens.map((a) => a.cod)), lim = somaDia(l.dia, 1);
+    let melhor = null;
+    D.BAL.filter((b) => b.emp === l.emp && b.dt.slice(0, 10) <= lim).forEach((b) => {
+      const p = D.BALP[b.id] || []; let n = 0; p.forEach((c) => { if (cods.has(String(c))) n++; });
+      const nota = [n, usados.has(b.id) ? 0 : 1, b.dt];        // mais produtos em comum; depois ainda não usado; depois o mais recente
+      if (n > 0 && (!melhor || cmp(nota, melhor.nota) > 0)) melhor = { b, nota };
+    });
+    if (melhor) usados.add(melhor.b.id);
+    l.itens.forEach((a) => { a.bal = melhor ? melhor.b.id : ''; a.descr = melhor ? melhor.b.descr : 'Balanço não identificado'; });
+  });
+  D.AJ.forEach((a) => { const m = motivo(a.descr); a.cat = m.cat; a.mot = m.mot; });
+  unirParecidos();
+}
+const cmp = (x, y) => { for (let i = 0; i < x.length; i++) { if (x[i] > y[i]) return 1; if (x[i] < y[i]) return -1; } return 0; };
+const somaDia = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+
+// Descrição → categoria e motivo, para agrupar o que cada usuário escreve de um jeito.
+const STOP = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'A', 'O', 'AS', 'OS', 'NA', 'NO', 'NAS', 'NOS', 'PARA', 'PRA', 'COM', 'EM', 'POR', 'AO', 'AOS',
+  'LOJA', 'DIA', 'REF', 'REFERENTE', 'SC', 'PR', 'RS', 'ESPACO', 'CELULAR', 'FILIAL', 'MES']);
+const SINON = { ZERANDO: 'ZERAGEM', ZERAR: 'ZERAGEM', ZERADO: 'ZERAGEM', ZERADA: 'ZERAGEM', ZERAMENTO: 'ZERAGEM', ZERA: 'ZERAGEM',
+  AUDITORIA: 'AUDITORIA', AUDITAGEM: 'AUDITORIA', AUDIT: 'AUDITORIA', DIVERGENCIA: 'DIVERGENCIA', DIVERGENTE: 'DIVERGENCIA',
+  BALANCO: 'BALANCO', INVENTARIO: 'INVENTARIO', CONTAGEM: 'CONTAGEM', RECONTAGEM: 'CONTAGEM', SOBRA: 'SOBRA', SOBRANDO: 'SOBRA',
+  FALTA: 'FALTA', FALTANDO: 'FALTA', FALTANTE: 'FALTA', AVARIA: 'AVARIA', AVARIADO: 'AVARIA', QUEBRA: 'AVARIA', QUEBRADO: 'AVARIA',
+  BRINDE: 'BRINDE', SORTEIO: 'SORTEIO', PROMOCAO: 'PROMOCAO', TROCADO: 'TROCADO', TROCA: 'TROCA', ERRADO: 'ERRO', ERRO: 'ERRO' };
+// Categoria = a primeira palavra-chave desta lista (em ordem de prioridade) que aparecer na descrição.
+const CATS = ['ZERAGEM', 'AUDITORIA', 'DIVERGENCIA', 'AVARIA', 'ERRO', 'SOBRA', 'FALTA', 'PROMOCAO', 'BRINDE', 'SORTEIO', 'RMA', 'INVENTARIO', 'CONTAGEM', 'BALANCO'];
+const BONITO = { ZERAGEM: 'Zeragem', AUDITORIA: 'Auditoria', DIVERGENCIA: 'Divergência', INVENTARIO: 'Inventário', BALANCO: 'Balanço', PROMOCAO: 'Promoção',
+  NAO: 'não', COD: 'código', CODIGO: 'código', RMA: 'RMA', ADM: 'ADM', SEM: 'sem', JUSTIFICATIVA: 'justificativa', DESCONTADA: 'descontada', CONTABILIZADA: 'contabilizada' };
+let PAL_LOJAS = null;
+function palavrasLojas() {
+  if (PAL_LOJAS) return PAL_LOJAS;
+  PAL_LOJAS = new Set();
+  Object.values(D.L).forEach((n) => sem(n).replace(/[^A-Z ]/g, ' ').split(/\s+/).forEach((w) => { if (w.length >= 4 && !STOP.has(w) && !CATS.includes(w)) PAL_LOJAS.add(w); }));
+  ['ITAJAI', 'JARAGUA', 'BLUMENAU', 'NAVEGANTES', 'JOINVILLE', 'FLORIANOPOLIS', 'BALNEARIO', 'CAMBORIU', 'SHOPPING'].forEach((w) => PAL_LOJAS.add(w));
+  return PAL_LOJAS;
+}
+function palavras(descr) {
+  const t = sem(descr)
+    .replace(/\b\d{1,2}\s*[\/.\-]\s*\d{1,2}(\s*[\/.\-]\s*\d{2,4})?\b/g, ' ')      // datas
+    .replace(/[^A-Z ]/g, ' ');
+  const lj = palavrasLojas();
+  return t.split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w) && !lj.has(w)).map((w) => {
+    if (w.length > 4 && w.endsWith('S') && !w.endsWith('SS')) w = w.slice(0, -1);          // plural
+    return SINON[w] || w;
+  });
+}
+const rotulo = (ws) => ws.map((w, i) => { let b = BONITO[w] || w.toLowerCase(); if (!/^[A-Z]{2,}$/.test(b)) b = i ? b.toLowerCase() : b.charAt(0).toUpperCase() + b.slice(1); return b; }).join(' ');
+function motivo(descr) {
+  const ws = palavras(descr);
+  if (!ws.length) return { cat: 'Sem descrição', mot: 'Sem descrição' };
+  if (/^Balanço não identificado$/.test(descr)) return { cat: 'Balanço não identificado', mot: 'Balanço não identificado' };
+  const c = CATS.find((w) => ws.includes(w)) || ws[0];
+  return { cat: rotulo([c]), mot: rotulo(ws.filter((w, i) => ws.indexOf(w) === i)) };
+}
+// Junta motivos quase iguais na mesma categoria (raiz de 6 letras, 80% das palavras em comum).
+function unirParecidos() {
+  const grupos = {};
+  D.AJ.forEach((a) => { const g = grupos[a.cat] = grupos[a.cat] || {}; g[a.mot] = (g[a.mot] || 0) + 1; });
+  const raiz = (m) => new Set(sem(m).split(/\s+/).map((w) => w.slice(0, 6)));
+  const troca = {};
+  Object.values(grupos).forEach((g) => {
+    const ms = Object.keys(g).sort((x, y) => g[y] - g[x] || x.length - y.length), base = [];
+    ms.forEach((m) => {
+      const r = raiz(m);
+      const igual = base.find((b) => { const rb = raiz(b); let n = 0; r.forEach((w) => { if (rb.has(w)) n++; }); return n / (r.size + rb.size - n) >= 0.8; });
+      if (igual) troca[m] = igual; else base.push(m);
+    });
+  });
+  D.AJ.forEach((a) => { if (troca[a.mot]) a.mot = troca[a.mot]; });
+}
+
 const COLS_AJ = [
-  { k: 'dia', t: 'Data', txt: true, x: (r) => br(r.dia) }, { k: 'loja', t: 'Loja', txt: true }, { k: 'descr', t: 'Descrição do balanço', txt: true }, { k: 'docTxt', t: 'Documento', txt: true },
+  { k: 'dia', t: 'Data', txt: true, x: (r) => br(r.dia) }, { k: 'loja', t: 'Loja', txt: true }, { k: 'origem', t: 'Origem', txt: true }, { k: 'bal', t: 'Balanço', txt: true },
+  { k: 'mot', t: 'Motivo', txt: true }, { k: 'descr', t: 'Descrição lançada', txt: true },
   { k: 'nome', t: 'Produto', txt: true }, { k: 'setor', t: 'Setor', txt: true }, { k: 'q', t: 'Qtd' }, { k: 'c', t: 'Custo un.' }, { k: 'ct', t: 'Custo total' }, { k: 'v', t: 'Venda un.' }, { k: 'vt', t: 'Venda total' }
 ];
 function linhasBalanco() {
   const lojas = new Set(lojasSel());
-  return D.AJ.filter((a) => (st.mes === 'todos' || a.dia.slice(0, 7) === st.mes) && lojas.has(a.emp)).map((a) => {
+  return D.AJ.filter((a) => (st.mes === 'todos' || a.dia.slice(0, 7) === st.mes) && lojas.has(a.emp) && (st.origem === 'todos' || a.origem === st.origem)).map((a) => {
     const i = inf(a.cod), e = (D.EST[a.emp] || {})[a.cod] || {}, s = a.op === 'E' ? 1 : -1;
     const c = a.custo > 0 ? a.custo : (e.c || 0), v = e.v > 0 ? e.v : (a.tab || 0), q = s * Math.abs(a.qtd);
-    return { ...a, nome: i.nome, setor: i.setor, linha: i.linha, loja: lojaNome(a.emp), docTxt: a.doc + (a.serie ? '/' + a.serie : ''), q, c, v, ct: q * c, vt: q * v };
-  }).filter((r) => passa(inf(r.cod), r.descr));
+    return { ...a, nome: i.nome, setor: i.setor, linha: i.linha, loja: lojaNome(a.emp), q, c, v, ct: q * c, vt: q * v,
+      chaveBal: a.bal ? 'b' + a.bal : 'x' + a.emp + a.dia + a.descr };
+  }).filter((r) => passa(inf(r.cod), r.descr + ' ' + r.mot));
 }
+function somaGrupo(lista) {
+  const o = { docs: new Set(), lojas: new Set(), sq: 0, fq: 0, sc: 0, fc: 0, sv: 0, fv: 0, descrs: {} };
+  lista.forEach((r) => {
+    o.docs.add(r.chaveBal); o.lojas.add(r.emp); o.descrs[r.descr] = (o.descrs[r.descr] || 0) + 1;
+    if (r.q > 0) { o.sq += r.q; o.sc += r.ct; o.sv += r.vt; } else { o.fq += -r.q; o.fc += -r.ct; o.fv += -r.vt; }
+  });
+  return Object.assign(o, { nDocs: o.docs.size, nLojas: o.lojas.size, saldoC: o.sc - o.fc, saldoV: o.sv - o.fv });
+}
+const COLS_NUM = [{ k: 'nDocs', t: 'Lançamentos' }, { k: 'nLojas', t: 'Lojas' }, { k: 'sq', t: 'Sobra un.' }, { k: 'fq', t: 'Falta un.' },
+  { k: 'sc', t: 'Sobra a custo' }, { k: 'fc', t: 'Falta a custo' }, { k: 'saldoC', t: 'Saldo a custo' }, { k: 'saldoV', t: 'Saldo a venda' }];
+const celsNum = (o, semLojas) => `<td>${num0(o.nDocs)}</td>${semLojas ? '' : `<td>${num0(o.nLojas)}</td>`}<td>${num0(o.sq)}</td><td>${num0(o.fq)}</td><td>${brl0(o.sc)}</td><td>${brl0(o.fc)}</td>
+  <td class="${o.saldoC < 0 ? 'ruim' : ''}">${brl0(o.saldoC)}</td><td class="${o.saldoV < 0 ? 'ruim' : ''}">${brl0(o.saldoV)}</td>`;
+
 function balanco() {
-  const todas = linhasBalanco(), lista = st.descr ? todas.filter((r) => r.descr === st.descr) : todas;
-  const agrupa = (chave, nome) => {
-    const g = {};
-    lista.forEach((r) => {
-      const k = chave(r), o = g[k] = g[k] || { k, nome: nome(r), docs: new Set(), lojas: new Set(), sq: 0, fq: 0, sc: 0, fc: 0, sv: 0, fv: 0 };
-      o.docs.add(r.emp + '|' + r.docTxt); o.lojas.add(r.emp);
-      if (r.q > 0) { o.sq += r.q; o.sc += r.ct; o.sv += r.vt; } else { o.fq += -r.q; o.fc += -r.ct; o.fv += -r.vt; }
-    });
-    return Object.values(g).map((o) => Object.assign(o, { nDocs: o.docs.size, nLojas: o.lojas.size, saldoC: o.sc - o.fc, saldoV: o.sv - o.fv }));
-  };
-  const porDesc = ordenar('bdesc', agrupa((r) => r.descr, (r) => r.descr), { k: 'saldoC', d: 'asc' });
-  const porLoja = ordenar('bloja', agrupa((r) => r.emp, (r) => r.loja), { k: 'saldoC', d: 'asc' });
-  const tot = porLoja.reduce((s, o) => { ['sq', 'fq', 'sc', 'fc', 'sv', 'fv', 'nDocs'].forEach((k) => { s[k] += o[k]; }); return s; }, { sq: 0, fq: 0, sc: 0, fc: 0, sv: 0, fv: 0, nDocs: 0 });
+  const todas = linhasBalanco();
+  const f = st.fb;      // filtro clicado: { t: 'cat'|'mot'|'bal'|'loja', v, rot }
+  const lista = !f ? todas : todas.filter((r) => (f.t === 'cat' && r.cat === f.v) || (f.t === 'mot' && r.cat + '|' + r.mot === f.v) || (f.t === 'bal' && r.chaveBal === f.v) || (f.t === 'loja' && r.emp === f.v));
+  const tot = somaGrupo(lista);
   kpis([
     ['Sobras', num0(tot.sq) + ' un.', brl0(tot.sc) + ' a custo · ' + brl0(tot.sv) + ' a venda'],
     ['Faltas', num0(tot.fq) + ' un.', brl0(tot.fc) + ' a custo · ' + brl0(tot.fv) + ' a venda'],
-    ['Saldo a custo', `<span class="${tot.sc - tot.fc < 0 ? 'ruim' : 'ok'}">${brl0(tot.sc - tot.fc)}</span>`, 'Sobras − faltas'],
-    ['Saldo a venda', `<span class="${tot.sv - tot.fv < 0 ? 'ruim' : 'ok'}">${brl0(tot.sv - tot.fv)}</span>`, ''],
-    ['Balanços lançados', num0(tot.nDocs), num0(lista.length) + ' itens com divergência']
+    ['Saldo a custo', `<span class="${tot.saldoC < 0 ? 'ruim' : 'ok'}">${brl0(tot.saldoC)}</span>`, 'Sobras − faltas'],
+    ['Saldo a venda', `<span class="${tot.saldoV < 0 ? 'ruim' : 'ok'}">${brl0(tot.saldoV)}</span>`, ''],
+    ['Balanços e ajustes', num0(tot.nDocs), num0(lista.length) + ' itens com divergência']
   ]);
-  const COLS_G = (n) => [{ k: 'nome', t: n, txt: true }, { k: 'nDocs', t: 'Lançamentos' }, { k: n === 'Loja' ? 'nDocs' : 'nLojas', t: n === 'Loja' ? '' : 'Lojas' },
-    { k: 'sq', t: 'Sobra un.' }, { k: 'fq', t: 'Falta un.' }, { k: 'sc', t: 'Sobra a custo' }, { k: 'fc', t: 'Falta a custo' }, { k: 'saldoC', t: 'Saldo a custo' }, { k: 'saldoV', t: 'Saldo a venda' }];
-  const tabG = (id, cols, rows, clic) => `<div class="tabela curta"><table>${cabecalho(id, cols.filter((c) => c.t), { k: 'saldoC', d: 'asc' })}<tbody>${rows.map((o) => `<tr class="${clic ? 'clic' : ''}" data-desc="${clic ? esc(o.k) : ''}">
-    <td class="txt ${clic ? 'nome desc' : ''}">${esc(o.nome)}</td><td>${num0(o.nDocs)}</td>${cols[2].t ? `<td>${num0(o.nLojas)}</td>` : ''}<td>${num0(o.sq)}</td><td>${num0(o.fq)}</td><td>${brl0(o.sc)}</td><td>${brl0(o.fc)}</td>
-    <td class="${o.saldoC < 0 ? 'ruim' : ''}">${brl0(o.saldoC)}</td><td class="${o.saldoV < 0 ? 'ruim' : ''}">${brl0(o.saldoV)}</td></tr>`).join('')}</tbody></table></div>`;
-  const det = ordenar('baj', lista, { k: 'dia', d: 'desc' });
-  const umaLoja = st.loja !== 'todas';
-  $('v-balanco').innerHTML = !todas.length ? `<div class="cartao"><p class="vazio">Nenhuma divergência de balanço ${st.mes === 'todos' ? 'no período' : 'em ' + nomeMes(st.mes)} com esses filtros.</p></div>` : `
-  <div class="grade2">
-    <div class="cartao"><h2>Por descrição do balanço</h2><p class="ajuda">A descrição lançada no balanço do Microvix. Clique para ver só os itens dela.</p>${tabG('bdesc', COLS_G('Descrição'), porDesc, true)}</div>
-    ${umaLoja ? '' : `<div class="cartao"><h2>Por loja</h2><p class="ajuda">Soma das divergências de cada loja.</p>${tabG('bloja', COLS_G('Loja'), porLoja, false)}</div>`}
-  </div>
-  <div class="cartao"><div class="linha2"><div><h2>Itens com divergência${st.descr ? ` · “${esc(st.descr)}” <a href="#" id="limpa-desc">(ver todas)</a>` : ''}</h2>
-    <p class="ajuda">Quantidade positiva = sobra; negativa = falta. Custo do próprio lançamento; preço de venda do cadastro da loja.</p></div>
-    <button type="button" class="btn-csv" id="csv-bal">Baixar CSV</button></div>
-    <div class="tabela"><table>${cabecalho('baj', COLS_AJ, { k: 'dia', d: 'desc' })}<tbody>${det.map((r) => `<tr>
-      <td class="txt">${br(r.dia)}</td><td class="txt">${esc(r.loja)}</td><td class="txt desc">${esc(r.descr)}</td><td class="txt">${esc(r.docTxt)}</td>
-      <td class="txt nome" title="${esc(r.nome)} · cód. ${esc(r.cod)}">${esc(r.nome)}</td><td class="txt">${esc(r.setor)}</td>
-      <td class="${r.q < 0 ? 'ruim' : 'ok'}">${r.q > 0 ? '+' : ''}${num0(r.q)}</td><td>${brl2(r.c)}</td><td class="${r.ct < 0 ? 'ruim' : ''}">${brl2(r.ct)}</td><td>${brl2(r.v)}</td><td class="${r.vt < 0 ? 'ruim' : ''}">${brl2(r.vt)}</td></tr>`).join('')}</tbody></table></div></div>`;
-  $('v-balanco').querySelectorAll('tr.clic[data-desc]').forEach((tr) => { tr.onclick = () => { st.descr = st.descr === tr.dataset.desc ? '' : tr.dataset.desc; desenhar(); }; });
-  const lp = $('limpa-desc'); if (lp) lp.onclick = (e) => { e.preventDefault(); st.descr = ''; desenhar(); };
-  const cb = $('csv-bal'); if (cb) cb.onclick = () => baixarCSV('balanco-divergencias', COLS_AJ, det);
-  $('nota').textContent = `Divergências lançadas nos balanços do Microvix desde ${br(INICIO + '-01')}, atualizadas de hora em hora. Ajustes automáticos da transferência entre filiais não entram.`;
+  const origens = [['todos', 'Tudo'], ['Balanço', 'Só balanços'], ['Ajuste manual', 'Só ajustes manuais']];
+  const chips = `<div class="top" id="origens">${origens.map(([k, n]) => `<button type="button" data-o="${k}" aria-pressed="${st.origem === k}">${n}</button>`).join('')}</div>`;
+  if (!todas.length) {
+    $('v-balanco').innerHTML = `<div class="cartao"><div class="linha2"><p class="vazio">Nenhuma divergência ${st.mes === 'todos' ? 'no período' : 'em ' + nomeMes(st.mes)} com esses filtros.</p>${chips}</div></div>`;
+  } else {
+    // Por motivo: categoria → motivo (clique abre)
+    const porCat = {};
+    todas.forEach((r) => { ((porCat[r.cat] = porCat[r.cat] || {})[r.mot] = porCat[r.cat][r.mot] || []).push(r); });
+    const cats = ordenar('bcat', Object.keys(porCat).map((c) => Object.assign(somaGrupo([].concat(...Object.values(porCat[c]))), { nome: c, k: c })), { k: 'saldoC', d: 'asc' });
+    let hMot = '';
+    cats.forEach((c) => {
+      const mots = Object.keys(porCat[c.k]);
+      const aberto = st.abertos.has('c' + c.k);
+      hMot += `<tr class="clic" data-f="cat" data-v="${esc(c.k)}" data-abre="c${esc(c.k)}"><td class="txt nome"><b>${mots.length > 1 ? (aberto ? '▾ ' : '▸ ') : ''}${esc(c.nome)}</b>${mots.length > 1 ? `<span class="selo">${mots.length} motivos</span>` : ''}</td>${celsNum(c)}</tr>`;
+      if (aberto && mots.length > 1) ordenar('bcat', mots.map((m) => Object.assign(somaGrupo(porCat[c.k][m]), { nome: m, k: c.k + '|' + m })), { k: 'saldoC', d: 'asc' }).forEach((m) => {
+        const ex = Object.keys(m.descrs).sort((x, y) => m.descrs[y] - m.descrs[x]).slice(0, 4).map(esc).join(' · ');
+        hMot += `<tr class="sub clic" data-f="mot" data-v="${esc(m.k)}"><td class="txt nome desc" title="${ex}">${esc(m.nome)}<div class="mu" style="font-size:11px">${ex}</div></td>${celsNum(m)}</tr>`;
+      });
+    });
+    // Por balanço
+    const pb = {}; todas.forEach((r) => { (pb[r.chaveBal] = pb[r.chaveBal] || []).push(r); });
+    const bals = ordenar('bbal', Object.keys(pb).map((k) => { const r0 = pb[k][0]; return Object.assign(somaGrupo(pb[k]), { k, num: r0.bal || '—', dia: r0.dia, loja: r0.loja, descr: r0.descr, mot: r0.mot, origem: r0.origem, itens: pb[k].length }); }), { k: 'dia', d: 'desc' });
+    // Por loja
+    const pl = {}; todas.forEach((r) => { (pl[r.emp] = pl[r.emp] || []).push(r); });
+    const lojas = ordenar('bloja', Object.keys(pl).map((e) => Object.assign(somaGrupo(pl[e]), { nome: lojaNome(e), k: e })), { k: 'saldoC', d: 'asc' });
+    const det = ordenar('baj', lista, { k: 'dia', d: 'desc' });
+    const umaLoja = st.loja !== 'todas';
+    const hCols = (id, primeira, semLojas) => cabecalho(id, [{ k: 'nome', t: primeira, txt: true }].concat(COLS_NUM.filter((c) => !(semLojas && c.k === 'nLojas'))), { k: 'saldoC', d: 'asc' });
+    $('v-balanco').innerHTML = `
+    <div class="cartao"><div class="linha2"><div><h2>Por motivo</h2><p class="ajuda">Descrições parecidas ficam juntas (sem datas, nomes de loja, plural e variações de escrita). Clique na categoria para abrir os motivos e filtrar os itens.</p></div>${chips}</div>
+      <div class="tabela curta"><table>${hCols('bcat', 'Categoria / motivo')}<tbody>${hMot}</tbody>
+      <tfoot><tr class="total"><td class="txt">Total</td>${celsNum(somaGrupo(todas))}</tr></tfoot></table></div></div>
+    <div class="grade2">
+      <div class="cartao"><h2>Por balanço</h2><p class="ajuda">Cada balanço do Painel de Balanços (e cada ajuste manual). Clique para ver os itens.</p>
+        <div class="tabela curta"><table>${cabecalho('bbal', [{ k: 'dia', t: 'Data', txt: true }, { k: 'num', t: 'Nº', txt: true }, { k: 'loja', t: 'Loja', txt: true }, { k: 'descr', t: 'Descrição', txt: true }, { k: 'itens', t: 'Itens' }, { k: 'saldoC', t: 'Saldo a custo' }], { k: 'dia', d: 'desc' })}
+        <tbody>${bals.map((b) => `<tr class="clic" data-f="bal" data-v="${esc(b.k)}"><td class="txt">${br(b.dia)}</td><td class="txt">${esc(b.num)}</td><td class="txt">${esc(b.loja)}</td><td class="txt nome desc">${esc(b.descr)}${b.origem === 'Ajuste manual' ? '<span class="selo">ajuste manual</span>' : ''}</td><td>${num0(b.itens)}</td><td class="${b.saldoC < 0 ? 'ruim' : ''}">${brl0(b.saldoC)}</td></tr>`).join('')}</tbody></table></div></div>
+      ${umaLoja ? '' : `<div class="cartao"><h2>Por loja</h2><p class="ajuda">Soma das divergências de cada loja. Clique para ver os itens.</p>
+        <div class="tabela curta"><table>${hCols('bloja', 'Loja', true)}<tbody>${lojas.map((o) => `<tr class="clic" data-f="loja" data-v="${esc(o.k)}"><td class="txt nome">${esc(o.nome)}</td>${celsNum(o, true)}</tr>`).join('')}</tbody></table></div></div>`}
+    </div>
+    <div class="cartao"><div class="linha2"><div><h2>Itens com divergência${f ? ` · ${esc(f.rot)} <a href="#" id="limpa-f">(ver todos)</a>` : ''}</h2>
+      <p class="ajuda">Quantidade positiva = sobra; negativa = falta. Custo do próprio lançamento; preço de venda do cadastro da loja.</p></div>
+      <button type="button" class="btn-csv" id="csv-bal">Baixar CSV</button></div>
+      <div class="tabela"><table>${cabecalho('baj', COLS_AJ, { k: 'dia', d: 'desc' })}<tbody>${det.map((r) => `<tr>
+        <td class="txt">${br(r.dia)}</td><td class="txt">${esc(r.loja)}</td><td class="txt">${esc(r.origem)}</td><td class="txt">${esc(r.bal || '—')}</td><td class="txt">${esc(r.mot)}</td><td class="txt desc">${esc(r.descr)}</td>
+        <td class="txt nome" title="${esc(r.nome)} · cód. ${esc(r.cod)}">${esc(r.nome)}</td><td class="txt">${esc(r.setor)}</td>
+        <td class="${r.q < 0 ? 'ruim' : 'ok'}">${r.q > 0 ? '+' : ''}${num0(r.q)}</td><td>${brl2(r.c)}</td><td class="${r.ct < 0 ? 'ruim' : ''}">${brl2(r.ct)}</td><td>${brl2(r.v)}</td><td class="${r.vt < 0 ? 'ruim' : ''}">${brl2(r.vt)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    $('v-balanco').querySelectorAll('tr.clic[data-f]').forEach((tr) => {
+      tr.onclick = () => {
+        const t = tr.dataset.f, v = tr.dataset.v;
+        if (tr.dataset.abre) { const k = tr.dataset.abre; st.abertos.has(k) ? st.abertos.delete(k) : st.abertos.add(k); }
+        const rot = t === 'loja' ? lojaNome(v) : t === 'bal' ? tr.children[3].textContent : t === 'mot' ? v.split('|')[1] : v;
+        st.fb = st.fb && st.fb.t === t && st.fb.v === v ? null : { t, v, rot: '“' + rot + '”' };
+        desenhar();
+      };
+    });
+    const lp = $('limpa-f'); if (lp) lp.onclick = (e) => { e.preventDefault(); st.fb = null; desenhar(); };
+    $('csv-bal').onclick = () => baixarCSV('balanco-divergencias', COLS_AJ, det);
+  }
+  $('origens').querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { st.origem = b.dataset.o; st.fb = null; desenhar(); }; });
+  $('nota').textContent = `Balanços do Painel de Balanços do Microvix e ajustes manuais de estoque desde ${br(INICIO + '-01')}. Cada lote de itens do balanço é ligado ao balanço finalizado da mesma loja com mais produtos contados em comum. Ajustes automáticos da transferência entre filiais não entram.`;
 }
 
 // ---------- filtros e desenho ----------
