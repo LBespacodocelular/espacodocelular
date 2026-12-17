@@ -159,3 +159,11 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Cadastros antigos sem `acesso` continuam valendo pelo perfil (conversão igual em `perfis.js > acessoDe` e em `firestore.rules > veAntigo/editaAntigo`).
 - Editar: Financeiro = enviar arquivos; Faturamento = exceções de alerta, CSV de outros sistemas e curva de Telefonia; Metas = metas das lojas e dos vendedores (lojas restritas: só vendedores das lojas marcadas); Estoque = só leitura.
 - Quem vê Estoque sem ver Faturamento lê só `_est*`, `_produtos` e `_lojas` (regra própria em `faturamento/microvix/dias/{id}`).
+
+## Atualização de 17/12/2026 (tarde)
+
+- **Excel em todos os relatórios** (`excel.js`, carregado pela `sessao.js` em todas as páginas menos Início, Atualizar e Administração): toda `<table>` ganha o botão "⤓ Excel" no título (`<caption class="excel-cap">`), que gera .xlsx com números, R$, % e datas reconhecidos, cabeçalhos mesclados e cores de fundo. `data-excel="nao"` tira a tabela (quando a página exporta por conta própria); `data-excel-nome` define o nome. `window.excel.baixar(nome, abas)` exporta dados. Biblioteca `xlsx-js-style` pela CDN jsdelivr, baixada só no clique.
+- **Faturamento**: botão "Excel: dados do período" (itens vendidos com forma de pagamento, pagamentos e vales, respeitando período, loja e setores).
+- **Alerta de descontos**: coluna "Forma de pagamento" (planos de cada venda, `D.pagto[empresa|identificador]`) e auditoria **por usuário** em `usuarios/{uid}/seguranca/alertas` (`v: { "AAAA-MM-DD|identificador|ordem": 1 }`, 40 dias). Marcar não tira o aviso de mais ninguém; dá para marcar venda a venda ou todas. O antigo `localStorage.alertasVistos` (compartilhado pelo navegador) é apagado.
+- Coletor: `planosDosAlertas_` lê, a cada coleta, os pagamentos das lojas com venda em alerta ainda sem pagamento gravado (antes só às 13h, 18h e 22h).
+- **Metas > Dia a dia**: loja × dia com meta do dia (meta do mês ÷ dias de venda da loja), realizado e %, verde quando bate, vermelho quando não; total do mês no fim.

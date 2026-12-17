@@ -67,6 +67,11 @@
 #mt .hist ul{padding:0;margin:0}#mt .hist .q{color:var(--muted);font-size:12px}
 #mt .hist pre{white-space:pre-wrap;font:inherit;font-size:13px;margin:4px 0 0;color:var(--fg)}
 #mt-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+#mt table.dia td,#mt table.dia th{padding:5px 6px;font-size:12px}
+#mt table.dia thead tr.cols th{top:26px}
+#mt table.dia .fixa{position:sticky;left:0;z-index:2;background:var(--panel);min-width:170px;max-width:210px;border-right:1px solid var(--line)}
+#mt table.dia thead .fixa{z-index:3}
+#mt table.dia tr.total td.fixa{z-index:3}
 .tip{position:fixed;pointer-events:none;background:#fff;color:#1f1e1d;border:1px solid #ddd;box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:8px 10px;font-size:13px;display:none;z-index:40;max-width:280px}
 .tip b{display:block;margin-bottom:2px}
 @media (prefers-color-scheme:dark){.tip{background:#2c2b28;color:#f1f0ec;border-color:#4a4945}}
@@ -86,6 +91,7 @@
   <div class="abas" role="tablist" id="abas">
     <button type="button" role="tab" data-v="lojas">Lojas</button>
     <button type="button" role="tab" data-v="vendedores">Vendedores</button>
+    <button type="button" role="tab" data-v="dia">Dia a dia</button>
     <button type="button" role="tab" data-v="historico">Histórico</button>
   </div>
 </div>
@@ -94,12 +100,13 @@
   <section class="kpis" id="kpis"></section>
   <div id="v-lojas" data-view="lojas"></div>
   <div id="v-vendedores" data-view="vendedores"></div>
+  <div id="v-dia" data-view="dia"></div>
   <div id="v-historico" data-view="historico"></div>
   <p class="nota" id="nota"></p>
 </div>
 </div>
 </div>
 <div class="tip" id="tip"></div>
-<script type="module" src="metas.js?v=6"></script>
+<script type="module" src="metas.js?v=7"></script>
 </body>
 </html>

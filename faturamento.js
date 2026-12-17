@@ -1,8 +1,13 @@
 // Página Faturamento: confere o acesso, lê os dados do coletor (Microvix) no Firestore e desenha o painel.
-import { exigir, db } from "./sessao.js?v=10";
+import { exigir, db } from "./sessao.js?v=11";
 import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:faturamento', 'faturamento');
+document.getElementById('exp-dados').onclick = async (e) => {
+  const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = 'Gerando…';
+  try { await window.painelFat.exportarDados(); } catch (err) { alert(err.message || err); }
+  b.disabled = false; b.textContent = t;
+};
 document.body.classList.add('mostra-pagina');
 if (/previa/i.test(location.pathname)) document.getElementById('previa').hidden = false;
 

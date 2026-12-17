@@ -75,6 +75,9 @@
 #fat .rel-cards a{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--fg);text-decoration:none}
 #fat .rel-cards a:hover{border-color:var(--s1)}#fat .rel-cards span{color:var(--muted);font-size:13px}
 #fat-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+#fat tr.auditado td{opacity:.55}#fat tr.auditado td:last-child{opacity:1}
+#fat label.aud{display:inline-flex;gap:5px;align-items:center;font-size:12px;cursor:pointer;white-space:nowrap}
+#fat #exp-dados{margin-left:auto}
 #fat .selo-promo{display:inline-block;font-size:11px;border-radius:999px;padding:1px 8px;background:#e6f4ea;color:#1e6b3a;margin-top:2px}
 @media (prefers-color-scheme:dark){#fat .selo-promo{background:#1d3a27;color:#8fd3a6}}
 #fat details.promo{margin-top:12px;font-size:14px}#fat details.promo summary{cursor:pointer;color:var(--muted);margin-bottom:6px}
@@ -108,6 +111,7 @@
   <span id="f-periodo-box" hidden><input type="date" id="f-ini" aria-label="Data de início"> <span class="periodo-sep">até</span> <input type="date" id="f-fim" aria-label="Data de fim"></span>
   <select id="f-loja" aria-label="Loja"></select>
   <span id="f-setor"></span>
+  <button type="button" class="excel-btn" id="exp-dados" title="Itens vendidos, pagamentos e vales do período e dos filtros escolhidos">⤓ Excel: dados do período</button>
 </div>
 <p class="trilha" id="trilha"></p>
 <div id="fat-aviso" hidden></div>
@@ -240,7 +244,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=13"></script>
-<script type="module" src="faturamento.js?v=13"></script>
+<script src="faturamento-painel.js?v=14"></script>
+<script type="module" src="faturamento.js?v=14"></script>
 </body>
 </html>

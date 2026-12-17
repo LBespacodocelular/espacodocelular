@@ -1,7 +1,7 @@
 // Página Financeiro: confere o acesso e junta os dados do caixa.
 //   - Contas pagas e a receber: coletor automático do Microvix (relatorio/microvix) + complemento por CSV (relatorio/complemento).
 //   - Saldos bancários: histórico por dia (relatorio/saldos/meses/...) + o último saldo publicado (relatorio/atual), se ainda não estiver no histórico.
-import { exigir, db } from "./sessao.js?v=10";
+import { exigir, db } from "./sessao.js?v=11";
 import { lerRelatorio, lerSaldosHistorico } from "./dados.js?v=6";
 
 const s = await exigir('ver:financeiro', 'financeiro');

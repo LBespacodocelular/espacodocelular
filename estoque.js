@@ -4,7 +4,7 @@
 //   _estmes_{AAAA-MM} = { dias, q: {emp: {cod: qtd vendida}}, a: [[dia, emp, doc, série, E/S, cod, qtd, custo, tabela, descrição, hora]] }
 //   _est_{hoje} = { q, a } (ajustes de hoje, ainda fora do mês)
 //   _produtos = { p: {cod: [nome, setor, marca, linha]} }, _lojas = { l: {emp: nome} }
-import { exigir, db } from "./sessao.js?v=10";
+import { exigir, db } from "./sessao.js?v=11";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:estoque', 'estoque');
@@ -117,14 +117,14 @@ document.addEventListener('click', (e) => {
   desenhar();
 });
 
-// CSV (separador ; e vírgula decimal, para abrir direto no Excel)
+// Excel: as tabelas principais exportam os dados (sem as linhas abertas por loja); as outras usam o botão automático.
+const FORMATO = { c: 'brl', v: 'brl', custoT: 'brl', vendaT: 'brl', ct: 'brl', vt: 'brl', saldoC: 'brl', saldoV: 'brl', sc: 'brl', fc: 'brl',
+  vend: 'int', est: 'num', q: 'num', pos: 'int', media: 'num', cob: 'int', dia: 'data' };
 function baixarCSV(nome, cols, rows) {
-  const val = (v) => typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const txt = [cols.map((c) => val(c.csv || c.t.replace(/<[^>]+>/g, ''))).join(';')].concat(rows.map((r) => cols.map((c) => val(c.x ? c.x(r) : r[c.k])).join(';'))).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['\ufeff' + txt], { type: 'text/csv;charset=utf-8' }));
-  a.download = nome + '-' + HOJE + '.csv'; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  if (!window.excel) { alert('O exportador de Excel ainda está carregando. Tente de novo em alguns segundos.'); return; }
+  const colunas = cols.map((c) => ({ t: (c.csv || c.t).replace(/<[^>]+>/g, ''), f: c.k === 'dia' ? 'txt' : (FORMATO[c.k] || 'txt') }));
+  const linhas = rows.map((r) => cols.map((c) => { const v = c.x ? c.x(r) : r[c.k]; return typeof v === 'number' && !Number.isFinite(v) ? null : v; }));
+  return window.excel.baixar(nome, [{ nome: nome.replace(/-/g, ' '), colunas, linhas }]);
 }
 
 const kpis = (lista) => { $('kpis').innerHTML = lista.map(([r, v, d]) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`).join(''); };
@@ -202,8 +202,8 @@ function giro() {
   $('v-giro').innerHTML = `<div class="cartao">
     <div class="linha2"><div><h2>${st.top === 'parados' ? 'Estoque parado' : 'Mais vendidos'} ${umaLoja ? '· ' + esc(lojaNome(st.loja)) : '· todas as lojas'}</h2>
     <p class="ajuda">${st.top === 'parados' ? 'Produtos com estoque e nenhuma venda no período, do maior valor a custo para o menor.' : 'Ranking pela quantidade vendida no período inteiro. Cobertura = estoque ÷ média de venda por dia.'}${umaLoja ? '' : ' Clique num produto para ver cada loja.'}</p></div>
-    <div class="top" id="tops">${tops.map(([k, n]) => `<button type="button" data-top="${k}" aria-pressed="${String(st.top) === String(k)}">${n}</button>`).join('')} <button type="button" class="btn-csv" id="csv-giro">Baixar CSV</button></div></div>
-    ${lista.length ? `<div class="tabela"><table>${cabecalho('giro', COLS_GIRO)}<tbody>${corpo}</tbody>
+    <div class="top" id="tops">${tops.map(([k, n]) => `<button type="button" data-top="${k}" aria-pressed="${String(st.top) === String(k)}">${n}</button>`).join('')} <button type="button" class="excel-btn" id="csv-giro">⤓ Excel</button></div></div>
+    ${lista.length ? `<div class="tabela"><table data-excel="nao">${cabecalho('giro', COLS_GIRO)}<tbody>${corpo}</tbody>
     <tfoot><tr class="total"><td></td><td class="txt">Total (${num0(lista.length)} produtos)</td><td></td><td></td><td>${num0(t.vend)}</td><td>${nDias ? num1(t.vend / nDias) : '—'}</td><td>${num0(t.est)}</td><td></td><td></td><td></td><td>${brl0(t.c)}</td><td>${brl0(t.v)}</td></tr></tfoot></table></div>` : '<p class="vazio">Nenhum produto com esses filtros.</p>'}
   </div>`;
   $('tops').querySelectorAll('[data-top]').forEach((b) => { b.onclick = () => { st.top = /^\d+$/.test(b.dataset.top) ? Number(b.dataset.top) : b.dataset.top; desenhar(); }; });
@@ -267,8 +267,8 @@ function d1cf() {
     ${lojas.length ? `<div class="tabela curta"><table>${cabecalho('d1loja', COLS_PL, { k: 'd1c', d: 'desc' })}<tbody>${lojas.map((o) => `<tr><td class="txt">${esc(o.nome)}</td><td>${num0(o.d1q)}</td><td>${brl0(o.d1c)}</td><td>${brl0(o.d1v)}</td><td>${num0(o.cfq)}</td><td>${brl0(o.cfc)}</td><td>${brl0(o.cfv)}</td></tr>`).join('')}</tbody>
     <tfoot><tr class="total"><td class="txt">Total</td><td>${num0(tl.d1q)}</td><td>${brl0(tl.d1c)}</td><td>${brl0(tl.d1v)}</td><td>${num0(tl.cfq)}</td><td>${brl0(tl.cfc)}</td><td>${brl0(tl.cfv)}</td></tr></tfoot></table></div>` : '<p class="vazio">Nenhum produto D1 ou CF em estoque.</p>'}</div>`}
   <div class="cartao"><div class="linha2"><div><h2>Produtos D1 e CF ${umaLoja ? '· ' + esc(lojaNome(st.loja)) : ''}</h2><p class="ajuda">Produtos com "D1" ou "CF" em qualquer parte da descrição.${umaLoja ? '' : ' Clique num produto para ver cada loja.'}</p></div>
-    <div class="top" id="tipos">${[['todos', 'D1 e CF'], ['d1', 'Só D1'], ['cf', 'Só CF']].map(([k, n]) => `<button type="button" data-t="${k}" aria-pressed="${st.d1cf === k}">${n}</button>`).join('')} <button type="button" class="btn-csv" id="csv-d1">Baixar CSV</button></div></div>
-    ${lista.length ? `<div class="tabela"><table>${cabecalho('d1', COLS_D1, { k: 'custoT', d: 'desc' })}<tbody>${corpo}</tbody>
+    <div class="top" id="tipos">${[['todos', 'D1 e CF'], ['d1', 'Só D1'], ['cf', 'Só CF']].map(([k, n]) => `<button type="button" data-t="${k}" aria-pressed="${st.d1cf === k}">${n}</button>`).join('')} <button type="button" class="excel-btn" id="csv-d1">⤓ Excel</button></div></div>
+    ${lista.length ? `<div class="tabela"><table data-excel="nao">${cabecalho('d1', COLS_D1, { k: 'custoT', d: 'desc' })}<tbody>${corpo}</tbody>
     <tfoot><tr class="total"><td></td><td class="txt">Total (${num0(lista.length)} produtos)</td><td></td><td></td><td>${num0(t.q)}</td><td></td><td>${brl0(t.c)}</td><td></td><td>${brl0(t.v)}</td><td>${num0(t.vend)}</td><td></td></tr></tfoot></table></div>` : '<p class="vazio">Nenhum produto com esses filtros.</p>'}</div>`;
   $('tipos').querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { st.d1cf = b.dataset.t; desenhar(); }; });
   $('csv-d1').onclick = () => baixarCSV('estoque-d1-cf', COLS_D1, lista);
@@ -441,8 +441,8 @@ function balanco() {
     </div>
     <div class="cartao"><div class="linha2"><div><h2>Itens com divergência${f ? ` · ${esc(f.rot)} <a href="#" id="limpa-f">(ver todos)</a>` : ''}</h2>
       <p class="ajuda">Quantidade positiva = sobra; negativa = falta. Custo do próprio lançamento; preço de venda do cadastro da loja.</p></div>
-      <button type="button" class="btn-csv" id="csv-bal">Baixar CSV</button></div>
-      <div class="tabela"><table>${cabecalho('baj', COLS_AJ, { k: 'dia', d: 'desc' })}<tbody>${det.map((r) => `<tr>
+      <button type="button" class="excel-btn" id="csv-bal">⤓ Excel</button></div>
+      <div class="tabela"><table data-excel="nao">${cabecalho('baj', COLS_AJ, { k: 'dia', d: 'desc' })}<tbody>${det.map((r) => `<tr>
         <td class="txt">${br(r.dia)}</td><td class="txt">${esc(r.loja)}</td><td class="txt">${esc(r.origem)}</td><td class="txt">${esc(r.bal || '—')}</td><td class="txt">${esc(r.mot)}</td><td class="txt desc">${esc(r.descr)}</td>
         <td class="txt nome" title="${esc(r.nome)} · cód. ${esc(r.cod)}">${esc(r.nome)}</td><td class="txt">${esc(r.setor)}</td>
         <td class="${r.q < 0 ? 'ruim' : 'ok'}">${r.q > 0 ? '+' : ''}${num0(r.q)}</td><td>${brl2(r.c)}</td><td class="${r.ct < 0 ? 'ruim' : ''}">${brl2(r.ct)}</td><td>${brl2(r.v)}</td><td class="${r.vt < 0 ? 'ruim' : ''}">${brl2(r.vt)}</td></tr>`).join('')}</tbody></table></div></div>`;

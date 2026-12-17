@@ -2,7 +2,7 @@
 // O login em si (cadastro, senha, aprovação) acontece em index.html.
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocFromServer, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocFromServer, setDoc, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { AREAS, acessoDe } from "./perfis.js?v=8";
 import { precisaTrocar } from "./senha.js?v=1";
 
@@ -51,7 +51,11 @@ export function montarBarra(s, ativa) {
   el.append(marca, nav, usu);
   vigiarInatividade();
   medirTopo(el);
-  if (s.ve.includes('faturamento')) avisarDescontos(el, nav);
+  if (s.ve.includes('faturamento')) avisarDescontos(el, nav, s.user.uid);
+  // Exportar para Excel em todas as páginas de relatório
+  if (!['admin', 'atualizar', 'inicio'].includes(ativa) && !document.querySelector('script[data-excel]')) {
+    const sc = document.createElement('script'); sc.src = 'excel.js?v=1'; sc.dataset.excel = '1'; document.head.append(sc);
+  }
   if (s.admin) contarPendentes().then((n) => {
     if (!n) return;
     const a = nav.querySelector('[data-link="admin"]');
@@ -92,44 +96,68 @@ function vigiarInatividade() {
 
 // Aviso de descontos acima do limite (Telefonia), calculado pelo coletor do Microvix.
 const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-// Cada usuário marca os alertas como auditados (fica guardado neste navegador); o selo e a faixa mostram só os não auditados.
-async function avisarDescontos(barra, nav) {
+// Auditoria dos alertas: cada usuário marca as vendas que já auditou. Fica no cadastro dele
+// (usuarios/{uid}/seguranca/alertas), não no navegador: marcar não some com o aviso dos outros
+// e vale em qualquer computador. Chave de cada venda: "AAAA-MM-DD|identificador|ordem".
+const AUD = { uid: null, v: {}, pronto: null };
+function carregarAuditoria(uid) {
+  if (AUD.pronto && AUD.uid === uid) return AUD.pronto;
+  AUD.uid = uid;
+  try { localStorage.removeItem('alertasVistos'); } catch (e) { /* era compartilhado por todos do navegador */ }
+  AUD.pronto = getDoc(doc(db, 'usuarios', uid, 'seguranca', 'alertas'))
+    .then((d) => { AUD.v = d.exists() ? (d.data().v || {}) : {}; dispatchEvent(new Event('auditoria-alertas')); })
+    .catch(() => { AUD.v = {}; });
+  return AUD.pronto;
+}
+async function salvarAuditoria() {
+  const lim = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 10);       // guarda 40 dias
+  Object.keys(AUD.v).forEach((k) => { if (k.slice(0, 10) < lim) delete AUD.v[k]; });
+  try { await setDoc(doc(db, 'usuarios', AUD.uid, 'seguranca', 'alertas'), { v: AUD.v, em: new Date() }); }
+  catch (e) { console.error('auditoria', e); }
+  dispatchEvent(new Event('auditoria-alertas'));
+}
+window.auditoriaAlertas = {
+  pronto: () => AUD.pronto || Promise.resolve(),
+  auditado: (chave) => !!AUD.v[chave],
+  marcar: (chaves, sim = true) => { chaves.forEach((k) => { if (sim) AUD.v[k] = 1; else delete AUD.v[k]; }); return salvarAuditoria(); }
+};
+
+async function avisarDescontos(barra, nav, uid) {
   try {
-    const snap = await getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_alertas'));
+    const [snap] = await Promise.all([getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_alertas')), carregarAuditoria(uid)]);
     if (!snap.exists()) return;
     const a = JSON.parse(snap.data().json);
     if (a.dia !== hojeSP() || !a.itens || !a.itens.length) return;
-    let vistos = {}; try { vistos = JSON.parse(localStorage.getItem('alertasVistos') || '{}'); } catch (e) { /* sem armazenamento */ }
-    Object.keys(vistos).forEach((k) => { if (!k.startsWith(a.dia + '|')) delete vistos[k]; });   // guarda só os de hoje
     // Exceções de alerta (promoções): o coletor já deve pulá-las; aqui é uma segunda barreira, quando o item traz o produto.
     let exc = [];
     try { const e = await getDoc(doc(db, 'faturamento', 'excecoes_alerta')); if (e.exists()) exc = JSON.parse(e.data().json).itens || []; } catch (e) { /* sem exceções */ }
     const naExcecao = (i) => { const cod = i.cod != null ? i.cod : i.produto_cod, loja = i.emp != null ? i.emp : i.loja_cod; if (cod == null) return false;
       return exc.some((e) => String(e.cod) === String(cod) && a.dia >= e.ini && a.dia <= e.fim && (!e.lojas || !e.lojas.length || loja == null || e.lojas.map(String).includes(String(loja)))
         && (e.limPct == null || (Number(i.pct) || 0) < e.limPct)); };
-    const novos = a.itens.filter((i) => !vistos[a.dia + '|' + i.id] && !naExcecao(i));
-    if (!novos.length) return;
-    const link = nav.querySelector('[data-link="faturamento"]');
-    const selo = document.createElement('span'); selo.className = 'barra-badge'; selo.textContent = '⚠ ' + novos.length;
-    selo.title = novos.length + ' desconto(s) acima do limite hoje (Telefonia) ainda não auditado(s)';
-    if (link) link.append(selo);
+    const validos = a.itens.filter((i) => !naExcecao(i));
     const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-    const m = novos[0];
+    const link = nav.querySelector('[data-link="faturamento"]');
+    const selo = document.createElement('span'); selo.className = 'barra-badge';
     const d = document.createElement('div'); d.id = 'aviso-descontos'; d.setAttribute('role', 'status');
     d.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:9px 16px;background:#fdecea;color:#7a1c12;border-bottom:1px solid #f3b8ae;font-size:14px';
     const t = document.createElement('span');
-    t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'descontos' : 'desconto'} acima do limite hoje em Telefonia para auditar (${a.pct}%${a.valor > 0 && a.valor < 100000 ? ' ou ' + brl(a.valor) : ''}). Maior: ${m.loja}, ${brl(m.desconto)} (${m.pct}%).`;
-    const auditar = () => {
-      a.itens.forEach((i) => { vistos[a.dia + '|' + i.id] = 1; });
-      try { localStorage.setItem('alertasVistos', JSON.stringify(vistos)); } catch (e) { /* ok */ }
-      d.remove(); selo.remove();
-    };
-    addEventListener('auditar-alertas', auditar);      // botão da tela de alertas do Faturamento
     const ver = document.createElement('a'); ver.href = 'faturamento.html#alerta'; ver.textContent = 'Ver alertas'; ver.style.cssText = 'color:#7a1c12;font-weight:600';
     ver.onclick = () => { if (location.pathname.endsWith('faturamento.html')) { location.hash = 'alerta'; return false; } };
-    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Marcar como auditados'; ok.className = 'btn'; ok.onclick = auditar;
+    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Marcar todos como auditados'; ok.className = 'btn';
+    ok.onclick = () => window.auditoriaAlertas.marcar(validos.map((i) => a.dia + '|' + i.id));
     d.append(t, ver, ok);
-    if (!document.getElementById('aviso-descontos')) barra.insertAdjacentElement('afterend', d);
+    const atualizar = () => {
+      const novos = validos.filter((i) => !AUD.v[a.dia + '|' + i.id]);
+      if (!novos.length) { d.remove(); selo.remove(); return; }
+      selo.textContent = '⚠ ' + novos.length;
+      selo.title = novos.length + ' desconto(s) acima do limite hoje (Telefonia) que você ainda não auditou';
+      if (link && !selo.isConnected) link.append(selo);
+      const m = novos[0];
+      t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'descontos' : 'desconto'} acima do limite hoje em Telefonia para você auditar (${a.pct}%${a.valor > 0 && a.valor < 100000 ? ' ou ' + brl(a.valor) : ''}). Maior: ${m.loja}, ${brl(m.desconto)} (${m.pct}%).`;
+      if (!d.isConnected && !document.getElementById('aviso-descontos')) barra.insertAdjacentElement('afterend', d);
+    };
+    addEventListener('auditoria-alertas', atualizar);
+    atualizar();
   } catch (e) { /* sem aviso */ }
 }
 

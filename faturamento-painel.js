@@ -54,7 +54,7 @@ function grupoPlano(nome, forma) {
 function montar(docs, cad) {
   const P = cad.p || {}, V = cad.v || {}, L = {};
   Object.keys(cad.l || {}).forEach((k) => { L[k] = nomeLoja(cad.l[k]); });
-  const linhas = [], planos = [], vales = [], identVenda = new Set(), vendaPorDoc = {};
+  const linhas = [], planos = [], vales = [], identVenda = new Set(), vendaPorDoc = {}, pagto = {};
   let atualizado = null;
   for (const { dia, d, atualizadoEm, imp } of docs) {
     if (atualizadoEm && (!atualizado || atualizadoEm > atualizado)) atualizado = atualizadoEm;
@@ -76,7 +76,7 @@ function montar(docs, cad) {
         tipo: tipoAcess(setor, nome), qtd: (l[8] / Math.max(qtd, 1) <= 0.05) ? 0 : sinal * qtd,
         liquido: Math.round(sinal * total * 100) / 100, devolucao: dev,
         desconto: Math.round(sinal * (tab - total) * 100) / 100, tabela: Math.round(sinal * tab * 100) / 100,
-        custo: Math.round(sinal * Math.abs(l[11]) * qtd * 100) / 100, hora: l[18],
+        custo: Math.round(sinal * Math.abs(l[11]) * qtd * 100) / 100, hora: l[18], ident: l[1], ordem: l[19],
       });
     }
     // Vendas de outros sistemas (CSV): [loja, nota, vendedor, setor, produto, marca, modelo, qtd, tabela, vendido, custo, forma, cliente, devolucao]
@@ -95,6 +95,8 @@ function montar(docs, cad) {
       if (x[11] && !x[13]) planos.push({ dia, loja_cod: c, plano: limpa(x[11]), forma: limpa(x[11]), grupo: grupoPlano(x[11], x[11]), valor: vend });
     }
     for (const p of d.planos || []) {
+      // Forma de pagamento de cada venda (para a auditoria dos descontos): [empresa, identificador, plano, forma, valor, parcelas]
+      (pagto[p[0] + '|' + p[1]] = pagto[p[0] + '|' + p[1]] || []).push({ plano: limpa(p[2]), forma: limpa(p[3]), grupo: grupoPlano(p[2], p[3]), valor: p[4], parcelas: p[5] });
       if (!identVenda.has(p[1])) continue;                 // só pagamentos de notas de venda
       planos.push({ dia, loja_cod: p[0], plano: limpa(p[2]), forma: limpa(p[3]), grupo: grupoPlano(p[2], p[3]), valor: p[4] });
     }
@@ -106,7 +108,7 @@ function montar(docs, cad) {
   }
   const lojas = Object.keys(L).map((k) => [/^\d+$/.test(k) ? Number(k) : k, L[k]])
     .sort((a, b) => (typeof a[0] === 'number' ? 0 : 1) - (typeof b[0] === 'number' ? 0 : 1) || (typeof a[0] === 'number' ? a[0] - b[0] : String(a[1]).localeCompare(b[1])));
-  return { linhas, planos, vales, lojas, atualizado, dias: docs.map((x) => x.dia) };
+  return { linhas, planos, vales, lojas, atualizado, dias: docs.map((x) => x.dia), pagto };
 }
 
 // ---------- 2) Desenho ----------
@@ -319,12 +321,44 @@ function alerta() {
   const ordP = (a, b) => b.desconto / b.tabela - a.desconto / a.tabela || b.desconto - a.desconto;
   top.sort(ordP); promo.sort(ordP);
   const varios = D.dias.length > 1;
-  const linha = (l, comExc) => `<tr><td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 34))}${l._exc && !comExc ? `<br><span class="mu" style="font-size:12px">acima até do limite da exceção "${esc(l._exc.motivo)}" (${l._exc.limPct}%)</span>` : ''}${comExc ? `<br><span class="selo-promo">${esc(l._exc.motivo)}</span>` : ''}</td><td>${esc(l.loja)}<br><span class="mu" style="font-size:12px">${esc(l.vendedor)} · nota ${esc(l.doc.split('-').slice(1).join('/'))}${varios ? ' · ' + dm(l.dia) : ''}</span></td><td class="num">${brl0(l.liquido)}</td><td class="num"><b>${pct(l.desconto / l.tabela)}</b><br><span class="mu" style="font-size:12px">${brl0(l.desconto)}</span></td></tr>`;
-  const cab = '<tr><th>Produto</th><th>Loja / vendedor</th><th class="num">Vendido</th><th class="num">Desconto</th></tr>';
-  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${top.length} ${top.length > 1 ? 'itens' : 'item'} para auditar</b> · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto · ordenado pelo % de desconto</span>${document.getElementById('aviso-descontos') ? '<button type="button" class="btn" onclick="dispatchEvent(new Event(\'auditar-alertas\'));this.remove()">Marcar alertas de hoje como auditados</button>' : ''}</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
-    (top.length ? '<table>' + cab + top.slice(0, 200).map((l) => linha(l, false)).join('') + '</table>' : '') +
-    (promo.length ? `<details class="promo"><summary>${promo.length} ${promo.length > 1 ? 'itens' : 'item'} acima do limite dentro de exceção (promoção), sem alerta · ${brl(promo.reduce((a, l) => a + l.desconto, 0))} em desconto</summary><table>${cab}${promo.slice(0, 200).map((l) => linha(l, true)).join('')}</table></details>` : '');
+  const AUD = window.auditoriaAlertas, chave = (l) => l.dia + '|' + l.ident + '|' + l.ordem;
+  const aud = (l) => !!(AUD && l.ident && AUD.auditado(chave(l)));
+  top.sort((a, b) => aud(a) - aud(b));                       // os ainda não auditados primeiro
+  const fp = (l) => {
+    const ps = (D.pagto || {})[l.loja_cod + '|' + l.ident];
+    if (!l.ident) return '<span class="mu">—</span>';
+    if (!ps || !ps.length) return '<span class="mu" title="O coletor lê os pagamentos das vendas em alerta a cada hora">ainda não lido</span>';
+    return ps.map((p) => `${esc(p.plano || p.forma)}${p.parcelas > 1 && !/\d\s*x/i.test(p.plano || '') ? ` <span class="mu">${p.parcelas}x</span>` : ''} <span class="mu">${brl0(p.valor)}</span>`).join('<br>');
+  };
+  const linha = (l, comExc) => `<tr class="${aud(l) ? 'auditado' : ''}"><td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 34))}${l._exc && !comExc ? `<br><span class="mu" style="font-size:12px">acima até do limite da exceção "${esc(l._exc.motivo)}" (${l._exc.limPct}%)</span>` : ''}${comExc ? `<br><span class="selo-promo">${esc(l._exc.motivo)}</span>` : ''}</td><td>${esc(l.loja)}<br><span class="mu" style="font-size:12px">${esc(l.vendedor)} · nota ${esc(l.doc.split('-').slice(1).join('/'))}${varios ? ' · ' + dm(l.dia) : ''}</span></td><td style="font-size:12px">${fp(l)}</td><td class="num">${brl0(l.liquido)}</td><td class="num"><b>${pct(l.desconto / l.tabela)}</b><br><span class="mu" style="font-size:12px">${brl0(l.desconto)}</span></td>${comExc ? '' : `<td class="num">${l.ident && AUD ? `<label class="aud"><input type="checkbox" data-aud="${esc(chave(l))}" ${aud(l) ? 'checked' : ''}> ${aud(l) ? 'auditado' : 'auditar'}</label>` : ''}</td>`}</tr>`;
+  const cab = (comExc) => `<tr><th>Produto</th><th>Loja / vendedor</th><th>Forma de pagamento</th><th class="num">Vendido</th><th class="num">Desconto</th>${comExc ? '' : '<th class="num">Auditoria</th>'}</tr>`;
+  const pend = top.filter((l) => !aud(l));
+  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${pend.length} ${pend.length === 1 ? 'item' : 'itens'} para você auditar</b>${top.length > pend.length ? ` · ${top.length - pend.length} já auditado(s) por você` : ''} · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto · ordenado pelo % de desconto</span>${pend.length && AUD ? '<button type="button" class="btn" id="aud-todos">Marcar todos como auditados</button>' : ''}</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
+    (top.length ? '<table id="ds-alerta">' + cab(false) + top.slice(0, 300).map((l) => linha(l, false)).join('') + '</table>' : '') +
+    (promo.length ? `<details class="promo"><summary>${promo.length} ${promo.length > 1 ? 'itens' : 'item'} acima do limite dentro de exceção (promoção), sem alerta · ${brl(promo.reduce((a, l) => a + l.desconto, 0))} em desconto</summary><table>${cab(true)}${promo.slice(0, 200).map((l) => linha(l, true)).join('')}</table></details>` : '');
+  $('ds-top').querySelectorAll('input[data-aud]').forEach((cb) => { cb.onchange = () => { cb.disabled = true; AUD.marcar([cb.dataset.aud], cb.checked); }; });
+  const bt = $('aud-todos'); if (bt) bt.onclick = () => { bt.disabled = true; AUD.marcar(pend.filter((l) => l.ident).map(chave)); };
 }
+addEventListener('auditoria-alertas', () => { if (D && document.getElementById('ds-top')) alerta(); });
+// Excel com os dados do período e dos filtros (loja e setores): itens vendidos, pagamentos e vales.
+function exportarDados() {
+  if (!D || !window.excel) return;
+  const ls = porLojaFiltro(D.linhas).filter((l) => fSetor.has(l.setor));
+  const fpTxt = (l) => ((D.pagto || {})[l.loja_cod + '|' + l.ident] || []).map((p) => (p.plano || p.forma) + (p.parcelas > 1 && !/\d\s*x/i.test(p.plano || '') ? ' ' + p.parcelas + 'x' : '')).join(' + ');
+  const itens = ls.map((l) => [l.dia, l.loja, l.vendedor, l.doc.split('-').slice(1).join('/'), l.hora || '', l.setor, l.marca || '', l.produto, String(l.cod || ''),
+    l.qtd, l.tabela, l.desconto, l.tabela ? l.desconto / l.tabela : null, l.liquido, l.custo, l.liquido ? (l.liquido - l.custo) / l.liquido : null, fpTxt(l), l.devolucao ? 'Devolução' : 'Venda']);
+  const pg = porLojaFiltro(D.planos).map((p) => [p.dia, (D.lojas.find(([c]) => String(c) === String(p.loja_cod)) || [0, 'Loja ' + p.loja_cod])[1], p.grupo, p.plano, p.forma, p.valor]);
+  const vl = porLojaFiltro(D.vales).map((v) => [v.dia, (D.lojas.find(([c]) => String(c) === String(v.loja_cod)) || [0, 'Loja ' + v.loja_cod])[1], v.num, v.emitido ? 'Emitido' : 'Usado', v.motivo, v.vendedor, v.valor]);
+  const abas = [
+    { nome: 'Itens vendidos', colunas: [{ t: 'Data', f: 'data' }, { t: 'Loja' }, { t: 'Vendedor' }, { t: 'Nota' }, { t: 'Hora' }, { t: 'Setor' }, { t: 'Marca' }, { t: 'Produto' }, { t: 'Código' },
+      { t: 'Qtd', f: 'int' }, { t: 'Preço de tabela', f: 'brl' }, { t: 'Desconto', f: 'brl' }, { t: '% desconto', f: 'pct' }, { t: 'Vendido', f: 'brl' }, { t: 'Custo', f: 'brl' }, { t: 'Margem', f: 'pct' },
+      { t: 'Forma de pagamento' }, { t: 'Tipo' }], linhas: itens },
+    { nome: 'Pagamentos', colunas: [{ t: 'Data', f: 'data' }, { t: 'Loja' }, { t: 'Grupo' }, { t: 'Plano' }, { t: 'Forma' }, { t: 'Valor', f: 'brl' }], linhas: pg }
+  ];
+  if (vl.length) abas.push({ nome: 'Vales troca', colunas: [{ t: 'Data', f: 'data' }, { t: 'Loja' }, { t: 'Vale' }, { t: 'Situação' }, { t: 'Motivo' }, { t: 'Vendedor' }, { t: 'Valor', f: 'brl' }], linhas: vl });
+  return window.excel.baixar('faturamento-' + (rotulo || 'periodo'), abas);
+}
+
 function definirExcecoes(lista) { EXC = Array.isArray(lista) ? lista : []; if (D) alerta(); }
 
 function usados(g) {
@@ -422,5 +456,5 @@ function mostrar(dados, texto) {
   }
 }
 
-window.painelFat = { montar, mostrar, definirExcecoes };
+window.painelFat = { montar, mostrar, definirExcecoes , exportarDados };
 })();

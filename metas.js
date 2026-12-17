@@ -1,7 +1,7 @@
 // Página Metas: meta x realizado por loja e por vendedor (Aparelhos = Telefonia, Acessórios = Acessórios + Tablet, Serviços = Inovare).
 // Metas digitadas aqui: diretoria (quem edita o Faturamento) a da loja; gerente (e diretoria) a de cada vendedor.
 // Realizado: gravado pelo coletor do Microvix em metas/{mês}/realizado/{loja}, um documento por loja.
-import { exigir, db } from "./sessao.js?v=10";
+import { exigir, db } from "./sessao.js?v=11";
 import {
   doc, getDoc, getDocs, collection, query, where, orderBy, limit, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
@@ -236,7 +236,7 @@ function desenhar() {
   const rt = lojas[0] ? lojas[0].rt : ritmo(D.mes, [1, 1, 1, 1, 1, 1, 1]);
   $('sub').textContent = `${nomeMes(D.mes)} · ${nl}` + (D.atualizado ? ` · realizado atualizado em ${D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : '');
   kpis(lojas);
-  if (vista === 'lojas') vLojas(); else if (vista === 'vendedores') vVendedores(); else vHistorico();
+  if (vista === 'lojas') vLojas(); else if (vista === 'vendedores') vVendedores(); else if (vista === 'dia') vDia(); else vHistorico();
   $('nota').innerHTML = 'Realizado: vendas do Microvix nos setores Telefonia (Aparelhos), Acessórios e Tablet (Acessórios) e Inovare (Serviços), já com desconto e descontadas as devoluções, sem transferências. Atualiza de hora em hora. ' +
     'Projeção e "falta por dia" usam os dias em que cada loja costuma vender' + (rt.encerrado ? '.' : ` (hoje conta como dia restante).`) +
     ' Média/dia = realizado até ontem ÷ dias de venda já passados; Projeção R$ = realizado até ontem + média/dia × dias de venda restantes.' +
@@ -496,9 +496,47 @@ async function vHistorico() {
   } catch (e) { box.innerHTML = `<section class="cartao"><p class="vazio">Não foi possível ler o histórico: ${esc(e.message || e.code)}</p></section>`; }
 }
 
+// ---------- Dia a dia (meta do dia x realizado, loja por loja) ----------
+// Meta do dia = meta do mês da loja ÷ dias de venda do mês (dias da semana em que a loja costuma vender, sem feriados já passados).
+// Verde: bateu a meta do dia; vermelho: ficou abaixo. Hoje aparece sem cor (o dia ainda não fechou).
+const VERDE = 'rgb(198,239,206)', VERMELHO = 'rgb(255,199,206)';
+function vDia() {
+  const box = $('v-dia');
+  const lojas = lojasVisiveis().slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const realDia = (lj, d) => Object.values((lj.real.dias || {})[d] || {}).reduce((t, a) => t + (a[0] || 0) + (a[1] || 0) + (a[2] || 0), 0);
+  const vendeuAlguem = (d) => Object.values(D.L).some((lj) => realDia(lj, d) !== 0);
+  // Colunas: dias em que alguma loja vende; dia passado sem venda em nenhuma loja (feriado) sai.
+  const dias = diasDoMes(D.mes).filter((d) => lojas.some((lj) => lj.cal[semana(d)]) && (d >= HOJE || vendeuAlguem(d)));
+  if (!lojas.length || !dias.length) { box.innerHTML = '<section class="cartao"><p class="vazio">Sem dados para este mês.</p></section>'; return; }
+  const linhas = lojas.map((lj) => {
+    const mt = lj.meta ? (lj.meta.ap || 0) + (lj.meta.ac || 0) + (lj.meta.sv || 0) : 0;
+    const diasLoja = dias.filter((d) => lj.cal[semana(d)]);
+    const md = mt && diasLoja.length ? mt / diasLoja.length : 0;
+    const cel = dias.map((d) => { const vende = lj.cal[semana(d)]; const r = d > HOJE ? null : realDia(lj, d); return { d, m: vende ? md : 0, r, p: vende && md && r != null ? r / md : NaN }; });
+    const rt = cel.reduce((t, c) => t + (c.r || 0), 0);
+    return { lj, mt, cel, rt };
+  });
+  const tot = dias.map((d, i) => { const m = linhas.reduce((t, l) => t + l.cel[i].m, 0), r = d > HOJE ? null : linhas.reduce((t, l) => t + (l.cel[i].r || 0), 0); return { d, m, r, p: m && r != null ? r / m : NaN }; });
+  const mtT = linhas.reduce((t, l) => t + l.mt, 0), rtT = linhas.reduce((t, l) => t + l.rt, 0);
+  const cor = (c) => c.d >= HOJE || !Number.isFinite(c.p) ? '' : `background:${c.p >= 1 ? VERDE : VERMELHO}`;
+  const nomeDia = (d) => `${Number(d.slice(8))} <span class="mu" style="font-weight:400">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][semana(d)]}</span>`;
+  const celulas = (c) => c.m || c.r ? `<td class="g">${c.m ? num0(c.m) : '<span class="mu">—</span>'}</td><td style="${cor(c)}">${c.r == null ? '' : num0(c.r)}</td><td class="mu">${Number.isFinite(c.p) && c.r != null ? pct(c.p) : ''}</td>`
+    : '<td class="g mu">—</td><td></td><td></td>';
+  box.innerHTML = `<section class="cartao"><div class="topo-cartao"><div><h2>Meta do dia x realizado, por loja</h2>
+    <p class="ajuda">Meta do dia = meta do mês ÷ dias de venda da loja no mês. Verde: bateu a meta do dia; vermelho: ficou abaixo. Valores em R$ (Aparelhos + Acessórios + Serviços).</p></div></div>
+    <div class="tabela dia-a-dia"><table class="dia">
+    <thead><tr class="grupos"><th class="txt fixa" rowspan="2">Loja</th>${dias.map((d) => `<th class="g" colspan="3">${nomeDia(d)}</th>`).join('')}<th class="g" colspan="3">Total do mês</th></tr>
+    <tr class="cols">${dias.map(() => '<th class="g">Meta dia</th><th>Realizado</th><th>%</th>').join('')}<th class="g">Meta</th><th>Realizado</th><th>%</th></tr></thead>
+    <tbody>${linhas.map((l) => `<tr><td class="txt nome fixa" title="${esc(l.lj.nome)}">${esc(l.lj.nome)}</td>${l.cel.map(celulas).join('')}
+      <td class="g">${l.mt ? num0(l.mt) : '<span class="mu">sem meta</span>'}</td><td>${num0(l.rt)}</td><td class="pc" style="${l.mt ? `background:${l.rt >= l.mt ? VERDE : ''}` : ''}">${l.mt ? pct(l.rt / l.mt) : ''}</td></tr>`).join('')}</tbody>
+    <tfoot><tr class="total"><td class="txt fixa">Total</td>${tot.map(celulas).join('')}<td class="g">${num0(mtT)}</td><td>${num0(rtT)}</td><td>${mtT ? pct(rtT / mtT) : ''}</td></tr></tfoot>
+    </table></div></section>`;
+  const t = box.querySelector('table'); t.dataset.excelNome = 'Metas dia a dia ' + D.mes;
+}
+
 // ---------- início ----------
-if (['lojas', 'vendedores', 'historico'].includes(location.hash.slice(1))) vista = location.hash.slice(1);
-if (!DIRETORIA) vista = location.hash.slice(1) === 'historico' ? 'historico' : 'vendedores';
+if (['lojas', 'vendedores', 'dia', 'historico'].includes(location.hash.slice(1))) vista = location.hash.slice(1);
+if (!DIRETORIA && vista === 'lojas') vista = 'vendedores';
 if (!DIRETORIA && !MINHAS.length) aviso('Nenhuma loja liberada para o seu usuário. Fale com o administrador.');
 else {
   aviso('Carregando…');
