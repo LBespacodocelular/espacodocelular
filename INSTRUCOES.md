@@ -128,3 +128,11 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 
 - Mantenha os nomes dos campos acima: os cálculos do relatório (`dash.calc(...)` no `index.html`) dependem deles. Se o relatório ganhar campos novos, atualize juntos `index.html`, `dados.js` (lista `ESQUEMA`), este arquivo e o `PROMPT-GERAR-DADOS.md`.
 - Ao mudar `app.js`, `admin.js`, `dados.js`, `firebase-config.js` ou `auth.css`, aumente o `?v=N` nas importações/links para os navegadores não usarem a versão antiga em cache.
+
+## Atualização de 17/12/2026
+
+- **Cabeçalho fixo**: `sessao.js` mede a barra do topo e a faixa de filtros marcada com `data-fixo` e publica `--barra-h` e `--topo-h`. Filtros usam `top: var(--barra-h)`; caixas de tabela usam `max-height: calc(100vh - var(--topo-h) - 24px)` com `th` em `position: sticky` (Metas, Faturamento e Financeiro).
+- **Regra de venda**: tipo de transação vazio, A ou V (V = "Venda" na especificação da Linx, decisão de 17/12). Tablet conta como Acessórios em Metas.
+- **Descontos**: desconto por vendedor e alerta ordenados pelo % concedido.
+- **Exceções de alerta** (promoções com desconto manual): Firestore `faturamento/excecoes_alerta` (`json` = `{ itens: [{ id, cod, produto, ini, fim, lojas, motivo, limPct, por, em }] }`), histórico em `faturamento/excecoes_alerta/historico`. Cadastro em Faturamento > Alerta de descontos, só Editor Comercial/Geral. `limPct` vazio = nunca alerta; número = só alerta acima desse %. O coletor deve pular esses itens ao montar `_alertas`; `sessao.js` filtra de novo quando o item traz o código do produto.
+- **Metas**: projeção em % e R$, média diária, falta por dia e comparação com o mesmo período do mês anterior e do mesmo mês do ano anterior (`metas/{mês}/realizado` dos meses de comparação; sem dados aparece "sem dados" até o coletor carregar o histórico).

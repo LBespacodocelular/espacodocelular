@@ -6,7 +6,7 @@
 // ---------- 1) Transformação dos dados brutos do coletor ----------
 // Item: [empresa, identificador, documento, serie, clienteHash, vendedor, cod_produto, qtd, valor_total, desconto,
 //        preco_tabela_epoca, custo_unit, operacao, tipo_transacao, cancelado, excluido, soma_relatorio, natureza, hora, ordem]
-const ehVenda = (l) => l[12] === 'S' && (l[13] === '' || l[13] === 'A') && l[14] === 'N' && l[15] === 'N' && l[16] === 'S';
+const ehVenda = (l) => l[12] === 'S' && (l[13] === '' || l[13] === 'A' || l[13] === 'V') && l[14] === 'N' && l[15] === 'N' && l[16] === 'S';
 const ehDevolucao = (l) => l[12] === 'DS' && l[14] === 'N' && l[15] === 'N';
 const SETOR_MS = { TELEFONIA: 'Telefonia', 'ACESSÓRIOS': 'Acessórios', ACESSORIOS: 'Acessórios', ASSISTENCIA: 'Assistência', 'ASSISTÊNCIA': 'Assistência', TABLET: 'Tablet', GERAL: 'Geral', INOVARE: 'Inovare' };
 const limpa = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -123,7 +123,7 @@ const rot = (c, nomeEsc) => (typeof c === 'number' ? c + ' · ' : '') + nomeEsc;
 const kpiHtml = (arr) => arr.map(([r, v, d]) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
 
 let D = null, rotulo = '', fLoja = 'todas', fSetor = new Set(SETORES.map((s) => s[0])), fMotivo = null;
-let ordem = { k: 'liquido', d: -1 }, ordemOf = { k: 'vendas', d: -1 }, ordemDs = { k: 'desconto', d: -1 };
+let ordem = { k: 'liquido', d: -1 }, ordemOf = { k: 'vendas', d: -1 }, ordemDs = { k: 'pd', d: -1 };
 let tip;
 function dica(el, html) {
   el.addEventListener('mousemove', (e) => { tip.innerHTML = html; tip.style.display = 'block';
@@ -299,14 +299,33 @@ function descontos() {
   tv.querySelectorAll('th').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemDs = ordemDs.k === k ? { k, d: -ordemDs.d } : { k, d: (k === 'nome' || k === 'loja') ? 1 : -1 }; descontos(); }; });
 }
 
+// Exceções de alerta (promoções com desconto manual), cadastradas em Faturamento > Alerta de descontos.
+// Cada uma: { id, cod, produto, ini, fim, lojas: [códigos] (vazio = todas), motivo, limPct: null (sem limite) ou número }
+let EXC = [];
+function excecaoDe(l) {
+  return EXC.find((e) => String(e.cod) === String(l.cod) && l.dia >= e.ini && l.dia <= e.fim && (!e.lojas || !e.lojas.length || e.lojas.map(String).includes(String(l.loja_cod))));
+}
 function alerta() {
   const base = porLojaFiltro(D.linhas).filter((l) => l.setor === 'Telefonia');
   const limP = (+$('lim-pct').value || 0) / 100, limV = +$('lim-val').value || 0;
-  const top = base.filter((l) => l.desconto > 0 && l.tabela > 0 && (l.desconto / l.tabela >= limP || (limV > 0 && l.desconto >= limV))).sort((a, b) => b.desconto - a.desconto);
+  const acima = base.filter((l) => l.desconto > 0 && l.tabela > 0 && (l.desconto / l.tabela >= limP || (limV > 0 && l.desconto >= limV)));
+  const top = [], promo = [];
+  acima.forEach((l) => {
+    const e = excecaoDe(l); l._exc = null;
+    if (!e) { top.push(l); return; }
+    if (e.limPct != null && l.desconto / l.tabela >= e.limPct / 100) { l._exc = e; top.push(l); return; }   // passou até do limite da promoção
+    l._exc = e; promo.push(l);
+  });
+  const ordP = (a, b) => b.desconto / b.tabela - a.desconto / a.tabela || b.desconto - a.desconto;
+  top.sort(ordP); promo.sort(ordP);
   const varios = D.dias.length > 1;
-  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${top.length} ${top.length > 1 ? 'itens' : 'item'} para auditar</b> · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto</span>${document.getElementById('aviso-descontos') ? '<button type="button" class="btn" onclick="dispatchEvent(new Event(\'auditar-alertas\'));this.remove()">Marcar alertas de hoje como auditados</button>' : ''}</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
-    '<table><tr><th>Produto</th><th>Loja / vendedor</th><th class="num">Vendido</th><th class="num">Desconto</th></tr>' + top.slice(0, 200).map((l) => `<tr><td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 34))}</td><td>${esc(l.loja)}<br><span class="mu" style="font-size:12px">${esc(l.vendedor)} · nota ${esc(l.doc.split('-').slice(1).join('/'))}${varios ? ' · ' + dm(l.dia) : ''}</span></td><td class="num">${brl0(l.liquido)}</td><td class="num"><b>${brl0(l.desconto)}</b><br><span class="mu" style="font-size:12px">${pct(l.desconto / l.tabela)}</span></td></tr>`).join('') + '</table>';
+  const linha = (l, comExc) => `<tr><td>${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 34))}${l._exc && !comExc ? `<br><span class="mu" style="font-size:12px">acima até do limite da exceção "${esc(l._exc.motivo)}" (${l._exc.limPct}%)</span>` : ''}${comExc ? `<br><span class="selo-promo">${esc(l._exc.motivo)}</span>` : ''}</td><td>${esc(l.loja)}<br><span class="mu" style="font-size:12px">${esc(l.vendedor)} · nota ${esc(l.doc.split('-').slice(1).join('/'))}${varios ? ' · ' + dm(l.dia) : ''}</span></td><td class="num">${brl0(l.liquido)}</td><td class="num"><b>${pct(l.desconto / l.tabela)}</b><br><span class="mu" style="font-size:12px">${brl0(l.desconto)}</span></td></tr>`;
+  const cab = '<tr><th>Produto</th><th>Loja / vendedor</th><th class="num">Vendido</th><th class="num">Desconto</th></tr>';
+  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${top.length} ${top.length > 1 ? 'itens' : 'item'} para auditar</b> · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto · ordenado pelo % de desconto</span>${document.getElementById('aviso-descontos') ? '<button type="button" class="btn" onclick="dispatchEvent(new Event(\'auditar-alertas\'));this.remove()">Marcar alertas de hoje como auditados</button>' : ''}</p>` : '<div class="vazio">Nenhum desconto acima do limite.</div>') +
+    (top.length ? '<table>' + cab + top.slice(0, 200).map((l) => linha(l, false)).join('') + '</table>' : '') +
+    (promo.length ? `<details class="promo"><summary>${promo.length} ${promo.length > 1 ? 'itens' : 'item'} acima do limite dentro de exceção (promoção), sem alerta · ${brl(promo.reduce((a, l) => a + l.desconto, 0))} em desconto</summary><table>${cab}${promo.slice(0, 200).map((l) => linha(l, true)).join('')}</table></details>` : '');
 }
+function definirExcecoes(lista) { EXC = Array.isArray(lista) ? lista : []; if (D) alerta(); }
 
 function usados(g) {
   const base = porLojaFiltro(D.linhas), S = (a) => a.reduce((x, l) => x + l, 0);
@@ -403,5 +422,5 @@ function mostrar(dados, texto) {
   }
 }
 
-window.painelFat = { montar, mostrar };
+window.painelFat = { montar, mostrar, definirExcecoes };
 })();

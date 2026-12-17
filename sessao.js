@@ -49,6 +49,7 @@ export function montarBarra(s, ativa) {
   usu.append(em, sair);
   el.append(marca, nav, usu);
   vigiarInatividade();
+  medirTopo(el);
   if (s.ve.includes('faturamento')) avisarDescontos(el, nav);
   if (s.admin) contarPendentes().then((n) => {
     if (!n) return;
@@ -56,6 +57,21 @@ export function montarBarra(s, ativa) {
     const b = document.createElement('span'); b.className = 'barra-badge'; b.textContent = n; b.title = n + ' cadastro(s) aguardando aprovação';
     a.append(b);
   });
+}
+
+// Cabeçalho fixo: mede a barra do topo e a faixa de filtros de cada página (marcada com data-fixo)
+// e publica as alturas em --barra-h e --topo-h, usadas para prender filtros e títulos das tabelas ao rolar.
+function medirTopo(barra) {
+  if (medirTopo.ok) return; medirTopo.ok = true;
+  const raiz = document.documentElement.style;
+  const medir = () => {
+    const b = barra.offsetHeight || 0, f = document.querySelector('[data-fixo]');
+    raiz.setProperty('--barra-h', b + 'px');
+    raiz.setProperty('--topo-h', (b + (f ? f.offsetHeight : 0)) + 'px');
+  };
+  medir();
+  if (window.ResizeObserver) { const ro = new ResizeObserver(medir); ro.observe(barra); const f = document.querySelector('[data-fixo]'); if (f) ro.observe(f); }
+  addEventListener('resize', medir);
 }
 
 // Sai sozinho depois de 60 minutos sem uso (mouse, teclado, toque ou rolagem).
@@ -84,7 +100,13 @@ async function avisarDescontos(barra, nav) {
     if (a.dia !== hojeSP() || !a.itens || !a.itens.length) return;
     let vistos = {}; try { vistos = JSON.parse(localStorage.getItem('alertasVistos') || '{}'); } catch (e) { /* sem armazenamento */ }
     Object.keys(vistos).forEach((k) => { if (!k.startsWith(a.dia + '|')) delete vistos[k]; });   // guarda só os de hoje
-    const novos = a.itens.filter((i) => !vistos[a.dia + '|' + i.id]);
+    // Exceções de alerta (promoções): o coletor já deve pulá-las; aqui é uma segunda barreira, quando o item traz o produto.
+    let exc = [];
+    try { const e = await getDoc(doc(db, 'faturamento', 'excecoes_alerta')); if (e.exists()) exc = JSON.parse(e.data().json).itens || []; } catch (e) { /* sem exceções */ }
+    const naExcecao = (i) => { const cod = i.cod != null ? i.cod : i.produto_cod, loja = i.emp != null ? i.emp : i.loja_cod; if (cod == null) return false;
+      return exc.some((e) => String(e.cod) === String(cod) && a.dia >= e.ini && a.dia <= e.fim && (!e.lojas || !e.lojas.length || loja == null || e.lojas.map(String).includes(String(loja)))
+        && (e.limPct == null || (Number(i.pct) || 0) < e.limPct)); };
+    const novos = a.itens.filter((i) => !vistos[a.dia + '|' + i.id] && !naExcecao(i));
     if (!novos.length) return;
     const link = nav.querySelector('[data-link="faturamento"]');
     const selo = document.createElement('span'); selo.className = 'barra-badge'; selo.textContent = '⚠ ' + novos.length;

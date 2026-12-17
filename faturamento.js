@@ -1,6 +1,6 @@
 // Página Faturamento: confere o acesso, lê os dados do coletor (Microvix) no Firestore e desenha o painel.
-import { exigir, db } from "./sessao.js?v=7";
-import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { exigir, db } from "./sessao.js?v=8";
+import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:faturamento', 'faturamento');
 document.body.classList.add('mostra-pagina');
@@ -103,6 +103,62 @@ const CONFIG = doc(db, ...CAMINHO, '_config');
     };
   }
 })();
+// ---------- Exceções de alerta de desconto (promoções) ----------
+// Documento faturamento/excecoes_alerta: { json: '{"itens":[...]}' }. Cada exceção: { id, cod, produto, ini, fim, lojas, motivo, limPct, por, em }.
+const EXC_DOC = doc(db, 'faturamento', 'excecoes_alerta');
+let EXC = [];
+const escH = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nomeL = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, '').toLowerCase().replace(/(^|[\s(/-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Sc|Rs|Pr|Adm)\b/g, (x) => x.toUpperCase());
+async function lerExcecoes() {
+  await cadastros().catch(() => {});
+  try { const s = await getDoc(EXC_DOC); EXC = s.exists() ? (JSON.parse(s.data().json).itens || []) : []; } catch (e) { EXC = []; }
+  window.painelFat.definirExcecoes(EXC);
+  desenharExcecoes();
+}
+function desenharExcecoes() {
+  const pode = ses && ses.edita.includes('faturamento');
+  const lojas = (cad && cad.l) || {};
+  const ord = [...EXC].sort((a, b) => (b.fim >= hoje) - (a.fim >= hoje) || b.ini.localeCompare(a.ini));
+  $('exc-lista').innerHTML = ord.length ? ord.map((e) => `<div class="exc-item${e.fim < hoje ? ' passada' : ''}"><div><b>${escH(e.motivo)}</b> · ${escH(e.produto || e.cod)}<br>
+      <span class="mu">${br(e.ini)}${e.fim !== e.ini ? ' a ' + br(e.fim) : ''} · ${e.lojas && e.lojas.length ? e.lojas.map((c) => escH(nomeL(lojas[c] || 'Loja ' + c))).join(', ') : 'todas as lojas'} · ${e.limPct == null ? 'sem limite' : 'limite de ' + e.limPct + '%'}${e.fim < hoje ? ' · encerrada' : ''} · por ${escH(e.por || '')}</span></div>
+      ${pode ? `<button type="button" class="btn" data-exc-x="${escH(e.id)}">Excluir</button>` : ''}</div>`).join('') : '<div class="vazio">Nenhuma exceção cadastrada.</div>';
+  $('exc-lista').querySelectorAll('[data-exc-x]').forEach((b) => { b.onclick = async () => { b.disabled = true; await gravarExcecoes(EXC.filter((e) => e.id !== b.dataset.excX), 'excluiu', EXC.find((e) => e.id === b.dataset.excX)); }; });
+}
+async function gravarExcecoes(lista, acao, item) {
+  try {
+    await setDoc(EXC_DOC, { json: JSON.stringify({ itens: lista }), atualizadoEm: serverTimestamp(), atualizadoPor: ses.user.email });
+    addDoc(collection(db, 'faturamento', 'excecoes_alerta', 'historico'), { quem: ses.user.email, quando: serverTimestamp(), acao, item: JSON.stringify(item || {}) }).catch(() => {});
+    EXC = lista; window.painelFat.definirExcecoes(EXC); desenharExcecoes(); return true;
+  } catch (e) { $('exc-msg').textContent = 'Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message); return false; }
+}
+async function prepararFormExcecao() {
+  if (!(ses && ses.edita.includes('faturamento'))) return;
+  const c = await cadastros(), f = $('exc-form');
+  const prods = Object.entries(c.p || {}).filter(([, p]) => /TELEFONIA|TABLET/i.test(String(p[1] || ''))).map(([k, p]) => [k, String(p[0] || '').replace(/\s+/g, ' ').trim()]).sort((a, b) => a[1].localeCompare(b[1]));
+  $('exc-prods').innerHTML = prods.map(([k, n]) => `<option value="${escH(k + ' · ' + n)}">`).join('');
+  const lojas = Object.entries(c.l || {}).sort((a, b) => Number(a[0]) - Number(b[0]));
+  $('exc-lojas').innerHTML = lojas.map(([k, n]) => `<label class="ck"><input type="checkbox" value="${escH(k)}"> ${escH(nomeL(n))}</label>`).join('');
+  $('exc-todas').onchange = () => { $('exc-lojas').hidden = $('exc-todas').checked; };
+  $('exc-tipo').onchange = () => { $('exc-pct-box').hidden = $('exc-tipo').value !== 'pct'; };
+  $('exc-ini').value = hoje; $('exc-fim').value = hoje;
+  f.hidden = false;
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const txt = $('exc-prod').value.trim(), cod = (txt.match(/^(\d+)/) || [])[1];
+    const prod = cod && c.p[cod] ? String(c.p[cod][0]).replace(/\s+/g, ' ').trim() : '';
+    if (!prod) { $('exc-msg').textContent = 'Escolha o produto da lista (comece a digitar o nome ou o código).'; return; }
+    let ini = $('exc-ini').value, fim = $('exc-fim').value; if (ini > fim) [ini, fim] = [fim, ini];
+    const lojasSel = $('exc-todas').checked ? [] : [...$('exc-lojas').querySelectorAll('input:checked')].map((i) => i.value);
+    if (!$('exc-todas').checked && !lojasSel.length) { $('exc-msg').textContent = 'Marque ao menos uma loja ou "Todas as lojas".'; return; }
+    const limPct = $('exc-tipo').value === 'pct' ? Number($('exc-pct').value) : null;
+    if (limPct != null && !(limPct >= 0 && limPct <= 100)) { $('exc-msg').textContent = 'Confira o limite em %.'; return; }
+    const item = { id: Date.now().toString(36), cod, produto: prod, ini, fim, lojas: lojasSel, motivo: $('exc-motivo').value.trim(), limPct, por: ses.user.email, em: new Date().toISOString() };
+    $('exc-msg').textContent = 'Salvando…';
+    if (await gravarExcecoes([...EXC, item], 'criou', item)) { $('exc-msg').textContent = 'Exceção salva.'; $('exc-prod').value = ''; $('exc-motivo').value = ''; }
+  };
+}
+lerExcecoes(); prepararFormExcecao();
+
 $('f-periodo').onchange = carregar;
 $('f-dia').onchange = carregar;
 carregar();

@@ -45,10 +45,10 @@
 #fat .lin .trilho span{height:100%;display:block}#fat .lin .trilho span:last-child{border-radius:0 4px 4px 0}
 #fat .lin:hover .n{font-weight:600}#fat .lin.clic{cursor:pointer}
 #fat table{width:100%;border-collapse:collapse;font-size:14px}
-#fat th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px;cursor:pointer;white-space:nowrap}
+#fat th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px;cursor:pointer;white-space:nowrap;position:sticky;top:0;background:var(--panel);z-index:1}
 #fat td{padding:7px 8px;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums}
 #fat td.num,#fat th.num{text-align:right}
-#fat .tabela{max-height:420px;overflow:auto}
+#fat .tabela{max-height:calc(100vh - var(--topo-h,110px) - 24px)!important;min-height:200px;overflow:auto}
 #fat .vazio{color:var(--muted);font-size:14px;padding:10px 0}
 #fat .nota{color:var(--muted);font-size:12px;margin-top:8px}
 #fat .oferta-topo{display:flex;gap:22px;flex-wrap:wrap;margin:4px 0 12px}
@@ -70,11 +70,24 @@
 @media (prefers-color-scheme:dark){.tip{background:#2c2b28;color:#f1f0ec;border-color:#4a4945;box-shadow:0 4px 16px rgba(0,0,0,.5)}}
 #fat .chip.todos{font-weight:600}#fat .periodo-sep{color:var(--muted);font-size:14px}
 #fat .trilha{margin:-6px 0 16px;font-size:14px;color:var(--muted)}#fat .trilha a{color:var(--s1);text-decoration:none}#fat .trilha a:hover{text-decoration:underline}
-#fat .barra-filtros{position:sticky;top:0;z-index:4;background:var(--color-bg);padding:8px 0;margin-bottom:10px}
+#fat .barra-filtros{position:sticky;top:var(--barra-h,0px);z-index:4;background:var(--color-bg);padding:8px 0;margin-bottom:10px}
 #fat .rel-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:16px}
 #fat .rel-cards a{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--fg);text-decoration:none}
 #fat .rel-cards a:hover{border-color:var(--s1)}#fat .rel-cards span{color:var(--muted);font-size:13px}
 #fat-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+#fat .selo-promo{display:inline-block;font-size:11px;border-radius:999px;padding:1px 8px;background:#e6f4ea;color:#1e6b3a;margin-top:2px}
+@media (prefers-color-scheme:dark){#fat .selo-promo{background:#1d3a27;color:#8fd3a6}}
+#fat details.promo{margin-top:12px;font-size:14px}#fat details.promo summary{cursor:pointer;color:var(--muted);margin-bottom:6px}
+#fat .exc-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+#fat .exc-form label{display:flex;flex-direction:column;gap:4px;color:var(--muted)}
+#fat .exc-form .larga{grid-column:1/-1}
+#fat .exc-form input,#fat .exc-form select{font:inherit;font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+#fat .exc-form fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0}#fat .exc-form legend{color:var(--muted);padding:0 4px}
+#fat .exc-form label.ck{flex-direction:row;align-items:center;gap:6px;color:var(--fg)}
+#fat .exc-lojas{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px;margin-top:6px}
+#fat .exc-item{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--grid);font-size:14px}
+#fat .exc-item .mu{font-size:12px}#fat .exc-item.passada{opacity:.55}
+@media (max-width:700px){#fat .exc-form{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -86,7 +99,7 @@
 <div class="previa" id="previa" hidden><b>Prévia para aprovação.</b> Dados reais do Microvix, atualizados automaticamente. Esta página ainda não aparece no menu.</div>
 <h1>Faturamento</h1>
 <p class="sub" id="sub">Carregando…</p>
-<div class="filtros barra-filtros">
+<div class="filtros barra-filtros" data-fixo>
   <select id="f-periodo" aria-label="Período">
     <option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7">Últimos 7 dias</option>
     <option value="mes">Mês atual</option><option value="dia">Escolher um dia…</option><option value="periodo">Escolher período…</option>
@@ -190,6 +203,20 @@
       <input id="lim-pct" class="lim" type="number" min="0" max="100" step="1" value="15"> % ou de R$ <input id="lim-val" class="lim" type="number" min="0" step="10" value="250"> <span class="mu" style="font-size:12px">(R$ 0 = só pelo percentual)</span>
       <button type="button" class="chip" id="lim-salvar" hidden>Salvar como limite do aviso</button><span class="mu" id="lim-msg" style="font-size:13px"></span></div>
     <div id="ds-top" class="tabela" style="max-height:none"></div></section>
+  <section class="cartao" id="exc-box"><h2>Exceções de alerta (promoções)</h2>
+    <p class="ajuda">Produto em promoção com desconto dado manualmente: dentro do período e das lojas escolhidos, a venda não gera alerta e aparece como "promoção". Com um limite próprio, só alerta se passar desse limite.</p>
+    <div id="exc-lista"></div>
+    <form id="exc-form" class="exc-form" hidden>
+      <label class="larga">Produto (código ou nome)<input id="exc-prod" list="exc-prods" placeholder="Digite para buscar" autocomplete="off" required><datalist id="exc-prods"></datalist></label>
+      <label>De<input type="date" id="exc-ini" required></label>
+      <label>Até<input type="date" id="exc-fim" required></label>
+      <label>Limite na promoção<select id="exc-tipo"><option value="">Sem limite (nunca alerta)</option><option value="pct">Novo limite em %</option></select></label>
+      <label id="exc-pct-box" hidden>Novo limite (%)<input type="number" id="exc-pct" min="0" max="100" step="1" value="30"></label>
+      <label class="larga">Motivo<input id="exc-motivo" maxlength="80" placeholder="Ex.: Promoção 15/12" required></label>
+      <fieldset class="larga"><legend>Lojas</legend><label class="ck"><input type="checkbox" id="exc-todas" checked> Todas as lojas</label><div id="exc-lojas" class="exc-lojas" hidden></div></fieldset>
+      <div class="larga"><button type="submit" class="btn btn-primario">Salvar exceção</button> <span class="mu" id="exc-msg" style="font-size:13px"></span></div>
+    </form>
+  </section>
 </div>
 
 <div data-v="usados" hidden>
@@ -213,7 +240,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=11"></script>
-<script type="module" src="faturamento.js?v=10"></script>
+<script src="faturamento-painel.js?v=12"></script>
+<script type="module" src="faturamento.js?v=11"></script>
 </body>
 </html>

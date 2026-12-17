@@ -7,7 +7,7 @@ import {
 import {
   getFirestore, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=7";
+import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=8";
 import { AREAS } from "./perfis.js?v=6";
 import { lerMeta as lerMetaArea } from "./dados.js?v=5";
 

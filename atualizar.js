@@ -1,5 +1,5 @@
 // Página "Atualizar dados": só para editores, e só nas áreas do perfil.
-import { exigir, db } from "./sessao.js?v=7";
+import { exigir, db } from "./sessao.js?v=8";
 import { AREAS } from "./perfis.js?v=6";
 import { validarDados, gravarRelatorio, lerMeta, lerRelatorio, gravarSaldosDia } from "./dados.js?v=6";
 import { lerSaldosXlsx } from "./saldos-xlsx.js?v=1";

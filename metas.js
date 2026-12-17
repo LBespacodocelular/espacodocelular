@@ -1,7 +1,7 @@
-// Página Metas: meta x realizado por loja e por vendedor (Aparelhos = Telefonia, Acessórios, Serviços = Inovare).
+// Página Metas: meta x realizado por loja e por vendedor (Aparelhos = Telefonia, Acessórios = Acessórios + Tablet, Serviços = Inovare).
 // Metas digitadas aqui: diretoria (quem edita o Faturamento) a da loja; gerente (e diretoria) a de cada vendedor.
 // Realizado: gravado pelo coletor do Microvix em metas/{mês}/realizado/{loja}, um documento por loja.
-import { exigir, db } from "./sessao.js?v=7";
+import { exigir, db } from "./sessao.js?v=8";
 import {
   doc, getDoc, getDocs, collection, query, where, orderBy, limit, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
@@ -81,9 +81,9 @@ async function lerColecao(mes, nome) {
 
 let D = null;            // dados do mês em tela
 async function carregar(mes) {
-  const ant = somaMes(mes, -1);
-  const [lojas, vend, real, realAnt] = await Promise.all([lerColecao(mes, 'lojas'), lerColecao(mes, 'vendedores'), lerColecao(mes, 'realizado'),
-    lerColecao(ant, 'realizado').catch(() => ({}))]);
+  const ant = somaMes(mes, -1), anoAnt = somaMes(mes, -12);
+  const [lojas, vend, real, realAnt, realAno] = await Promise.all([lerColecao(mes, 'lojas'), lerColecao(mes, 'vendedores'), lerColecao(mes, 'realizado'),
+    lerColecao(ant, 'realizado').catch(() => ({})), lerColecao(anoAnt, 'realizado').catch(() => ({}))]);
   // cadastro de vendedores para meses sem realizado ainda (mês seguinte): usa o do mês atual
   let cadExtra = {};
   if (mes > MES_ATUAL) { const ra = await lerColecao(MES_ATUAL, 'realizado').catch(() => ({})); Object.keys(ra).forEach((k) => { cadExtra[k] = ra[k].cadastro || {}; }); }
@@ -93,11 +93,11 @@ async function carregar(mes) {
   cods.forEach((k) => {
     const nome = nomeLoja((real[k] && real[k].nome) || (lojas[k] && lojas[k].nome) || (realAnt[k] && realAnt[k].nome) || ('Loja ' + k));
     L[k] = { cod: k, nome, meta: lojas[k] || null, vend: (vend[k] && vend[k].itens) || null, vendMeta: vend[k] || null,
-      real: real[k] || { dias: {}, nomes: {}, cadastro: cadExtra[k] || {} }, realAnt: realAnt[k] || { dias: {} } };
+      real: real[k] || { dias: {}, nomes: {}, cadastro: cadExtra[k] || {} }, realAnt: realAnt[k] || { dias: {} }, realAno: realAno[k] || { dias: {} } };
   });
   let atualizado = null;
   Object.values(real).forEach((r) => { const t = r._em && r._em.toDate ? r._em.toDate() : null; if (t && (!atualizado || t > atualizado)) atualizado = t; });
-  D = { mes, L, atualizado };
+  D = { mes, L, atualizado, temAnt: Object.keys(realAnt).length > 0, temAno: Object.keys(realAno).length > 0 };
   calcular();
 }
 
@@ -147,7 +147,35 @@ function linha(meta, s, rt) {
   };
   for (let i = 0; i < 3; i++) { const c = calc(m[i], s.t[i], s.ate[i]); o.p.push(c.p); o.proj.push(c.pp); o.falta.push(c.falta); }
   const c = calc(tot(m), tot(s.t), tot(s.ate));
-  Object.assign(o, { mt: tot(m), rt: tot(s.t), pt: c.p, projV: c.proj, projP: c.pp, faltaT: c.falta });
+  const media = rt.futuro || !rt.passados ? NaN : tot(s.ate) / rt.passados;
+  Object.assign(o, { mt: tot(m), rt: tot(s.t), pt: c.p, projV: c.proj, projP: c.pp, faltaT: c.falta, media });
+  return o;
+}
+// Comparação com o mesmo período do mês anterior e do mesmo mês do ano anterior.
+// Mês em andamento: do dia 1 até ontem nos três meses. Mês encerrado: o mês inteiro.
+function limiteComparacao(mes) {
+  if (mes > MES_ATUAL) return 0;
+  return mes < MES_ATUAL ? 31 : Number(HOJE.slice(8)) - 1;
+}
+function somaAte(real, cod, mesRef, n) {
+  if (!n) return 0;
+  const lim = mesRef + '-' + String(Math.min(n, diasDoMes(mesRef).length)).padStart(2, '0');
+  let t = 0;
+  Object.keys((real && real.dias) || {}).forEach((d) => {
+    if (d > lim) return;
+    const x = real.dias[d];
+    (cod == null ? Object.values(x) : [x[cod]]).forEach((a) => { if (a) t += a[0] + a[1] + a[2]; });
+  });
+  return r2(t);
+}
+function comparar(lj, cod) {
+  const n = limiteComparacao(D.mes);
+  return { n, atual: somaAte(lj.real, cod, D.mes, n), mes: somaAte(lj.realAnt, cod, somaMes(D.mes, -1), n), ano: somaAte(lj.realAno, cod, somaMes(D.mes, -12), n) };
+}
+function variacoes(o, c) {
+  o.cmp = c;
+  o.vm = D.temAnt && c.n && c.mes > 0 ? c.atual / c.mes - 1 : NaN;
+  o.va = D.temAno && c.n && c.ano > 0 ? c.atual / c.ano - 1 : NaN;
   return o;
 }
 
@@ -158,12 +186,12 @@ function calcular() {
   Object.values(L).forEach((lj) => {
     lj.cal = calendario(lj, inicio);
     lj.rt = ritmo(mes, lj.cal);
-    lj.res = linha(lj.meta || {}, somaReal(lj), lj.rt);
+    lj.res = variacoes(linha(lj.meta || {}, somaReal(lj), lj.rt), comparar(lj, null));
     // vendedores: os da lista + quem vendeu e não está na lista
     const lista = (lj.vend || []).map((v) => Object.assign({}, v));
     const naLista = new Set(lista.map((v) => v.cod));
     Object.keys(lj.real.nomes || {}).forEach((c) => { if (!naLista.has(c)) lista.push({ cod: c, nome: titulo(lj.real.nomes[c]), cargo: '', ap: 0, ac: 0, sv: 0, fora: true }); });
-    lj.vs = lista.map((v) => Object.assign(v, { res: linha(v, somaReal(lj, v.cod), lj.rt), temMeta: (v.ap || 0) + (v.ac || 0) + (v.sv || 0) > 0 }))
+    lj.vs = lista.map((v) => Object.assign(v, { res: variacoes(linha(v, somaReal(lj, v.cod), lj.rt), comparar(lj, v.cod)), temMeta: (v.ap || 0) + (v.ac || 0) + (v.sv || 0) > 0 }))
       .filter((v) => !v.fora || v.res.rt);
     // soma das metas dos vendedores x meta da loja
     const sm = [0, 0, 0]; (lj.vend || []).forEach((v) => { sm[0] += v.ap || 0; sm[1] += v.ac || 0; sm[2] += v.sv || 0; });
@@ -208,8 +236,10 @@ function desenhar() {
   $('sub').textContent = `${nomeMes(D.mes)} · ${nl}` + (D.atualizado ? ` · realizado atualizado em ${D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : '');
   kpis(lojas);
   if (vista === 'lojas') vLojas(); else if (vista === 'vendedores') vVendedores(); else vHistorico();
-  $('nota').innerHTML = 'Realizado: vendas do Microvix nos setores Telefonia (Aparelhos), Acessórios e Inovare (Serviços), já com desconto e descontadas as devoluções, sem transferências. Atualiza de hora em hora. ' +
+  $('nota').innerHTML = 'Realizado: vendas do Microvix nos setores Telefonia (Aparelhos), Acessórios e Tablet (Acessórios) e Inovare (Serviços), já com desconto e descontadas as devoluções, sem transferências. Atualiza de hora em hora. ' +
     'Projeção e "falta por dia" usam os dias em que cada loja costuma vender' + (rt.encerrado ? '.' : ` (hoje conta como dia restante).`) +
+    ' Média/dia = realizado até ontem ÷ dias de venda já passados; Projeção R$ = realizado até ontem + média/dia × dias de venda restantes.' +
+    ' Comparação: realizado do dia 1 até ontem contra o mesmo intervalo do mês anterior e do mesmo mês do ano anterior (mês encerrado: mês inteiro). Passe o mouse para ver os valores.' +
     ' As cores comparam os itens da mesma coluna: vermelho para o menor %, amarelo para o do meio, verde para o maior.';
 }
 
@@ -225,23 +255,36 @@ function kpis(lojas) {
     ['Projeção do mês', fut ? '—' : (mt ? pct(proj / mt) : brl0(proj)), fut ? '' : `${brl0(proj)} mantendo o ritmo`],
     ['Falta vender por dia', enc || fut ? '—' : brl0(falta), enc || fut ? '' : `para bater a meta (${lojas.length === 1 ? lojas[0].rt.restantes + ' dias de venda restantes' : 'soma das lojas'})`],
   ];
+  const media = s((l) => Number.isFinite(l.res.media) ? l.res.media : 0);
+  if (!fut) k[1][2] = (enc ? 'mês encerrado' : 'até agora') + (media ? ` · média ${brl0(media)}/dia` : '');
+  const n = limiteComparacao(D.mes), at = s((l) => l.res.cmp.atual), cm = s((l) => l.res.cmp.mes), ca = s((l) => l.res.cmp.ano);
+  const vv = (a, b, tem) => tem && n && b > 0 ? varTxt(a / b - 1) : '<span class="mu" style="font-size:15px">sem dados</span>';
+  k.push(['Comparação', `<span style="font-size:17px">Mês ${vv(at, cm, D.temAnt)}</span>`, n ? `Ano ${D.temAno && ca > 0 ? varTxt(at / ca - 1) : 'sem dados'} · ${D.mes < MES_ATUAL ? 'mês inteiro' : 'dias 1 a ' + n}` : 'disponível a partir do dia 2']);
   $('kpis').innerHTML = k.map(([r, v, d]) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
 }
 
 // Cabeçalho comum das tabelas de resultado
+const COLS_FIM = [['pp', 'Projeção %', 'g'], ['pr', 'Projeção R$'], ['md', 'Média/dia'], ['fd', 'Falta/dia'], ['vm', 'x mês ant.', 'g'], ['va', 'x ano ant.']];
 function cabecalho(prefixo) {
   const g = GRUPOS.map(([, n]) => `<th class="g" colspan="3">${n}</th>`).join('');
-  const c = [...GRUPOS.map(([k]) => [[k + 'm', 'Meta'], [k + 'r', 'Realizado'], [k + 'p', '%']]).flat(), ['mt', 'Meta'], ['rt', 'Realizado'], ['pt', '%'], ['pp', 'Projeção'], ['fd', 'Falta/dia']];
-  return `<thead><tr class="grupos"><th colspan="${prefixo.length}"></th>${g}<th class="g" colspan="3">Total</th><th class="g" colspan="2">Ritmo</th></tr>
-    <tr class="cols">${prefixo.map(([k, n]) => `<th class="txt" data-k="${k}">${n}</th>`).join('')}${c.map(([k, n], i) => `<th class="${i % 3 === 0 || i === 12 ? 'g' : ''}" data-k="${k}">${n}</th>`).join('')}</tr></thead>`;
+  const c = [...GRUPOS.map(([k]) => [[k + 'm', 'Meta', 'g'], [k + 'r', 'Realizado'], [k + 'p', '%']]).flat(), ['mt', 'Meta', 'g'], ['rt', 'Realizado'], ['pt', '%'], ...COLS_FIM];
+  const n = limiteComparacao(D.mes), per = n ? (D.mes < MES_ATUAL ? 'mês inteiro' : `dias 1 a ${n}`) : '';
+  return `<thead><tr class="grupos"><th colspan="${prefixo.length}"></th>${g}<th class="g" colspan="3">Total</th><th class="g" colspan="4">Ritmo</th><th class="g" colspan="2" title="Variação do realizado no mesmo período (${per})">Comparação${per ? ` <span class="mu" style="font-weight:400">(${per})</span>` : ''}</th></tr>
+    <tr class="cols">${prefixo.map(([k, n]) => `<th class="txt" data-k="${k}">${n}</th>`).join('')}${c.map(([k, n, cl]) => `<th class="${cl || ''}" data-k="${k}">${n}</th>`).join('')}</tr></thead>`;
 }
-const valor = (r, k) => ({ apm: r.m[0], apr: r.r[0], app: r.p[0], acm: r.m[1], acr: r.r[1], acp: r.p[1], svm: r.m[2], svr: r.r[2], svp: r.p[2], mt: r.mt, rt: r.rt, pt: r.pt, pp: r.projP, fd: r.faltaT }[k]);
+const valor = (r, k) => ({ apm: r.m[0], apr: r.r[0], app: r.p[0], acm: r.m[1], acr: r.r[1], acp: r.p[1], svm: r.m[2], svr: r.r[2], svp: r.p[2], mt: r.mt, rt: r.rt, pt: r.pt, pp: r.projP,
+  pr: r.projV, md: r.media, fd: r.faltaT, vm: r.vm, va: r.va }[k]);
+const varTxt = (v) => Number.isFinite(v) ? `<span class="${v >= 0 ? 'ok' : 'ruim'}">${v >= 0 ? '▲' : '▼'} ${pct(Math.abs(v))}</span>` : '—';
 function celulas(r, cores) {
-  const td = (v, cls) => `<td class="${cls || ''}">${v}</td>`;
+  const td = (v, cls, t) => `<td class="${cls || ''}"${t ? ` title="${esc(t)}"` : ''}>${v}</td>`;
   const tdp = (v, k, g) => { const c = cores[k] ? cores[k](v) : ''; return `<td class="${(c ? 'pc ' : '') + (g || '')}"${c ? ` style="background:${c}"` : ''}>${pct(v)}</td>`; };
   let h = '';
   GRUPOS.forEach(([k], i) => { h += td(r.m[i] ? num0(r.m[i]) : '—', 'g') + td(num0(r.r[i])) + tdp(r.p[i], k + 'p'); });
-  h += td(r.mt ? num0(r.mt) : '—', 'g') + td(num0(r.rt)) + tdp(r.pt, 'pt') + tdp(r.projP, 'pp', 'g') + td(r.faltaT ? num0(r.faltaT) : '—');
+  const c = r.cmp || {};
+  h += td(r.mt ? num0(r.mt) : '—', 'g') + td(num0(r.rt)) + tdp(r.pt, 'pt') + tdp(r.projP, 'pp', 'g') + td(Number.isFinite(r.projV) ? num0(r.projV) : '—')
+    + td(Number.isFinite(r.media) ? num0(r.media) : '—') + td(r.faltaT ? num0(r.faltaT) : '—')
+    + td(varTxt(r.vm), 'g', c.n ? `Período atual ${brl0(c.atual)} · mês anterior ${D.temAnt ? brl0(c.mes) : 'sem dados'}` : '')
+    + td(varTxt(r.va), '', c.n ? `Período atual ${brl0(c.atual)} · ano anterior ${D.temAno ? brl0(c.ano) : 'sem dados'}` : '');
   return h;
 }
 function coresDe(linhas) {
@@ -277,6 +320,9 @@ function vLojas() {
   tot.p = tot.m.map((m, i) => m ? tot.r[i] / m : NaN); tot.pt = tot.mt ? tot.rt / tot.mt : NaN;
   tot.projV = comMeta.reduce((a, l) => a + (Number.isFinite(l.res.projV) ? l.res.projV : 0), 0); tot.projP = tot.mt && D.mes <= MES_ATUAL ? tot.projV / tot.mt : NaN;
   tot.faltaT = comMeta.reduce((a, l) => a + l.res.faltaT, 0);
+  const sm = (f) => comMeta.reduce((a, l) => a + (Number.isFinite(f(l)) ? f(l) : 0), 0);
+  tot.media = D.mes > MES_ATUAL ? NaN : sm((l) => l.res.media);
+  variacoes(tot, { n: limiteComparacao(D.mes), atual: sm((l) => l.res.cmp.atual), mes: sm((l) => l.res.cmp.mes), ano: sm((l) => l.res.cmp.ano) });
   const linhas = comMeta.map((l) => `<tr class="clic" data-l="${l.cod}"><td class="txt nome">${esc(l.nome)}${l.naoBate ? ' <span title="A soma das metas dos vendedores não bate com a meta da loja">⚠</span>' : ''}</td><td class="txt nome mu">${esc((l.meta && l.meta.gerente) || '')}</td>${celulas(l.res, cores)}</tr>`).join('');
   box.innerHTML = `<section class="cartao"><div class="topo-cartao"><div><h2>Meta x realizado por loja</h2><p class="ajuda">Clique numa loja para ver os vendedores. Clique no título de uma coluna para ordenar.</p></div>
     ${EDITA_LOJA && D.mes >= MES_ATUAL ? '<button class="btn" id="ed-lojas" type="button">Editar metas das lojas</button>' : ''}</div>

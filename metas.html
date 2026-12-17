@@ -16,20 +16,20 @@
 #mt .previa{background:#fff6d6;color:#5a4500;border:1px solid #f0d77a;border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:14px}
 @media (prefers-color-scheme:dark){#mt .previa{background:#3a3112;color:#f3dc8a;border-color:#6b5a1d}}
 #mt h1{font-size:28px;margin:0 0 2px}#mt .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
-#mt .filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;position:sticky;top:0;z-index:4;background:var(--color-bg);padding:8px 0}
+#mt .filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;position:sticky;top:var(--barra-h,0px);z-index:4;background:var(--color-bg);padding:8px 0}
 #mt select,#mt input[type=text]{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
 #mt .abas{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
 #mt .abas button{font:inherit;font-size:14px;border:0;background:none;color:var(--muted);padding:7px 14px;cursor:pointer}
 #mt .abas button[aria-selected=true]{background:var(--marca);color:#fff;font-weight:600}
-#mt .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
-@media (max-width:900px){#mt .kpis{grid-template-columns:repeat(2,1fr)}}
+#mt .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+@media (max-width:1100px){#mt .kpis{grid-template-columns:repeat(3,1fr)}}@media (max-width:700px){#mt .kpis{grid-template-columns:repeat(2,1fr)}}
 #mt .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 #mt .kpi .r{color:var(--muted);font-size:13px}#mt .kpi .v{font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #mt .kpi .d{color:var(--muted);font-size:12px;margin-top:2px}
 #mt .cartao{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
 #mt .cartao h2{font-size:17px;margin:0 0 2px}#mt .cartao .ajuda{color:var(--muted);font-size:13px;margin:0 0 10px}
 #mt .topo-cartao{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
-#mt .tabela{overflow:auto;max-height:72vh}
+#mt .tabela{overflow:auto;max-height:calc(100vh - var(--topo-h,110px) - 24px);min-height:240px}
 #mt table{width:100%;border-collapse:collapse;font-size:13px}
 #mt th{text-align:right;color:var(--muted);font-weight:600;font-size:12px;border-bottom:1px solid var(--line);padding:6px 7px;white-space:nowrap;position:sticky;top:0;background:var(--panel);z-index:1;cursor:pointer}
 #mt th.txt,#mt td.txt{text-align:left}
@@ -80,7 +80,7 @@
 <div id="mt">
 <h1>Metas</h1>
 <p class="sub" id="sub">Carregando…</p>
-<div class="filtros">
+<div class="filtros" data-fixo>
   <select id="f-mes" aria-label="Mês"></select>
   <select id="f-loja" aria-label="Loja"></select>
   <div class="abas" role="tablist" id="abas">
@@ -100,6 +100,6 @@
 </div>
 </div>
 <div class="tip" id="tip"></div>
-<script type="module" src="metas.js?v=3"></script>
+<script type="module" src="metas.js?v=4"></script>
 </body>
 </html>
