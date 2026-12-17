@@ -1,7 +1,7 @@
 // Página "Atualizar dados": só para editores, e só nas áreas do perfil.
 import { exigir, db } from "./sessao.js?v=7";
 import { AREAS } from "./perfis.js?v=6";
-import { validarDados, gravarRelatorio, lerMeta, lerRelatorio } from "./dados.js?v=5";
+import { validarDados, gravarRelatorio, lerMeta, lerRelatorio, gravarSaldosDia } from "./dados.js?v=6";
 import { lerSaldosXlsx } from "./saldos-xlsx.js?v=1";
 import { MODELOS, textoModelo, converterFinanceiro, converterFaturamento } from "./csv.js?v=1";
 import { doc, getDocFromServer, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
@@ -30,15 +30,28 @@ if (ses.edita.includes('financeiro')) carregarResumoAtual();
 // ---------- Financeiro ----------
 async function carregarResumoAtual() {
   try {
-    const md = await lerMeta(db, 'financeiro');
-    if (!md) { $('#dados-atuais').textContent = 'Dados publicados: nenhum ainda.'; return; }
-    const m = { data: () => md };
-    const r = md.resumo || {};
-    const pub = `Atualizado em ${quando(m.data().atualizadoEm)} por ${m.data().atualizadoPor || '—'}.`;
-    $('#dados-atuais').textContent = r.receber_bruto === undefined
-      ? `Dados publicados no formato antigo (${r.faturas} faturas). Publique o arquivo novo. ${pub}`
-      : `Dados publicados: pago ${brl.format(r.pago_total)} em ${r.pago_faturas} faturas (baixas de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)}); a receber ${brl.format(r.receber_bruto)} bruto, ${brl.format(r.receber_aberto_liq)} em aberto líquido (vencimentos de ${dt(r.venc_ini)} a ${dt(r.venc_fim)}); saldo ${brl.format(r.saldo_total)} em ${r.contas} contas em ${dt(r.saldo_data)}. ${pub}`;
+    const [comp, atual] = await Promise.all([lerMeta(db, 'complemento').catch(() => null), lerMeta(db, 'financeiro').catch(() => null)]);
+    const partes = ['Contas pagas e a receber do Microvix chegam sozinhas, de hora em hora.'];
+    if (comp && comp.resumo) {
+      const r = comp.resumo;
+      partes.push(`Complemento (CSV) publicado em ${quando(comp.atualizadoEm)} por ${comp.atualizadoPor || '—'}: pago ${brl.format(r.pago_total || 0)} em ${r.pago_faturas || 0} faturas; a receber ${brl.format(r.receber_bruto || 0)} em ${r.receber_titulos || 0} títulos.`);
+    } else partes.push('Nenhum complemento (CSV) publicado.');
+    if (atual && atual.resumo && atual.resumo.saldo_data) partes.push(`Saldo mais recente: ${brl.format(atual.resumo.saldo_total)} em ${atual.resumo.contas} contas, em ${dt(atual.resumo.saldo_data)}.`);
+    $('#dados-atuais').textContent = partes.join(' ');
   } catch (e) { $('#dados-atuais').textContent = 'Erro ao ler os dados publicados: ' + e.message; }
+}
+
+// Grava os saldos de um dia no histórico e, se for o dia mais recente, também nos dados do painel inicial.
+async function publicarSaldos(data, contas) {
+  const email = auth.currentUser.email;
+  await gravarSaldosDia(db, data, contas, email);
+  const atual = await lerRelatorio(db, 'financeiro').catch(() => null);
+  const base = atual ? atual.dados : {}, dataAtual = atual && atual.meta.resumo ? atual.meta.resumo.saldo_data || '' : '';
+  if (data < dataAtual) return false;                       // dia antigo: só no histórico
+  const v = validarDados({ faturas: base.faturas || [], receber: base.receber || [], saldos: contas.map((c) => ({ conta: c.conta, saldo: String(c.saldo), data })) });
+  if (!v.ok) throw new Error('os dados publicados hoje têm problemas: ' + v.erros.slice(0, 3).join(' '));
+  await gravarRelatorio(db, v.dados, v.resumo, email, 'financeiro');
+  return true;
 }
 
 let validado = null;
@@ -67,7 +80,7 @@ $('#arquivo').addEventListener('change', async (ev) => {
   validado = v.ok ? v : null;
   const r = v.resumo;
   $('#previa-resumo').textContent = r
-    ? `Conferência: CONTAS PAGAS ${brl.format(r.pago_total)} em ${r.pago_faturas} faturas, pagamentos de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)} (${r.portais.join(', ') || '—'}). A RECEBER ${brl.format(r.receber_bruto)} bruto em ${r.receber_titulos} títulos, ${brl.format(r.receber_aberto_liq)} em aberto líquido, vencimentos de ${dt(r.venc_ini)} a ${dt(r.venc_fim)}. SALDOS ${brl.format(r.saldo_total)} em ${r.contas} contas, em ${dt(r.saldo_data)}. Saldo projetado: ${brl.format(r.saldo_projetado)}.`
+    ? `Conferência: CONTAS PAGAS ${brl.format(r.pago_total)} em ${r.pago_faturas} faturas${r.baixa_ini ? `, pagamentos de ${dt(r.baixa_ini)} a ${dt(r.baixa_fim)}` : ''}. A RECEBER ${brl.format(r.receber_bruto)} bruto em ${r.receber_titulos} títulos${r.venc_ini ? `, vencimentos de ${dt(r.venc_ini)} a ${dt(r.venc_fim)}` : ''}. SALDOS ${r.contas ? `${brl.format(r.saldo_total)} em ${r.contas} linha(s)` : 'nenhum'}. Ao publicar, pagas e a receber deste arquivo substituem o complemento anterior e somam com os dados do Microvix; os saldos entram no dia de cada linha.`
     : '';
   mostrarMsgs($('#previa-msgs'), v.erros, v.avisos);
   $('#publicar').hidden = !v.ok;
@@ -79,7 +92,12 @@ $('#publicar').addEventListener('click', async () => {
   const b = $('#publicar'), msg = $('#publicar-msg');
   b.disabled = true; msg.hidden = true;
   try {
-    await gravarRelatorio(db, validado.dados, validado.resumo, auth.currentUser.email, 'financeiro');
+    const d = validado.dados;
+    const vc = validarDados({ faturas: d.faturas, receber: d.receber, saldos: [] });
+    await gravarRelatorio(db, vc.dados, vc.resumo, auth.currentUser.email, 'complemento');
+    const porDia = {};
+    d.saldos.forEach((s) => { (porDia[s.data] = porDia[s.data] || []).push(s); });
+    for (const dia of Object.keys(porDia).sort()) await publicarSaldos(dia, porDia[dia]);
     msg.className = 'msg msg-ok'; msg.textContent = 'Publicado. Quem abrir ou recarregar o relatório já vê os dados novos.';
     $('#arquivo').value = ''; $('#previa').hidden = true; validado = null;
     carregarResumoAtual();
@@ -96,7 +114,7 @@ $('#saldos-arquivo').addEventListener('change', async (ev) => {
   const r = await lerSaldosXlsx(await arq.arrayBuffer());
   saldosLidos = r.erros.length ? null : r;
   $('#saldos-previa-resumo').textContent = r.erros.length ? '' :
-    `Conferência: ${r.saldos.length} contas, saldo total ${brl.format(r.total)} em ${dt(r.data)}. Ao publicar, substitui os saldos atuais do site.`;
+    `Conferência: ${r.saldos.length} contas, saldo total ${brl.format(r.total)} em ${dt(r.data)}. Ao publicar, grava os saldos deste dia (se o dia já tiver saldos, troca só ele). Pode ser um dia anterior.`;
   mostrarMsgs($('#saldos-previa-msgs'), r.erros, r.avisos);
   $('#saldos-publicar').hidden = !!r.erros.length;
   $('#saldos-previa').hidden = false;
@@ -107,12 +125,8 @@ $('#saldos-publicar').addEventListener('click', async () => {
   const b = $('#saldos-publicar'), msg = $('#saldos-publicar-msg');
   b.disabled = true; msg.hidden = true;
   try {
-    const atual = await lerRelatorio(db, 'financeiro');
-    const base = atual ? atual.dados : {};
-    const v = validarDados({ faturas: base.faturas || [], receber: base.receber || [], saldos: saldosLidos.saldos });
-    if (!v.ok) throw new Error('os dados publicados hoje têm problemas: ' + v.erros.slice(0, 3).join(' '));
-    await gravarRelatorio(db, v.dados, v.resumo, auth.currentUser.email, 'financeiro');
-    msg.className = 'msg msg-ok'; msg.textContent = `Saldos publicados: ${brl.format(saldosLidos.total)} em ${saldosLidos.saldos.length} contas (${dt(saldosLidos.data)}).`;
+    const recente = await publicarSaldos(saldosLidos.data, saldosLidos.saldos);
+    msg.className = 'msg msg-ok'; msg.textContent = `Saldos de ${dt(saldosLidos.data)} publicados: ${brl.format(saldosLidos.total)} em ${saldosLidos.saldos.length} contas.` + (recente ? '' : ' Como é um dia anterior, ficou só no histórico (o saldo mais recente continua o mesmo).');
     $('#saldos-arquivo').value = ''; $('#saldos-previa').hidden = true; saldosLidos = null;
     carregarResumoAtual();
   } catch (e) {

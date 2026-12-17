@@ -1,35 +1,47 @@
-// Página Financeiro: confere o acesso e carrega os dados do relatório de caixa.
+// Página Financeiro: confere o acesso e junta os dados do caixa.
+//   - Contas pagas e a receber: coletor automático do Microvix (relatorio/microvix) + complemento por CSV (relatorio/complemento).
+//   - Saldos bancários: histórico por dia (relatorio/saldos/meses/...) + o último saldo publicado (relatorio/atual), se ainda não estiver no histórico.
 import { exigir, db } from "./sessao.js?v=7";
-import { lerRelatorio } from "./dados.js?v=5";
+import { lerRelatorio, lerSaldosHistorico } from "./dados.js?v=6";
 
 const s = await exigir('ver:financeiro', 'financeiro');
 const aviso = (texto) => {
   const sp = document.querySelector('#tela-carregando .spinner'); if (sp) sp.hidden = true;
   document.getElementById('carregando-texto').textContent = texto;
 };
+const talvez = (p) => p.catch((e) => { console.warn(e); return null; });
 try {
   document.getElementById('carregando-texto').textContent = 'Carregando dados…';
-  const r = await lerRelatorio(db, 'financeiro');
-  if (!r || !Array.isArray(r.dados.receber)) {
-    aviso(s.edita.includes('financeiro')
-      ? 'Ainda não há dados no formato atual. Publique o arquivo em "Atualizar dados".'
-      : 'Os dados estão sendo atualizados. Tente de novo em instantes.');
+  const [mv, comp, atual, hist] = await Promise.all([talvez(lerRelatorio(db, 'microvix')), talvez(lerRelatorio(db, 'complemento')),
+    talvez(lerRelatorio(db, 'financeiro')), talvez(lerSaldosHistorico(db))]);
+  const dias = Object.assign({}, hist || {});
+  const sa = (atual && atual.dados && atual.dados.saldos) || [];
+  sa.forEach((x) => { if (x.data && !hist?.[x.data]) (dias[x.data] = dias[x.data] || []).push({ conta: x.conta, saldo: x.saldo }); });
+  const dados = {
+    faturas: [].concat(mv ? mv.dados.faturas || [] : [], comp ? comp.dados.faturas || [] : []),
+    receber: [].concat(mv ? mv.dados.receber || [] : [], comp ? comp.dados.receber || [] : []),
+    saldosDias: dias
+  };
+  if (!mv && !comp && !Object.keys(dias).length) {
+    aviso('Os dados do Financeiro ainda não chegaram. Tente de novo em instantes.');
   } else {
     document.body.classList.add('mostra-relatorio');
-    window.dash.carregar(r.dados);
-    rodape(r);
+    window.dash.carregar(dados);
+    rodape(mv, comp, dias);
   }
 } catch (e) {
   console.error(e);
   aviso('Não foi possível carregar os dados: ' + (e.code === 'permission-denied' ? 'sem permissão para esta área.' : (e.message || e)));
 }
 
-function rodape(r) {
+function rodape(mv, comp, dias) {
   const d = (x) => { const p = String(x || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : '—'; };
-  const res = r.meta.resumo || {};
-  const quando = r.meta.atualizadoEm && r.meta.atualizadoEm.toDate ? r.meta.atualizadoEm.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-  document.getElementById('ec-foot').textContent =
-    `Contas a pagar: baixas de ${d(res.baixa_ini)} a ${d(res.baixa_fim)} · ` +
-    `Contas a receber: vencimentos de ${d(res.venc_ini)} a ${d(res.venc_fim)} · ` +
-    `Saldos Santander em ${d(res.saldo_data)} · Dados publicados em ${quando}.`;
+  const q = (m) => m && m.atualizadoEm && m.atualizadoEm.toDate ? m.atualizadoEm.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  let res = {}; try { res = mv ? (typeof mv.meta.resumo === 'string' ? JSON.parse(mv.meta.resumo) : mv.meta.resumo || {}) : {}; } catch (e) { res = {}; }
+  const ds = Object.keys(dias).sort();
+  const partes = [];
+  partes.push(mv ? `Microvix (automático) atualizado em ${q(mv.meta)}: pagas de ${d(res.baixa_ini)} a ${d(res.baixa_fim)}, a receber de ${d(res.venc_ini)} a ${d(res.venc_fim)}` : 'Dados do Microvix ainda não disponíveis');
+  if (comp) partes.push(`complemento (CSV) publicado em ${q(comp.meta)}`);
+  partes.push(ds.length ? `saldos informados em ${ds.length} dia(s), de ${d(ds[0])} a ${d(ds[ds.length - 1])}` : 'nenhum saldo informado');
+  document.getElementById('ec-foot').textContent = partes.join(' · ') + '.';
 }

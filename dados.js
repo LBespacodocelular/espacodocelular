@@ -1,7 +1,7 @@
 // Leitura, validação e gravação dos dados do relatório no Firestore.
 // Formato descrito em INSTRUCOES.md. Os dados NUNCA ficam no repositório.
 import {
-  doc, getDocFromServer, writeBatch, serverTimestamp
+  doc, getDocFromServer, getDocsFromServer, collection, setDoc, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 // O relatório é guardado em pedaços de texto JSON para nunca passar o limite de 1 MB por documento.
@@ -14,7 +14,9 @@ const RE_INT = /^\d+$/;
 const STATUS_RECEBER = ['Em aberto', 'Recebido'];
 
 // Onde cada área guarda os dados no Firestore (o Financeiro continua no caminho original).
-const CAMINHO = { financeiro: ['relatorio', 'atual'], faturamento: ['faturamento', 'atual'] };
+//   microvix: gravado pelo coletor automático (contas pagas e a receber do Microvix)
+//   complemento: CSV de outros sistemas (uCase etc.), somado ao do Microvix
+const CAMINHO = { financeiro: ['relatorio', 'atual'], faturamento: ['faturamento', 'atual'], microvix: ['relatorio', 'microvix'], complemento: ['relatorio', 'complemento'] };
 const base = (area) => { const c = CAMINHO[area]; if (!c) throw new Error('Área desconhecida: ' + area); return c; };
 
 // Campos de cada lista e o tipo de cada um: texto, data (AAAA-MM-DD), num (1234.56) ou int (inteiro >= 1).
@@ -137,4 +139,23 @@ export async function gravarRelatorio(db, dados, resumo, email, area = 'financei
   });
   await lote.commit();
   return pedacos.length;
+}
+
+// ---------- Histórico de saldos bancários: um documento por mês, com os saldos de cada dia ----------
+//   relatorio/saldos/meses/{AAAA-MM} -> { json: '{"dias":{"AAAA-MM-DD":[{"conta":"Itajaí","saldo":"123.45"}]}}', atualizadoEm, atualizadoPor }
+export async function lerSaldosHistorico(db) {
+  const s = await getDocsFromServer(collection(db, 'relatorio', 'saldos', 'meses'));
+  const dias = {};
+  s.forEach((d) => { try { Object.assign(dias, JSON.parse(d.data().json || '{}').dias || {}); } catch (e) { /* mês com problema: ignora */ } });
+  return dias;
+}
+// Grava (ou troca) os saldos de um dia. Outros dias do mês ficam como estão.
+export async function gravarSaldosDia(db, data, contas, email) {
+  if (!RE_DATA.test(data)) throw new Error('Data dos saldos inválida: ' + data);
+  const ref = doc(db, 'relatorio', 'saldos', 'meses', data.slice(0, 7));
+  const atual = await getDocFromServer(ref);
+  let o = { dias: {} };
+  if (atual.exists()) { try { o = JSON.parse(atual.data().json || '{}'); o.dias = o.dias || {}; } catch (e) { o = { dias: {} }; } }
+  o.dias[data] = contas.map((c) => ({ conta: String(c.conta), saldo: String(c.saldo) }));
+  await setDoc(ref, { json: JSON.stringify(o), atualizadoEm: serverTimestamp(), atualizadoPor: email || '' });
 }

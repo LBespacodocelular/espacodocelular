@@ -47,7 +47,7 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 
   <section class="cartao" data-area="financeiro" hidden>
     <h2>Financeiro</h2>
-    <p class="sub">Envie o arquivo <b>.csv</b> no padrão do modelo (contas pagas, a receber e saldos). Nada é publicado antes de você conferir o resumo e clicar em Publicar. Cada publicação substitui todo o conjunto do Financeiro.</p>
+    <p class="sub">Envie o arquivo <b>.csv</b> no padrão do modelo (contas pagas, a receber e saldos). Use só para o que <b>não</b> vem do Microvix (ex.: uCase): contas pagas e a receber do Microvix chegam sozinhas. Nada é publicado antes de você conferir o resumo e clicar em Publicar. Cada envio substitui o complemento anterior; os saldos entram no dia de cada linha.</p>
     <p class="resumo" id="dados-atuais">Dados publicados: carregando…</p>
     <div class="linha-form">
       <label class="campo">Arquivo CSV<input type="file" id="arquivo" accept=".csv,text/csv"></label>
@@ -70,7 +70,7 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
     <p class="msg" id="publicar-msg" hidden style="margin-top:10px"></p>
 
     <h3 style="margin-top:22px">Saldos bancários</h3>
-    <p class="sub">Envie a planilha de saldos do Santander (<b>.xlsx</b>, aba "Saldos", data na célula B1). Troca só os saldos: contas pagas e a receber continuam como estão.</p>
+    <p class="sub">Envie a planilha de saldos do Santander (<b>.xlsx</b>, aba "Saldos", data na célula B1). O site guarda os saldos de cada dia: enviar a planilha de um dia anterior preenche o histórico daquele dia sem mexer nos outros.</p>
     <div class="linha-form">
       <label class="campo">Planilha de saldos<input type="file" id="saldos-arquivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
     </div>
@@ -108,6 +108,6 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 </div>
 </div>
 
-<script type="module" src="atualizar.js?v=9"></script>
+<script type="module" src="atualizar.js?v=10"></script>
 </body>
 </html>

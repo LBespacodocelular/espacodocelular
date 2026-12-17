@@ -36,10 +36,60 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 <script>
 // Núcleo do painel. Os dados NÃO ficam neste arquivo: chegam do Firestore depois do login (ver INSTRUCOES.md).
 (function () {
+  // RAW = tudo o que chegou; SRC = o recorte do período e da empresa escolhidos (é o que os cálculos usam).
+  const RAW = window.__RAW = { faturas: [], receber: [], saldosDias: {} };
   const SRC = window.__SRC = { faturas: [], receber: [], saldos: [] };
   const calcs = {}, draws = {}, onDatas = [];
-  const defaults = { portal: '', categoria: '', empresa: '', centro_custo: '', pagador: '' };
+  const defaults = { portal: '', categoria: '', empresa: '', centro_custo: '', pagador: '', periodo: 'mes', ini: '', fim: '' };
   let params = Object.assign({}, defaults), cache = {}, pronto = false;
+
+  // ---------- Período ----------
+  const fmtD = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const hojeSP = () => fmtD(new Date());
+  const soma = (dia, n) => fmtD(new Date(new Date(dia + 'T12:00:00-03:00').getTime() + n * 86400000));
+  const fimMes = (dia) => { const [a, m] = dia.split('-').map(Number); return fmtD(new Date(Date.UTC(a, m, 0, 15))); };
+  function intervalo(p) {
+    const h = hojeSP();
+    switch (p.periodo) {
+      case 'hoje': return [h, h];
+      case 'ontem': return [soma(h, -1), soma(h, -1)];
+      case '7d': return [soma(h, -6), h];
+      case 'prox30': return [h, soma(h, 29)];
+      case 'mesant': { const i = soma(h.slice(0, 8) + '01', -1).slice(0, 8) + '01'; return [i, fimMes(i)]; }
+      case 'custom': { let a = p.ini || h, b = p.fim || a; if (b < a) [a, b] = [b, a]; return [a, b]; }
+      default: return [h.slice(0, 8) + '01', fimMes(h)];
+    }
+  }
+  // ---------- Empresas: o mesmo nome para Microvix, CSV e contas do Santander ----------
+  const N = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s*\(\d[\d.]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const ALIAS = { 'CONECT IMPORTADORA': 'ESPACO CONECT IMPORTADORA', 'CONECT IMP E EXP': 'ESPACO CONECT IMPORTADORA', 'CONECT SERV ITAJAI': 'CONECT SERV ESPACO DO CELULAR ITAJAI',
+    'CONECT SERV': 'CONECT SERV ESPACO DO CELULAR ITAJAI', FRANQUEADORA: 'FRANQUEADORA ESPACO DO CELULAR', FRANCHISING: 'FRANQUEADORA ESPACO DO CELULAR',
+    QUALITY: 'QUALITY ASSISTENCIA E ACESSORIOS', 'ADM DEPOSITO': 'ADM - DEPOSITO' };
+  const chave = (s) => { const k = N(s).replace(/^ESPACO DO CELULAR /, '').replace(/ (SC|RS|PR)$/, ''); return ALIAS[k] || k; };
+  const NOME = { 'FRANQUEADORA ESPACO DO CELULAR': 'Franqueadora', 'ESPACO CONECT IMPORTADORA': 'Conect Importadora', 'CONECT SERV ESPACO DO CELULAR ITAJAI': 'Conect Serv Itajaí',
+    'QUALITY ASSISTENCIA E ACESSORIOS': 'Quality', 'ADM - DEPOSITO': 'ADM - Depósito', ESTACAO: 'Estação PR' };
+  const titulo = (s) => String(s || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, '').replace(/\s*\(\d[\d.]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
+    .replace(/(^|[\s(/-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Sc|Rs|Pr)\b/g, (x) => x.toUpperCase()).replace(/(.)\b(Do|Da|De|Dos|Das|E)\b/g, (m, a, b) => a + b.toLowerCase());
+  const nomes = {};                                   // chave -> nome mostrado (o primeiro que aparecer, do Microvix)
+  const nomeEmpresa = (s) => { const k = chave(s); if (!nomes[k]) nomes[k] = NOME[k] || titulo(s); return nomes[k]; };
+  // Conta do Santander -> empresa (definido pela diretoria em 17/12/2026)
+  const CONTA = { 'BLUMENAU 01': 'ADM - DEPOSITO', 'BLUMENAU 1': 'ADM - DEPOSITO', 'BLUMENAU 02': 'BLUMENAU CENTRO', 'BLUMENAU 2': 'BLUMENAU CENTRO',
+    'BLUMENAU 03': 'BLUMENAU SHOPPING', 'BLUMENAU 3': 'BLUMENAU SHOPPING', CURITIBA: 'ESTACAO', CAXIAS: 'CAXIAS DO SUL', 'FLORIPA 01': 'FLORIANOPOLIS', 'FLORIPA 1': 'FLORIANOPOLIS',
+    'FLORIPA SHOPP': 'FLORIPA SHOPPING', JARAGUA: 'JARAGUA DO SUL', 'JOINVILLE 01': 'JOINVILLE 1', 'JOINVILLE 02': 'JOINVILLE 2', 'JOINVILLE AVT': 'JOINVILLE AVENTUREIRO' };
+  const empresaDaConta = (conta) => { const k = N(conta); const e = CONTA[k] || chave(conta); return nomes[e] || NOME[e] || titulo(e); };
+
+  // Aplica período e empresa: decide o que entra em SRC.
+  function aplicar() {
+    const [ini, fim] = intervalo(params), emp = params.empresa, h = hojeSP();
+    SRC.faturas = RAW.faturas.filter((f) => f.data_baixa >= ini && f.data_baixa <= fim && (!emp || f.empresa === emp));
+    SRC.receber = RAW.receber.filter((r) => r.vencimento >= ini && r.vencimento <= fim && (!emp || r.empresa === emp));
+    // saldo: o último dia informado até o fim do período (ou até hoje, se o período termina no futuro)
+    const lim = fim < h ? fim : h;
+    const dias = Object.keys(RAW.saldosDias).filter((d) => d <= lim).sort();
+    const sd = dias[dias.length - 1] || '';
+    SRC.saldos = sd ? RAW.saldosDias[sd].map((x) => ({ conta: x.conta, saldo: x.saldo, data: sd, empresa: x.empresa })).filter((x) => !emp || x.empresa === emp) : [];
+    window.__FILTRO = { ini, fim, saldoData: sd, saldoLimite: lim, saldoAntigo: !!sd && sd < lim, semSaldo: !sd };
+  }
   // Diminui a fonte dos valores grandes até caberem no cartão.
   function caber() {
     document.querySelectorAll('.ec-kpi-value, .ec-cash-big').forEach((el) => {
@@ -50,6 +100,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   }
   function render() {
     if (!pronto) return;
+    aplicar();
     cache = {};
     onDatas.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
     Object.keys(draws).forEach((n) => runDraw(n));
@@ -74,13 +125,19 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     onData(fn) { onDatas.push(fn); },
     params() { return Object.assign({}, params); },
     setParams(o) { Object.keys(o).forEach((k) => { params[k] = o[k] == null ? '' : o[k]; }); render(); },
-    resetParams() { params = Object.assign({}, defaults); render(); },
+    resetParams() { params = Object.assign({}, defaults, { periodo: params.periodo, ini: params.ini, fim: params.fim }); render(); },   // o período não é um filtro que se "limpa"
     setLink() {}, refresh() {},
     // Chamado pelo módulo de login quando os dados chegam do Firestore.
     carregar(dados) {
-      SRC.faturas = dados.faturas || []; SRC.receber = (dados.receber || []).map((r) => (r.pagador === 'Clientes diretos' ? Object.assign({}, r, { pagador: 'Colaborador' }) : r)); SRC.saldos = dados.saldos || [];
+      RAW.faturas = (dados.faturas || []).map((f) => Object.assign({}, f, { empresa: nomeEmpresa(f.empresa) }));
+      RAW.receber = (dados.receber || []).map((r) => Object.assign({}, r, { empresa: nomeEmpresa(r.empresa), pagador: r.pagador === 'Clientes diretos' ? 'Colaborador' : r.pagador }));
+      RAW.saldosDias = {};
+      Object.keys(dados.saldosDias || {}).forEach((d) => { RAW.saldosDias[d] = dados.saldosDias[d].map((x) => Object.assign({}, x, { empresa: empresaDaConta(x.conta) })); });
       pronto = true; render();
     },
+    intervalo: () => intervalo(params),
+    empresas() { const s = new Set(); RAW.faturas.forEach((f) => s.add(f.empresa)); RAW.receber.forEach((r) => s.add(r.empresa)); Object.values(RAW.saldosDias).forEach((l) => l.forEach((x) => s.add(x.empresa))); return Array.from(s).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR')); },
+    hoje: hojeSP,
     _render: render
   };
   let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(render, 150); });
@@ -278,7 +335,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   <header class="db-head" id="topo">
     <h1 class="ec-title">Financeiro</h1>
     <p class="db-trilha" id="trilha"></p>
-    <p class="ec-period">Saldo Santander em <span data-draw="t_data">—</span> · a receber de <span data-draw="t_rini">—</span> a <span data-draw="t_rfim">—</span> · pagamentos de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span></p>
+    <p class="ec-period">Período <b data-draw="p_txt">—</b> · <span data-draw="p_emp">todas as empresas</span> · saldo Santander de <span data-draw="t_data">—</span><span data-draw="p_saldo_aviso"></span></p>
   </header>
 
   <div class="db-sticky">
@@ -290,6 +347,20 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     </nav>
     <button type="button" class="db-ftoggle" aria-expanded="false">Filtros<span class="db-fn" data-draw="fcount"></span></button>
     <div class="db-filtros">
+      <label class="db-f">Período
+        <select class="dash-select" id="f-periodo" aria-label="Período">
+          <option value="mes">Mês atual</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option>
+          <option value="7d">Últimos 7 dias</option><option value="mesant">Mês anterior</option><option value="prox30">Próximos 30 dias</option>
+          <option value="custom">Escolher período…</option>
+        </select>
+      </label>
+      <label class="db-f db-datas" id="f-datas" hidden>De / até
+        <span style="display:flex;gap:6px"><input type="date" class="dash-select" id="f-ini" aria-label="Data inicial" style="padding-right:8px;background-image:none">
+        <input type="date" class="dash-select" id="f-fim" aria-label="Data final" style="padding-right:8px;background-image:none"></span>
+      </label>
+      <label class="db-f">Empresa
+        <select class="dash-select" data-draw="f_empresa" aria-label="Filtrar por empresa"></select>
+      </label>
       <label class="db-f" data-abas="geral receber">Financeira
         <select class="dash-select" data-draw="f_pagador" aria-label="Filtrar por financeira"></select>
       </label>
@@ -298,9 +369,6 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
       </label>
       <label class="db-f" data-abas="pagar">Categoria
         <select class="dash-select" data-draw="f_categoria" aria-label="Filtrar por categoria"></select>
-      </label>
-      <label class="db-f" data-abas="pagar">Empresa
-        <select class="dash-select" data-draw="f_empresa" aria-label="Filtrar por empresa"></select>
       </label>
       <label class="db-f" data-abas="pagar">Centro de custo
         <select class="dash-select" data-draw="f_cc" aria-label="Filtrar por centro de custo"></select>
@@ -313,7 +381,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   <section class="db-aba" data-aba="geral" role="tabpanel">
     <div class="ec-kpis db-kpis4">
       <div class="ec-card db-kpi db-saldo">
-        <p class="ec-kpi-label">Saldo Santander hoje</p>
+        <p class="ec-kpi-label">Saldo Santander em <span data-draw="t_data">—</span></p>
         <p class="ec-kpi-value" data-draw="t_saldo">—</p>
         <p class="ec-kpi-note" data-draw="n_contas">—</p>
       </div>
@@ -323,7 +391,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
         <p class="ec-kpi-note" data-draw="n_aberto">—</p>
       </div>
       <div class="ec-card db-kpi db-saldo">
-        <p class="ec-kpi-label">Saldo projetado no fim do mês</p>
+        <p class="ec-kpi-label">Saldo projetado no fim do período</p>
         <p class="ec-kpi-value" data-draw="t_proj">—</p>
         <p class="ec-kpi-note" data-draw="n_proj">—</p>
       </div>
@@ -338,7 +406,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 
     <div class="ec-card">
       <h3 class="ec-h2">Saldo projetado dia a dia</h3>
-      <p class="ec-sub">Começa no saldo Santander de hoje e soma as entradas líquidas previstas de cada dia · <span data-draw="r_filtro">—</span></p>
+      <p class="ec-sub">Começa no saldo Santander do dia indicado e soma as entradas líquidas previstas de cada dia do período · <span data-draw="r_filtro">—</span></p>
       <div class="ec-chart db-line" data-draw="g_linha"></div>
       <details class="db-det">
         <summary>Ver tabela dia a dia</summary>
@@ -375,7 +443,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 
   <!-- ===================== A RECEBER ===================== -->
   <section class="db-aba" data-aba="receber" role="tabpanel" hidden>
-    <p class="ec-sub db-centro">Portal das lojas (25227), vencimento de <span data-draw="r_ini">—</span> a <span data-draw="r_fim">—</span>, todas as empresas · <span data-draw="r_filtro">—</span></p>
+    <p class="ec-sub db-centro">Portal das lojas (25227), vencimento de <span data-draw="r_ini">—</span> a <span data-draw="r_fim">—</span>, <span data-draw="p_emp">todas as empresas</span> · <span data-draw="r_filtro">—</span></p>
     <div class="ec-kpis db-kpis4">
       <div class="ec-card db-kpi db-entrada">
         <p class="ec-kpi-label">Valor bruto</p>
@@ -476,7 +544,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   <section class="db-aba" data-aba="saldos" role="tabpanel" hidden>
     <div class="ec-card">
       <h3 class="ec-h2">Saldo Santander por conta</h3>
-      <p class="ec-sub">Saldo por conta em <span data-draw="s_data">—</span>, informado manualmente. Não muda com os filtros.</p>
+      <p class="ec-sub">Saldo por conta em <span data-draw="s_data">—</span> (último dia informado até o fim do período) · <span data-draw="p_emp">todas as empresas</span>.<span data-draw="p_saldo_aviso"></span></p>
       <div class="ec-cash">
         <div class="ec-cash-figs">
           <div class="db-kpi db-saldo db-mini">
@@ -492,16 +560,28 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
         <div class="ec-chart" data-draw="g_saldo"></div>
       </div>
     </div>
+    <div class="ec-card">
+      <h3 class="ec-h2">Histórico de saldos</h3>
+      <p class="ec-sub">Saldo total de cada dia informado no período · <span data-draw="p_emp">todas as empresas</span>. Dias sem planilha enviada não aparecem.</p>
+      <div class="ec-tablewrap">
+        <table class="ec-table">
+          <thead><tr><th>Dia</th><th class="ec-num">Contas</th><th class="ec-num">Saldo total</th><th class="ec-num">Variação</th></tr></thead>
+          <tbody data-draw="t_saldohist"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <details class="ec-notes" id="notas">
     <summary>Notas sobre os dados</summary>
     <ul>
-      <li>Contas a pagar e a receber foram lidos no Microvix. Contas a pagar: os dois portais (25197 franqueadora e 25227 lojas), todas as empresas, filtro por data de baixa de <span data-draw="t_pini">—</span> a <span data-draw="t_pfim">—</span>. Contas a receber: só o portal 25227, todas as empresas, vencimento de <span data-draw="t_rini">—</span> a <span data-draw="t_rfim">—</span>, incluindo os títulos já baixados.</li>
-      <li>O saldo projetado começa no saldo Santander informado e soma os títulos a receber em aberto, já descontada a taxa de cartão. Ele não desconta contas a pagar que ainda vão vencer, porque elas não estão nesta base.</li>
+      <li>Contas a pagar e a receber vêm do Microvix automaticamente (coletor), somadas ao complemento enviado por CSV, se houver. Contas a pagar: os dois portais (25197 franqueadora e 25227 lojas), pela data de baixa. Contas a receber: portal 25227, pelo vencimento.</li>
+      <li>O período e a empresa valem para todo o Financeiro. O saldo Santander usado é o do último dia informado até o fim do período (ou até hoje, se o período termina no futuro). Se não houver saldo daquele dia, vale o último anterior, avisado no topo.</li>
+      <li>O saldo projetado começa nesse saldo e soma os títulos a receber em aberto do período, já descontada a taxa de cartão. Ele não desconta contas a pagar que ainda vão vencer, porque elas não estão nesta base.</li>
+      <li>Contas Santander por empresa: Blumenau 01 = ADM - Depósito, Blumenau 02 = Blumenau Centro, Blumenau 03 = Blumenau Shopping, Curitiba = Estação; as demais pelo nome.</li>
       <li>Os títulos de pessoas físicas aparecem juntos como “Colaborador”; nomes de clientes e fornecedores não foram incluídos.</li>
       <li>Empresa é o campo “Empresa” (onde a fatura foi lançada). Os códigos numéricos entre parênteses dos nomes foram retirados para leitura, e “Sistema / Software de TI” foi unificado com “Sistema / Softwares e TI”.</li>
-      <li>O filtro de financeira vale para as entradas previstas, o saldo projetado dia a dia e a aba A receber; os cartões do topo da Visão geral continuam com todas as financeiras.</li>
+      <li>O filtro de financeira vale para as entradas previstas, o saldo projetado dia a dia e a aba A receber; os cartões do topo da Visão geral continuam com todas as financeiras (mas respeitam período e empresa).</li>
       <li>Nos gráficos de contas a pagar, cada gráfico respeita os filtros das outras dimensões, mas não o da sua própria, para continuar mostrando a comparação.</li>
     </ul>
   </details>
@@ -940,7 +1020,55 @@ dash.draw('f_pagador', (sel) => window.ecSelect(sel, 'pagador', 'pagador', 'Toda
 dash.draw('r_filtro', (el) => { const p = dash.params(); el.textContent = p.pagador ? 'Financeira: ' + p.pagador : 'Todas as financeiras'; });
 dash.draw('f_portal', (sel) => window.ecSelect(sel, 'portal', 'portal', 'Todos os portais'));
 dash.draw('f_categoria', (sel) => window.ecSelect(sel, 'categoria', 'categoria', 'Todas as categorias'));
-dash.draw('f_empresa', (sel) => window.ecSelect(sel, 'empresa', 'empresa', 'Todas as empresas'));
+dash.draw('f_empresa', (sel) => {
+  const vals = dash.empresas();
+  sel.replaceChildren(new Option('Todas as empresas', ''), ...vals.map((v) => new Option(v, v)));
+  sel.value = dash.params().empresa || '';
+  sel.onchange = () => dash.setParams({ empresa: sel.value || null });
+});
+// Período: texto do topo, empresa escolhida e aviso quando o saldo é de um dia anterior
+dash.draw('p_txt', (el) => { const [a, b] = dash.intervalo(); el.textContent = a === b ? window.ecDate(a) : window.ecDate(a) + ' a ' + window.ecDate(b); });
+dash.draw('p_emp', (el) => { const e = dash.params().empresa; el.textContent = e ? 'empresa ' + e : 'todas as empresas'; });
+dash.draw('p_saldo_aviso', (el) => {
+  const f = window.__FILTRO || {};
+  el.textContent = f.semSaldo ? ' (nenhum saldo informado até ' + window.ecDate(f.saldoLimite) + ')' : f.saldoAntigo ? ' (último informado; sem planilha de ' + window.ecDate(f.saldoLimite) + ')' : '';
+  el.style.color = f.semSaldo || f.saldoAntigo ? 'var(--color-warn)' : '';
+});
+dash.calc('saldo_hist', {
+  inputs: [],
+  title: 'Histórico de saldos',
+  description: 'Saldo total de cada dia informado dentro do período, com o filtro de empresa.',
+  fn: () => {
+    const f = window.__FILTRO || {}, emp = dash.params().empresa, R = window.__RAW.saldosDias;
+    let ant = null;
+    return Object.keys(R).sort().filter((d) => d >= f.ini && d <= f.fim).map((d) => {
+      const l = R[d].filter((x) => !emp || x.empresa === emp), t = Math.round(l.reduce((s, x) => s + Number(x.saldo), 0) * 100) / 100;
+      const o = { dia: d, contas: l.length, total: t, variacao: ant == null ? null : Math.round((t - ant) * 100) / 100 }; ant = t; return o;
+    }).reverse();
+  }
+});
+dash.draw('t_saldohist', (tb) => {
+  const rows = dash.data('saldo_hist').data || [];
+  if (!rows.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 4; td.className = 'ec-msg'; td.textContent = 'Nenhum saldo informado neste período.'; tr.append(td); tb.replaceChildren(tr); return; }
+  tb.replaceChildren(...rows.map((r) => {
+    const tr = document.createElement('tr');
+    [window.ecDate(r.dia), window.ecInt.format(r.contas), window.ecBRL.format(r.total), r.variacao == null ? '—' : (r.variacao > 0 ? '+' : '') + window.ecBRL.format(r.variacao)]
+      .forEach((v, i) => { const td = document.createElement('td'); if (i) td.className = 'ec-num'; td.textContent = v; tr.append(td); });
+    return tr;
+  }));
+});
+// Seletor de período (com datas livres)
+(function () {
+  const sel = document.getElementById('f-periodo'), box = document.getElementById('f-datas'), a = document.getElementById('f-ini'), b = document.getElementById('f-fim');
+  const sinc = () => { const p = dash.params(); sel.value = p.periodo || 'mes'; box.hidden = sel.value !== 'custom'; if (sel.value === 'custom') { const [i, f] = dash.intervalo(); a.value = i; b.value = f; } };
+  sel.addEventListener('change', () => {
+    if (sel.value === 'custom') { const [i, f] = dash.intervalo(); dash.setParams({ periodo: 'custom', ini: i, fim: f }); }
+    else dash.setParams({ periodo: sel.value, ini: null, fim: null });
+    sinc();
+  });
+  [a, b].forEach((x) => x.addEventListener('change', () => { if (a.value && b.value) dash.setParams({ periodo: 'custom', ini: a.value, fim: b.value }); }));
+  dash.onData(sinc);
+})();
 dash.draw('f_cc', (sel) => window.ecSelect(sel, 'centro_custo', 'centro_custo', 'Todos os centros de custo'));
 
 dash.draw('g_entradas', (el) => window.ecCols(el, 'fluxo', 'dia', 'entradas', { aria: 'Colunas com as entradas líquidas previstas por dia de vencimento', extra: (d) => 'Saldo projetado: ' + B(+d.saldo) }));
@@ -1072,7 +1200,7 @@ window.ecLine = function (el) {
     svg.append('text').attr('x', ml - 8).attr('y', y(t)).attr('dy', '0.35em').attr('text-anchor', 'end').text(window.ecShort(t));
   });
   const step = Math.max(1, Math.ceil(34 / ((W - ml - mr) / Math.max(1, rows.length - 1))));
-  rows.forEach((r, i) => { if (i % step === 0 || i === rows.length - 1) svg.append('text').attr('x', x(r.dia)).attr('y', H - 8).attr('text-anchor', 'middle').text(r.inicio ? 'Hoje' : window.ecDia(r.dia)); });
+  rows.forEach((r, i) => { if (i % step === 0 || i === rows.length - 1) svg.append('text').attr('x', x(r.dia)).attr('y', H - 8).attr('text-anchor', 'middle').text(r.inicio ? 'Saldo ' + window.ecDia(r.data) : window.ecDia(r.dia)); });
   svg.append('path').datum(rows).attr('d', d3.area().x((r) => x(r.dia)).y0(H - mb).y1((r) => y(r.saldo)).curve(d3.curveMonotoneX)).style('fill', `url(#${gid})`);
   svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.dia)).y((r) => y(r.saldo)).curve(d3.curveMonotoneX)).style('fill', 'none').style('stroke', 'var(--ec-bar)').style('stroke-width', 2.5);
   const guia = svg.append('line').attr('y1', mt).attr('y2', H - mb).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3').style('opacity', 0);
@@ -1087,7 +1215,7 @@ window.ecLine = function (el) {
       const r = rows[i];
       guia.attr('x1', x(r.dia)).attr('x2', x(r.dia)).style('opacity', 1);
       ponto.attr('cx', x(r.dia)).attr('cy', y(r.saldo)).style('opacity', 1);
-      const a = document.createElement('div'); a.textContent = r.inicio ? 'Saldo de hoje (' + window.ecDate(r.data) + ')' : window.ecDate(r.dia); a.style.fontWeight = 'var(--cds-font-weight-medium)';
+      const a = document.createElement('div'); a.textContent = r.inicio ? 'Saldo Santander em ' + window.ecDate(r.data) : window.ecDate(r.dia); a.style.fontWeight = 'var(--cds-font-weight-medium)';
       const b = document.createElement('div'); b.textContent = 'Saldo: ' + window.ecBRL.format(r.saldo);
       const c = document.createElement('div'); c.className = 'ec-tip-muted'; c.textContent = r.inicio ? 'Ponto de partida' : 'Entradas do dia: ' + window.ecBRL.format(r.entradas);
       tip.replaceChildren(a, b, c); tip.hidden = false;
@@ -1106,7 +1234,7 @@ dash.draw('n_proj', (el) => {
   const r = (dash.data('topo_extra').data || [])[0];
   if (!r) { el.textContent = '—'; return; }
   const up = document.createElement('span'); up.className = 'up'; up.textContent = (r.var_pct >= 0 ? '+' : '') + window.ecPct.format(r.var_pct) + '%';
-  el.replaceChildren(up, document.createTextNode(' sobre o saldo de hoje · sem contas a pagar futuras'));
+  el.replaceChildren(up, document.createTextNode(' sobre o saldo inicial · sem contas a pagar futuras'));
 });
 dash.draw('n_taxa', (el) => window.ecTxt(el, 'rec_resumo', (r) => (r.bruto ? window.ecPct.format(r.taxa / r.bruto * 100) : '0,0') + '% do valor bruto'));
 
@@ -1160,6 +1288,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=7"></script>
+<script type="module" src="financeiro.js?v=8"></script>
 </body>
 </html>
