@@ -1,21 +1,67 @@
-// Perfis de acesso. As mesmas listas estão em firestore.rules (é lá que a segurança vale de verdade).
+// Áreas do site e permissões por usuário.
+// A segurança de verdade está em firestore.rules (mesma lógica de acessoDe abaixo).
+//
+// Cadastro do usuário (usuarios/{uid}):
+//   acesso: { financeiro: 'ver'|'editar', faturamento: ..., metas: ..., estoque: 'ver' }   (área ausente = sem acesso)
+//   todasLojas: true|false  e  lojas: ['3', '7']   (Metas: false = só as lojas marcadas)
+// Quem ainda não tem "acesso" (cadastros antigos) usa o perfil antigo, convertido por acessoDe().
 export const AREAS = {
-  financeiro: { nome: 'Financeiro', pagina: 'financeiro.html', descricao: 'Saldo, contas a receber e contas a pagar' },
-  faturamento: { nome: 'Faturamento', pagina: 'faturamento.html', descricao: 'Vendas das lojas' },
-  // previa: true = a página funciona pelo link direto, mas ainda não aparece no menu nem na tela inicial.
-  metas: { nome: 'Metas', pagina: 'metas.html', descricao: 'Meta x realizado por loja e vendedor' }
+  financeiro: { nome: 'Financeiro', pagina: 'financeiro.html', descricao: 'Saldo, contas a receber e contas a pagar', envio: true,
+    editar: 'Enviar os arquivos do Financeiro em Atualizar dados' },
+  faturamento: { nome: 'Faturamento', pagina: 'faturamento.html', descricao: 'Vendas das lojas', envio: true,
+    editar: 'Exceções de alerta de desconto, vendas de outros sistemas (CSV) e curva de Telefonia' },
+  metas: { nome: 'Metas', pagina: 'metas.html', descricao: 'Meta x realizado por loja e vendedor', porLoja: true,
+    editar: 'Metas das lojas e dos vendedores (com lojas restritas: só os vendedores das lojas marcadas)' },
+  // soLeitura: vem sozinho do Microvix, não tem envio de arquivo nem edição.
+  estoque: { nome: 'Estoque', pagina: 'estoque.html', descricao: 'Giro e cobertura, D1 e CF, divergências de balanço', soLeitura: true }
 };
 
+// Modelos prontos: o administrador escolhe um e ajusta tela por tela, se quiser.
 export const PERFIS = {
-  leitor_financeiro: { nome: 'Leitor Financeiro', ve: ['financeiro'], edita: [] },
-  leitor_comercial: { nome: 'Leitor Comercial', ve: ['faturamento', 'metas'], edita: [] },
-  leitor_geral: { nome: 'Leitor Geral', ve: ['financeiro', 'faturamento', 'metas'], edita: [] },
-  editor_financeiro: { nome: 'Editor Financeiro', ve: ['financeiro'], edita: ['financeiro'] },
-  editor_comercial: { nome: 'Editor Comercial', ve: ['faturamento', 'metas'], edita: ['faturamento'] },
-  editor_geral: { nome: 'Editor Geral', ve: ['financeiro', 'faturamento', 'metas'], edita: ['financeiro', 'faturamento'] },
-  // Gerente: só a página de Metas, e só das lojas marcadas para ele na Administração; altera as metas dos vendedores delas.
-  gerente_loja: { nome: 'Gerente de loja', ve: ['metas'], edita: [], porLoja: true }
+  leitor_financeiro: { nome: 'Leitor Financeiro', acesso: { financeiro: 'ver' } },
+  leitor_comercial: { nome: 'Leitor Comercial', acesso: { faturamento: 'ver', metas: 'ver', estoque: 'ver' } },
+  leitor_geral: { nome: 'Leitor Geral', acesso: { financeiro: 'ver', faturamento: 'ver', metas: 'ver', estoque: 'ver' } },
+  editor_financeiro: { nome: 'Editor Financeiro', acesso: { financeiro: 'editar' } },
+  editor_comercial: { nome: 'Editor Comercial', acesso: { faturamento: 'editar', metas: 'editar', estoque: 'ver' } },
+  editor_geral: { nome: 'Editor Geral', acesso: { financeiro: 'editar', faturamento: 'editar', metas: 'editar', estoque: 'ver' } },
+  // Gerente: só Metas, só das lojas marcadas; altera as metas dos vendedores delas.
+  gerente_loja: { nome: 'Gerente de loja', acesso: { metas: 'editar' }, todasLojas: false }
 };
 
 // Quem foi aprovado antes de existirem perfis continua vendo o Financeiro.
 export const PERFIL_PADRAO = 'leitor_financeiro';
+
+// Permissões efetivas do cadastro: { acesso, todasLojas, lojas, ve: [...], edita: [...], nome }
+export function acessoDe(u) {
+  u = u || {};
+  let acesso, todasLojas, nome;
+  if (u.acesso && typeof u.acesso === 'object') {
+    acesso = {};
+    Object.keys(AREAS).forEach((k) => { const n = u.acesso[k]; if (n === 'ver' || n === 'editar') acesso[k] = AREAS[k].soLeitura ? 'ver' : n; });
+    todasLojas = u.todasLojas !== false;
+    nome = PERFIS[u.perfil] && iguais(PERFIS[u.perfil], acesso, todasLojas) ? PERFIS[u.perfil].nome : 'Personalizado';
+  } else {
+    const p = PERFIS[u.perfil] ? u.perfil : PERFIL_PADRAO;
+    acesso = Object.assign({}, PERFIS[p].acesso);
+    todasLojas = PERFIS[p].todasLojas !== false;
+    nome = PERFIS[p].nome;
+  }
+  const lojas = Array.isArray(u.lojas) ? u.lojas.map(String) : [];
+  const ks = Object.keys(AREAS).filter((k) => acesso[k]);
+  return { acesso, todasLojas, lojas, nome, ve: ks, edita: ks.filter((k) => acesso[k] === 'editar') };
+}
+
+function iguais(perfil, acesso, todasLojas) {
+  const a = perfil.acesso;
+  return Object.keys(AREAS).every((k) => (a[k] || '') === (acesso[k] || '')) && (perfil.todasLojas !== false) === todasLojas;
+}
+
+// Texto curto para a lista de usuários: "Financeiro: editar · Metas: ver (2 lojas)"
+export function resumoAcesso(ac) {
+  const partes = Object.keys(AREAS).filter((k) => ac.acesso[k]).map((k) => {
+    let t = AREAS[k].nome + ': ' + (ac.acesso[k] === 'editar' ? 'editar' : 'ver');
+    if (AREAS[k].porLoja && !ac.todasLojas) t += ` (${ac.lojas.length} loja${ac.lojas.length === 1 ? '' : 's'})`;
+    return t;
+  });
+  return partes.length ? partes.join(' · ') : 'Sem acesso a nenhuma tela';
+}

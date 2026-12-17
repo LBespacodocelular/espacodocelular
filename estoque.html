@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Estoque – Espaço do Celular</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="auth.css?v=5">
+<style>
+#es{--fg:#1f1e1d;--muted:#6b6a66;--panel:#fff;--line:#e4e1d8;--grid:#ebe8e0;--marca:#2f6f9f;--alerta:#c0392b;--atencao:#b7791f;--ok:#2e7d4f;
+ max-width:1360px;margin:0 auto;padding:20px 16px 48px;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){#es{--fg:#efefef;--muted:#a3a19b;--panel:#242321;--line:#3a3936;--grid:#2f2e2b;--marca:#6aa6d6;--alerta:#ef7b6e;--atencao:#e0b25a;--ok:#6cc08e}}
+#es *{box-sizing:border-box}
+#es h1{font-size:28px;margin:0 0 2px}#es .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+#es .filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;position:sticky;top:var(--barra-h,0px);z-index:4;background:var(--color-bg);padding:8px 0}
+#es select,#es input[type=search]{font:inherit;font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+#es input[type=search]{min-width:220px}
+#es .abas{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+#es .abas button{font:inherit;font-size:14px;border:0;background:none;color:var(--muted);padding:7px 14px;cursor:pointer}
+#es .abas button[aria-selected=true]{background:var(--marca);color:#fff;font-weight:600}
+#es .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+@media (max-width:1100px){#es .kpis{grid-template-columns:repeat(3,1fr)}}@media (max-width:700px){#es .kpis{grid-template-columns:repeat(2,1fr)}}
+#es .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#es .kpi .r{color:var(--muted);font-size:13px}#es .kpi .v{font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#es .kpi .d{color:var(--muted);font-size:12px;margin-top:2px}
+#es .cartao{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+#es .cartao h2{font-size:17px;margin:0 0 2px}#es .cartao .ajuda{color:var(--muted);font-size:13px;margin:0 0 10px}
+#es .tabela{overflow:auto;max-height:calc(100vh - var(--topo-h,110px) - 24px);min-height:200px}
+#es .tabela.curta{max-height:420px;min-height:0}
+#es table{width:100%;border-collapse:collapse;font-size:13px}
+#es th{text-align:right;color:var(--muted);font-weight:600;font-size:12px;border-bottom:1px solid var(--line);padding:6px 7px;white-space:nowrap;position:sticky;top:0;background:var(--panel);z-index:1;cursor:pointer;user-select:none}
+#es th[data-ord]:after{content:" ↕";opacity:.35}#es th.asc:after{content:" ▲";opacity:1}#es th.desc:after{content:" ▼";opacity:1}
+#es th.txt,#es td.txt{text-align:left}
+#es td{padding:6px 7px;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#es td.nome{max-width:380px;overflow:hidden;text-overflow:ellipsis}
+#es td.desc{max-width:340px;white-space:normal}
+#es tr.total td{font-weight:700;border-top:2px solid var(--line);background:var(--panel);position:sticky;bottom:0}
+#es tr.clic{cursor:pointer}#es tr.clic:hover td.nome{text-decoration:underline}
+#es tr.sub td{background:var(--grid);font-size:12px}
+#es tr.sub td.nome{padding-left:28px}
+#es .ruim{color:var(--alerta);font-weight:600}#es .atencao{color:var(--atencao);font-weight:600}#es .ok{color:var(--ok)}#es .mu{color:var(--muted)}
+#es .selo{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);margin-left:6px}
+#es .selo.d1{border-color:#c98a1b;color:#a26b0c}#es .selo.cf{border-color:#6b4fbb;color:#5b3fab}
+#es .top{display:inline-flex;gap:4px}
+#es .top button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:5px 11px;cursor:pointer}
+#es .top button[aria-pressed=true]{background:var(--fg);color:var(--panel);border-color:var(--fg);font-weight:600}
+#es .linha2{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+#es .btn-csv{font:inherit;font-size:13px;border:1px solid var(--line);background:none;color:var(--fg);border-radius:8px;padding:5px 10px;cursor:pointer}
+#es .grade2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:1000px){#es .grade2{grid-template-columns:1fr}}
+#es .vazio{color:var(--muted);font-size:14px;padding:12px 0}
+#es .nota{color:var(--muted);font-size:12px;margin-top:10px}
+#es-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="tela-carregando" role="status"><div class="spinner"></div><div id="carregando-texto">Verificando acesso…</div></div>
+
+<div id="app-pagina">
+<header class="barra" id="barra"></header>
+<div id="es">
+<h1>Estoque</h1>
+<p class="sub" id="sub">Carregando…</p>
+<div class="filtros" data-fixo>
+  <div class="abas" role="tablist" id="abas">
+    <button type="button" role="tab" data-v="giro">Giro e cobertura</button>
+    <button type="button" role="tab" data-v="d1cf">D1 e CF</button>
+    <button type="button" role="tab" data-v="balanco">Balanço</button>
+  </div>
+  <select id="f-loja" aria-label="Loja"></select>
+  <select id="f-setor" aria-label="Setor"></select>
+  <select id="f-linha" aria-label="Linha"></select>
+  <select id="f-mes" aria-label="Período do balanço" hidden></select>
+  <input type="search" id="f-busca" placeholder="Buscar produto ou descrição" aria-label="Buscar">
+</div>
+<div id="es-aviso" hidden></div>
+<div id="es-conteudo">
+  <section class="kpis" id="kpis"></section>
+  <div id="v-giro" data-view="giro"></div>
+  <div id="v-d1cf" data-view="d1cf"></div>
+  <div id="v-balanco" data-view="balanco"></div>
+  <p class="nota" id="nota"></p>
+</div>
+</div>
+</div>
+<script type="module" src="estoque.js?v=1"></script>
+</body>
+</html>

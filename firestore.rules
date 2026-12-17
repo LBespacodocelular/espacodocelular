@@ -1,7 +1,7 @@
 rules_version = '2';
 // Regras de segurança do Firestore do projeto espacodocelular.
 // Cópia de referência: as regras valem quando publicadas no console do Firebase
-// (Firestore Database > Regras).
+// (Firestore Database > Regras). Versão de 17/12/2026: permissões por usuário.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -26,28 +26,54 @@ service cloud.firestore {
         && meu().status == 'aprovado';
     }
 
-    // Perfil do usuário. Quem foi aprovado antes dos perfis existirem conta como leitor_financeiro.
+    // ---- Permissões por usuário ----
+    // usuarios/{uid}.acesso = { financeiro: 'ver'|'editar', faturamento: ..., metas: ..., estoque: 'ver' }
+    // usuarios/{uid}.todasLojas (Metas) e .lojas (códigos das lojas quando todasLojas == false)
+    // Cadastros antigos, sem "acesso", seguem o perfil antigo (mesma conversão de perfis.js).
+    function novo() {
+      return 'acesso' in meu();
+    }
     function perfil() {
       return meu().get('perfil', 'leitor_financeiro');
+    }
+    function veAntigo(area) {
+      return (area == 'financeiro' && perfil() in ['leitor_financeiro', 'leitor_geral', 'editor_financeiro', 'editor_geral'])
+        || (area in ['faturamento', 'estoque'] && perfil() in ['leitor_comercial', 'leitor_geral', 'editor_comercial', 'editor_geral'])
+        || (area == 'metas' && perfil() in ['leitor_comercial', 'leitor_geral', 'editor_comercial', 'editor_geral', 'gerente_loja']);
+    }
+    function editaAntigo(area) {
+      return (area == 'financeiro' && perfil() in ['editor_financeiro', 'editor_geral'])
+        || (area == 'faturamento' && perfil() in ['editor_comercial', 'editor_geral'])
+        || (area == 'metas' && perfil() in ['editor_comercial', 'editor_geral', 'gerente_loja']);
     }
 
     function ve(area) {
       return admin() || (aprovado() && (
-        (area == 'financeiro' && perfil() in ['leitor_financeiro', 'leitor_geral', 'editor_financeiro', 'editor_geral']) ||
-        (area == 'faturamento' && perfil() in ['leitor_comercial', 'leitor_geral', 'editor_comercial', 'editor_geral'])));
+        (novo() && meu().acesso.get(area, '') in ['ver', 'editar']) ||
+        (!novo() && veAntigo(area))));
     }
 
     function edita(area) {
       return admin() || (aprovado() && (
-        (area == 'financeiro' && perfil() in ['editor_financeiro', 'editor_geral']) ||
-        (area == 'faturamento' && perfil() in ['editor_comercial', 'editor_geral'])));
+        (novo() && meu().acesso.get(area, '') == 'editar') ||
+        (!novo() && editaAntigo(area))));
     }
 
-    // Cadastro de usuários. Cada pessoa só lê o próprio cadastro; o admin lê e altera todos (inclusive o perfil).
+    // Metas: todas as lojas, ou só as marcadas no cadastro.
+    function metasTodas() {
+      return admin() || (ve('metas') && (
+        (novo() && meu().get('todasLojas', true) == true) ||
+        (!novo() && perfil() != 'gerente_loja')));
+    }
+    function minhaLoja(loja) {
+      return ve('metas') && loja in meu().get('lojas', []);
+    }
+
+    // Cadastro de usuários. Cada pessoa só lê o próprio cadastro; o admin lê e altera todos (inclusive as permissões).
     match /usuarios/{uid} {
       allow read: if admin() || (logado() && request.auth.uid == uid);
 
-      // Autocadastro: sempre entra como "pendente".
+      // Autocadastro: sempre entra como "pendente", sem permissões.
       allow create: if admin() || (
         logado() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['email', 'nome', 'status', 'trocarSenha', 'criadoEm', 'criadoPor'])
@@ -67,15 +93,48 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
-    // Dados de cada área: leitura e gravação conforme o perfil.
+    // Histórico de senhas (resumos PBKDF2, nunca a senha): só o próprio usuário lê e grava.
+    match /usuarios/{uid}/seguranca/{docId} {
+      allow read, write: if logado() && request.auth.uid == uid;
+    }
+
+    // Financeiro
     match /relatorio/{doc=**} {
       allow read: if ve('financeiro');
       allow write: if edita('financeiro');
     }
 
+    // Faturamento (e dados do coletor)
     match /faturamento/{doc=**} {
       allow read: if ve('faturamento');
       allow write: if edita('faturamento');
+    }
+
+    // Estoque: só os documentos de estoque e os cadastros que a página usa.
+    match /faturamento/microvix/dias/{id} {
+      allow read: if ve('estoque') && (id.matches('_est.*') || id in ['_produtos', '_lojas']);
+    }
+
+    // Metas por mês. Lojas: quem edita Metas com todas as lojas. Vendedores: quem edita Metas, na loja liberada.
+    // Realizado: só o coletor grava (pela conta do Google, que não passa por estas regras).
+    match /metas/{mes}/lojas/{loja} {
+      allow read: if metasTodas() || minhaLoja(loja);
+      allow write: if edita('metas') && metasTodas();
+    }
+    match /metas/{mes}/vendedores/{loja} {
+      allow read: if metasTodas() || minhaLoja(loja);
+      allow write: if edita('metas') && (metasTodas() || minhaLoja(loja));
+    }
+    match /metas/{mes}/realizado/{loja} {
+      allow read: if metasTodas() || minhaLoja(loja);
+      allow write: if false;
+    }
+    // Histórico: só se acrescenta, nunca se altera ou apaga; registra o e-mail de quem alterou.
+    match /metas/{mes}/historico/{id} {
+      allow read: if metasTodas() || minhaLoja(resource.data.loja);
+      allow create: if edita('metas') && (metasTodas() || minhaLoja(request.resource.data.loja))
+        && request.resource.data.quem == request.auth.token.email;
+      allow update, delete: if false;
     }
 
     // Todo o resto fica fechado.

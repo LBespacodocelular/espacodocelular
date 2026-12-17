@@ -1,6 +1,6 @@
 // Página de administração: aprovação de cadastros, perfis e criação de usuários.
-import { exigir, db, auth } from "./sessao.js?v=8";
-import { PERFIS, PERFIL_PADRAO } from "./perfis.js?v=6";
+import { exigir, db, auth } from "./sessao.js?v=10";
+import { AREAS, PERFIS, PERFIL_PADRAO, acessoDe, resumoAcesso } from "./perfis.js?v=8";
 import { firebaseConfig } from "./firebase-config.js?v=5";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
@@ -14,6 +14,8 @@ const $ = (s) => document.querySelector(s);
 const quando = (ts) => ts && ts.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const el = (tag, attrs = {}, ...filhos) => { const e = document.createElement(tag); Object.assign(e, attrs); e.append(...filhos); return e; };
 const opcoesPerfil = (sel, atual) => { sel.replaceChildren(...Object.entries(PERFIS).map(([k, p]) => el('option', { value: k, textContent: p.nome, selected: k === atual }))); return sel; };
+// Permissões gravadas a partir de um modelo
+const doModelo = (k) => ({ perfil: k, acesso: Object.assign({}, PERFIS[k].acesso), todasLojas: PERFIS[k].todasLojas !== false });
 
 await exigir('admin', 'admin');
 opcoesPerfil($('#f-criar .sel-perfil'), PERFIL_PADRAO);
@@ -40,21 +42,26 @@ function desenharTabela(alvo, lista, vazio) {
   const tb = el('tbody');
   lista.forEach((u) => {
     const acoes = el('td', { className: 'acoes' });
-    const selPerfil = opcoesPerfil(el('select', { title: 'Perfil' }), PERFIS[u.perfil] ? u.perfil : PERFIL_PADRAO);
-    if (u.status !== 'pendente') selPerfil.onchange = async () => {
-      selPerfil.disabled = true;
-      try { await updateDoc(doc(db, 'usuarios', u.uid), { perfil: selPerfil.value, alteradoEm: serverTimestamp() }); }
-      catch (e) { alert('Não foi possível trocar o perfil: ' + e.message); }
-      selPerfil.disabled = false;
-      if (PERFIS[selPerfil.value].porLoja || (PERFIS[u.perfil] && PERFIS[u.perfil].porLoja)) carregarUsuarios();
-    };
-    const celPerfil = el('td', {}, selPerfil);
-    if (u.status !== 'pendente' && PERFIS[u.perfil] && PERFIS[u.perfil].porLoja) celPerfil.append(seletorLojas(u));
+    const selPerfil = opcoesPerfil(el('select', { title: 'Modelo de permissões' }), PERFIS[u.perfil] ? u.perfil : PERFIL_PADRAO);
+    const ac = acessoDe(u);
+    let celPerfil, linhaEditor = null;
+    if (u.status === 'pendente') celPerfil = el('td', {}, selPerfil);
+    else {
+      const btPerm = el('button', { type: 'button', className: 'btn', textContent: 'Permissões', style: 'margin:4px 0 0;padding:4px 10px;font-size:12px' });
+      const semLojas = ac.acesso.metas && !ac.todasLojas && !ac.lojas.length;
+      celPerfil = el('td', {}, el('div', { className: 'perm-nome', textContent: ac.nome }),
+        el('div', { className: 'perm-resumo' + (semLojas ? ' alerta' : ''), textContent: resumoAcesso(ac) + (semLojas ? ' · nenhuma loja marcada' : '') }), btPerm);
+      btPerm.onclick = () => {
+        if (linhaEditor) { linhaEditor.remove(); linhaEditor = null; return; }
+        linhaEditor = el('tr', { className: 'linha-editor' }, el('td', { colSpan: 5 }, editorPermissoes(u, () => { linhaEditor.remove(); linhaEditor = null; })));
+        btPerm.closest('tr').after(linhaEditor);
+      };
+    }
     const botao = (texto, status, cls) => {
       const b = el('button', { type: 'button', className: 'btn ' + (cls || ''), textContent: texto });
       b.onclick = async () => {
         b.disabled = true;
-        const extra = status === 'aprovado' ? { perfil: selPerfil.value } : {};
+        const extra = status === 'aprovado' && u.status === 'pendente' ? doModelo(selPerfil.value) : {};
         try {
           await updateDoc(doc(db, 'usuarios', u.uid), Object.assign({ status, alteradoEm: serverTimestamp() }, extra));
           // Na primeira aprovação, a pessoa recebe o e-mail para criar a senha.
@@ -91,7 +98,7 @@ function desenharTabela(alvo, lista, vazio) {
       acoes));
   });
   alvo.replaceChildren(el('table', { className: 'tab' },
-    el('thead', {}, el('tr', {}, el('th', { textContent: 'Pessoa' }), el('th', { textContent: 'Situação' }), el('th', { textContent: 'Perfil' }), el('th', { className: 'col-data', textContent: 'Origem' }), el('th'))),
+    el('thead', {}, el('tr', {}, el('th', { textContent: 'Pessoa' }), el('th', { textContent: 'Situação' }), el('th', { textContent: 'Acesso' }), el('th', { className: 'col-data', textContent: 'Origem' }), el('th'))),
     tb));
 }
 
@@ -107,28 +114,73 @@ async function listaLojas() {
   } catch (e) { lojasCache = []; }
   return lojasCache;
 }
-function seletorLojas(u) {
-  const atuais = new Set((u.lojas || []).map(String));
-  const det = el('details', { className: 'sel-lojas' });
-  const sum = el('summary', { textContent: atuais.size ? `Lojas (${atuais.size})` : 'Escolher lojas' });
-  if (!atuais.size) sum.style.color = 'var(--color-bad)';
-  const caixa = el('div', { style: 'display:flex;flex-direction:column;gap:3px;margin:6px 0;max-height:220px;overflow:auto;font-size:13px' });
-  const salvar = el('button', { type: 'button', className: 'btn', textContent: 'Salvar lojas', style: 'padding:5px 10px;font-size:12px' });
-  det.append(sum, caixa, salvar);
-  det.addEventListener('toggle', async () => {
-    if (!det.open || caixa.childElementCount) return;
-    (await listaLojas()).forEach(([k, n]) => {
-      const cb = el('input', { type: 'checkbox', value: k, checked: atuais.has(k) });
-      caixa.append(el('label', { style: 'display:flex;gap:6px;align-items:center' }, cb, n));
+// Editor de permissões: tela por tela (Nenhum / Ver / Editar) e, em Metas, quais lojas.
+function editorPermissoes(u, fechar) {
+  const ac = acessoDe(u);
+  const st = { acesso: Object.assign({}, ac.acesso), todasLojas: ac.todasLojas, lojas: new Set(ac.lojas) };
+  const box = el('div', { className: 'perm-editor' });
+  const titulo = el('div', { className: 'perm-titulo' }, el('b', { textContent: 'Permissões de ' + (u.nome || u.email) }));
+  const selMod = el('select', { title: 'Aplicar um modelo' });
+  selMod.append(el('option', { value: '', textContent: 'Aplicar modelo…' }), ...Object.entries(PERFIS).map(([k, p]) => el('option', { value: k, textContent: p.nome })));
+  titulo.append(selMod);
+  const grade = el('table', { className: 'perm-grade' });
+  const lojasBox = el('div', { className: 'perm-lojas' });
+  const msg = el('p', { className: 'msg', hidden: true, style: 'margin:8px 0 0' });
+
+  function desenhar() {
+    grade.replaceChildren(el('thead', {}, el('tr', {}, el('th', { textContent: 'Tela' }), el('th', { textContent: 'Nenhum' }), el('th', { textContent: 'Ver' }), el('th', { textContent: 'Editar' }), el('th', { textContent: 'O que "editar" permite' }))));
+    const tb = el('tbody');
+    Object.entries(AREAS).forEach(([k, a]) => {
+      const nivel = st.acesso[k] || '';
+      const radio = (v) => {
+        const r = el('input', { type: 'radio', name: 'perm-' + u.uid + '-' + k, value: v, checked: nivel === v, disabled: v === 'editar' && !!a.soLeitura });
+        r.onchange = () => { if (v) st.acesso[k] = v; else delete st.acesso[k]; desenhar(); };
+        return el('td', { className: 'c' }, r);
+      };
+      tb.append(el('tr', {}, el('td', { textContent: a.nome }), radio(''), radio('ver'), radio('editar'),
+        el('td', { className: 'perm-ajuda', textContent: a.soLeitura ? 'Só leitura (vem do Microvix)' : (a.editar || '') })));
     });
-  });
-  salvar.onclick = async () => {
-    const lojas = Array.from(caixa.querySelectorAll('input:checked')).map((c) => c.value);
-    salvar.disabled = true;
-    try { await updateDoc(doc(db, 'usuarios', u.uid), { lojas, alteradoEm: serverTimestamp() }); aviso(`Lojas de ${u.email || u.nome} salvas (${lojas.length}).`); carregarUsuarios(); }
-    catch (e) { aviso('Não foi possível salvar as lojas: ' + e.message, true); salvar.disabled = false; }
+    grade.append(tb);
+    // Lojas de Metas
+    lojasBox.replaceChildren();
+    if (!st.acesso.metas) return;
+    const op = (v, t) => { const r = el('input', { type: 'radio', name: 'lojas-' + u.uid, checked: st.todasLojas === v }); r.onchange = () => { st.todasLojas = v; desenhar(); }; return el('label', { className: 'perm-op' }, r, t); };
+    lojasBox.append(el('div', { className: 'perm-sub', textContent: 'Lojas em Metas' }), op(true, 'Todas as lojas'), op(false, 'Só as lojas marcadas'));
+    if (!st.todasLojas) {
+      const lista = el('div', { className: 'perm-lista', textContent: 'Carregando lojas…' });
+      lojasBox.append(lista);
+      listaLojas().then((ls) => {
+        lista.replaceChildren(...ls.map(([k, n]) => {
+          const cb = el('input', { type: 'checkbox', value: k, checked: st.lojas.has(k) });
+          cb.onchange = () => { cb.checked ? st.lojas.add(k) : st.lojas.delete(k); };
+          return el('label', {}, cb, n);
+        }));
+      });
+    }
+  }
+
+  selMod.onchange = () => {
+    const p = PERFIS[selMod.value]; if (!p) return;
+    st.acesso = Object.assign({}, p.acesso); st.todasLojas = p.todasLojas !== false; selMod.value = ''; desenhar();
   };
-  return det;
+  const salvar = el('button', { type: 'button', className: 'btn btn-primario', textContent: 'Salvar permissões' });
+  const cancelar = el('button', { type: 'button', className: 'btn', textContent: 'Cancelar' });
+  cancelar.onclick = fechar;
+  salvar.onclick = async () => {
+    const lojas = [...st.lojas];
+    if (st.acesso.metas && !st.todasLojas && !lojas.length) { msg.className = 'msg msg-erro'; msg.textContent = 'Marque ao menos uma loja em Metas, ou escolha "Todas as lojas".'; msg.hidden = false; return; }
+    // Se bater com um modelo, guarda o nome dele; senão fica "personalizado".
+    const modelo = Object.keys(PERFIS).find((k) => { const p = PERFIS[k]; return Object.keys(AREAS).every((a) => (p.acesso[a] || '') === (st.acesso[a] || '')) && (p.todasLojas !== false) === st.todasLojas; });
+    salvar.disabled = true;
+    try {
+      await updateDoc(doc(db, 'usuarios', u.uid), { acesso: st.acesso, todasLojas: st.todasLojas, lojas, perfil: modelo || 'personalizado', alteradoEm: serverTimestamp() });
+      aviso(`Permissões de ${u.email || u.nome} salvas. Valem no próximo acesso (ou ao recarregar a página).`);
+      carregarUsuarios();
+    } catch (e) { msg.className = 'msg msg-erro'; msg.textContent = 'Não foi possível salvar: ' + e.message; msg.hidden = false; salvar.disabled = false; }
+  };
+  desenhar();
+  box.append(titulo, grade, lojasBox, el('div', { className: 'perm-acoes' }, salvar, cancelar), msg);
+  return box;
 }
 
 // E-mail "crie sua senha" (é o mesmo modelo do "esqueci minha senha", em português e com a logo).
@@ -162,7 +214,7 @@ $('#f-criar').addEventListener('submit', async (ev) => {
     const senha = senhaTemporaria();
     const cred = await createUserWithEmailAndPassword(authSec, email, senha);
     await setDoc(doc(db, 'usuarios', cred.user.uid), {
-      email, nome, perfil: f.perfil.value, status: 'aprovado', trocarSenha: false, criadoEm: serverTimestamp(), criadoPor: 'admin'
+      email, nome, ...doModelo(f.perfil.value), status: 'aprovado', trocarSenha: false, criadoEm: serverTimestamp(), criadoPor: 'admin'
     });
     await signOut(authSec);
     let enviado = true;

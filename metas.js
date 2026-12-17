@@ -1,7 +1,7 @@
 // Página Metas: meta x realizado por loja e por vendedor (Aparelhos = Telefonia, Acessórios = Acessórios + Tablet, Serviços = Inovare).
 // Metas digitadas aqui: diretoria (quem edita o Faturamento) a da loja; gerente (e diretoria) a de cada vendedor.
 // Realizado: gravado pelo coletor do Microvix em metas/{mês}/realizado/{loja}, um documento por loja.
-import { exigir, db } from "./sessao.js?v=8";
+import { exigir, db } from "./sessao.js?v=10";
 import {
   doc, getDoc, getDocs, collection, query, where, orderBy, limit, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
@@ -9,10 +9,11 @@ import {
 const ses = await exigir('ver:metas', 'metas');
 document.body.classList.add('mostra-pagina');
 
-const DIRETORIA = ses.ve.includes('faturamento');              // vê todas as lojas
-const EDITA_LOJA = ses.edita.includes('faturamento');          // altera a meta da loja (e de qualquer vendedor)
-const MINHAS = (ses.lojas || []).map(String);                  // lojas do gerente
-const podeVend = (loja) => EDITA_LOJA || MINHAS.includes(String(loja));
+const DIRETORIA = ses.todasLojas !== false;                     // vê todas as lojas
+const EDITA = ses.edita.includes('metas');
+const EDITA_LOJA = EDITA && DIRETORIA;                           // altera a meta da loja (e de qualquer vendedor)
+const MINHAS = (ses.lojas || []).map(String);                    // lojas liberadas quando não vê todas
+const podeVend = (loja) => EDITA && (DIRETORIA || MINHAS.includes(String(loja)));
 const GRUPOS = [['ap', 'Aparelhos'], ['ac', 'Acessórios'], ['sv', 'Serviços']];
 const CARGOS = ['Pista', 'Acessórios', 'Traine', 'VR', 'Gerente', 'Sem meta'];
 

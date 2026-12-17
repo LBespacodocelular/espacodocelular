@@ -136,3 +136,24 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - **Descontos**: desconto por vendedor e alerta ordenados pelo % concedido.
 - **Exceções de alerta** (promoções com desconto manual): Firestore `faturamento/excecoes_alerta` (`json` = `{ itens: [{ id, cod, produto, ini, fim, lojas, motivo, limPct, por, em }] }`), histórico em `faturamento/excecoes_alerta/historico`. Cadastro em Faturamento > Alerta de descontos, só Editor Comercial/Geral. `limPct` vazio = nunca alerta; número = só alerta acima desse %. O coletor deve pular esses itens ao montar `_alertas`; `sessao.js` filtra de novo quando o item traz o código do produto.
 - **Metas**: projeção em % e R$, média diária, falta por dia e comparação com o mesmo período do mês anterior e do mesmo mês do ano anterior (`metas/{mês}/realizado` dos meses de comparação; sem dados aparece "sem dados" até o coletor carregar o histórico).
+- **Senhas** (`senha.js`): mínimo 8 caracteres com minúscula, maiúscula, número e caractere especial (mesma regra na Política de senha do Firebase Authentication, modo "Exigir", sem forçar troca no login); validade de 45 dias contada da última troca (`passwordUpdatedAt` do Firebase); não repete as últimas 5 (resumos PBKDF2 em `usuarios/{uid}/seguranca/senha`, só o próprio usuário lê/grava). Senha vencida ou repetida leva à tela de troca em `index.html`; as páginas internas voltam para lá (`sessao.js`). Link "Trocar senha" na barra (`./#trocar-senha`). Regra do Firestore para `usuarios/{uid}/seguranca/{docId}` em `firestore.rules`.
+
+## Estoque (17/12/2026)
+
+- Página `estoque.html` / `estoque.js`, área `estoque` em `perfis.js` (somente leitura, `soLeitura: true`): Leitor/Editor Comercial e Geral. Os dados ficam em `faturamento/microvix/dias`, então valem as regras de `faturamento` (não precisa mudar `firestore.rules`).
+- Abas: **Giro e cobertura** (Top 10/50/100/Todos/Parados pela quantidade vendida; média por dia = vendidos ÷ dias do período inteiro desde 01/12/2026, só dias fechados; cobertura = estoque ÷ média), **D1 e CF** ("D1" ou "CF" em qualquer parte da descrição, como palavra) e **Balanço** (divergências por descrição do balanço, por loja e item a item). Filtros: loja, setor, linha, busca; CSV em cada tabela.
+- Coletor (Apps Script):
+  - `etapaEstoque_` (madrugada, a partir das 23h, loja por loja): `LinxProdutosDetalhes` → `_estoque_{empresa}` = `{ dia, emp, p: [[cod, qtd, custo, venda]] }` e `_estoque` = `{ dia, lojas }`. À mão: `estoqueAgora()` (~5 min, 28 lojas).
+  - `linhaMov_` guarda a observação do documento em `[20]` só nos ajustes (tipo J).
+  - `gravarDia_` chama `estDia_` → `_est_{dia}` = `{ q: {emp: {cod: qtd vendida}}, a: [[emp, doc, série, E/S, cod, qtd, custo, tabela, descrição, hora]] }`. Ajuste de balanço = tipo J, operação E (sobra) ou S (falta), sem "ajuste automático da rotina de transferência".
+  - `_estmes_{AAAA-MM}` soma os dias fechados do mês (`estoqueMes_`), refeito no fim do `historico` para os meses marcados em `EST_SUJO`.
+  - `estoquePrepararHistorico()` (rodado em 17/12): montou dezembro e pôs 448 loja-dias na `FILA_HIST` para trazer a descrição dos balanços já lançados.
+- Lojas no uCase (Tijucas, São João Batista) ainda não entram.
+
+## Permissões por usuário (17/12/2026)
+
+- Em Administração > Todos os usuários > **Permissões**: para cada tela, Nenhum / Ver / Editar; em Metas, "Todas as lojas" ou só as marcadas. Os perfis antigos viraram **modelos** (aplicar e ajustar).
+- Cadastro: `usuarios/{uid}.acesso = { financeiro, faturamento, metas, estoque }` com `'ver'` ou `'editar'` (ausente = sem acesso), `todasLojas` (bool) e `lojas` (códigos, quando `todasLojas == false`). `perfil` guarda o modelo que bate ou `personalizado`.
+- Cadastros antigos sem `acesso` continuam valendo pelo perfil (conversão igual em `perfis.js > acessoDe` e em `firestore.rules > veAntigo/editaAntigo`).
+- Editar: Financeiro = enviar arquivos; Faturamento = exceções de alerta, CSV de outros sistemas e curva de Telefonia; Metas = metas das lojas e dos vendedores (lojas restritas: só vendedores das lojas marcadas); Estoque = só leitura.
+- Quem vê Estoque sem ver Faturamento lê só `_est*`, `_produtos` e `_lojas` (regra própria em `faturamento/microvix/dias/{id}`).

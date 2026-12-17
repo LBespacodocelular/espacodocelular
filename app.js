@@ -7,9 +7,10 @@ import {
 import {
   getFirestore, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=8";
-import { AREAS } from "./perfis.js?v=6";
+import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=10";
+import { AREAS } from "./perfis.js?v=8";
 import { lerMeta as lerMetaArea } from "./dados.js?v=5";
+import { faltas, conferirNoLogin, precisaTrocar, trocarSenha, diasRestantes, PRAZO_DIAS, HISTORICO, LISTA_ESPECIAIS } from "./senha.js?v=1";
 
 const auth = getAuth(app);
 auth.languageCode = 'pt';
@@ -18,6 +19,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 let nomeCadastro = '';
 let cadastroAgora = false;
+let senhaDigitada = '';          // usada só para conferir o histórico logo após o login; apagada em seguida
+let modoTroca = '';
 
 // Senha provisória aleatória: ninguém precisa saber. A senha de verdade é criada pelo link do e-mail.
 const senhaProvisoria = () => { const v = crypto.getRandomValues(new Uint32Array(6)); return Array.from(v, (n) => n.toString(36)).join('') + 'Aa1!'; };
@@ -79,8 +82,9 @@ $('#f-login').addEventListener('submit', async (ev) => {
   const email = f.email.value.trim(), senha = f.senha.value;
   if (!email || !senha) return erro(f, 'Preencha e-mail e senha.');
   ocupado(f, true);
+  senhaDigitada = senha;
   try { await signInWithEmailAndPassword(auth, email, senha); f.reset(); }
-  catch (e) { erro(f, traduz(e)); }
+  catch (e) { senhaDigitada = ''; erro(f, traduz(e)); }
   finally { ocupado(f, false); }
 });
 
@@ -107,22 +111,57 @@ $('#f-esqueci').addEventListener('submit', async (ev) => {
   finally { ocupado(f, false); }
 });
 
+// Tela de troca de senha. Modos: 'primeiro' (senha temporária), 'vencida' (passou de 45 dias),
+// 'repetida' (voltou a uma senha antiga pelo link do e-mail) e 'voluntaria' (pelo link "Trocar senha" da barra).
+const TEXTO_TROCA = {
+  primeiro: ['Crie sua senha', 'É o seu primeiro acesso. Troque a senha temporária por uma senha só sua.'],
+  vencida: ['Sua senha venceu', `Por segurança, a senha vale ${PRAZO_DIAS} dias. Crie uma nova senha para continuar.`],
+  repetida: ['Crie uma nova senha', `A senha usada é igual a uma das suas últimas ${HISTORICO}. Crie uma senha diferente para continuar.`],
+  voluntaria: ['Trocar senha', 'Informe a senha atual e a nova senha.'],
+};
+function mostrarTrocar(modo) {
+  modoTroca = modo;
+  const sec = $('[data-tela="trocar"]'), [t, p] = TEXTO_TROCA[modo] || TEXTO_TROCA.voluntaria;
+  $('h1', sec).textContent = t; $('.auth-sub', sec).textContent = p;
+  const pedeAtual = modo === 'voluntaria' || modo === 'vencida' || modo === 'repetida';
+  $('[data-atual]', sec).hidden = !pedeAtual; $('#f-trocar').atual.required = pedeAtual;
+  $('[data-cancelar]', sec).hidden = modo !== 'voluntaria';
+  $('[data-regra]', sec).textContent = `A senha precisa ter pelo menos 8 caracteres, com letra minúscula, letra maiúscula, número e caractere especial (${LISTA_ESPECIAIS}). Não pode repetir nenhuma das últimas ${HISTORICO} e vale ${PRAZO_DIAS} dias.`;
+  mostrar('mostra-auth', 'trocar');
+}
+$('#f-trocar').senha.addEventListener('input', (e) => { const f = faltas(e.target.value); $('[data-falta]').textContent = e.target.value && f.length ? 'Falta: ' + f.join(', ') + '.' : ''; });
+$('[data-cancelar]').addEventListener('click', () => { history.replaceState(null, '', location.pathname); rota(auth.currentUser); });
+
 $('#f-trocar').addEventListener('submit', async (ev) => {
   ev.preventDefault(); const f = ev.target; erro(f, '');
-  const s1 = f.senha.value, s2 = f.senha2.value;
-  if (s1.length < 8) return erro(f, 'A senha precisa ter pelo menos 8 caracteres.');
+  const atual = f.atual.value, s1 = f.senha.value, s2 = f.senha2.value;
+  const fl = faltas(s1);
+  if (fl.length) return erro(f, 'A nova senha precisa ter ' + fl.join(', ') + '.');
   if (s1 !== s2) return erro(f, 'As senhas não conferem.');
+  if (!$('[data-atual]').hidden && !atual) return erro(f, 'Informe a senha atual.');
   ocupado(f, true);
   try {
     const u = auth.currentUser;
-    await updatePassword(u, s1);
-    await updateDoc(doc(db, 'usuarios', u.uid), { trocarSenha: false, senhaDefinidaEm: serverTimestamp() });
-    f.reset(); rota(u);
+    await trocarSenha(db, u, $('[data-atual]').hidden ? '' : atual, s1);
+    if (modoTroca === 'primeiro') await updateDoc(doc(db, 'usuarios', u.uid), { trocarSenha: false, senhaDefinidaEm: serverTimestamp() });
+    else try { await updateDoc(doc(db, 'usuarios', u.uid), { senhaDefinidaEm: serverTimestamp() }); } catch (e) { /* admin não tem cadastro */ }
+    f.reset(); history.replaceState(null, '', location.pathname); rota(u);
   } catch (e) {
-    erro(f, traduz(e));
+    erro(f, e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password' ? 'Senha atual incorreta.'
+      : e.code === 'auth/password-does-not-meet-requirements' ? 'A nova senha não atende às regras de segurança.' : (e.code ? traduz(e) : e.message));
     if (e.code === 'auth/requires-recent-login') setTimeout(() => signOut(auth), 2500);
   } finally { ocupado(f, false); }
 });
+
+// Depois de liberado: confere validade e histórico da senha antes de abrir o site.
+async function conferirSenha(user) {
+  let motivo = '';
+  if (senhaDigitada) { const s = senhaDigitada; senhaDigitada = ''; motivo = await conferirNoLogin(db, user, s); }
+  else motivo = await precisaTrocar(user);
+  if (motivo) { mostrarTrocar(motivo); return false; }
+  if (location.hash === '#trocar-senha') { mostrarTrocar('voluntaria'); return false; }
+  return true;
+}
 
 // ---------- decide o que cada usuário vê ----------
 async function rota(user) {
@@ -136,6 +175,7 @@ async function rota(user) {
         }
         mostrar('mostra-auth', 'verificar'); return;
       }
+      if (!(await conferirSenha(user))) return;
       return abrirInicio(user);
     }
     const ref = doc(db, 'usuarios', user.uid);
@@ -162,7 +202,8 @@ async function rota(user) {
     const u = snap.data();
     if (u.status === 'pendente') return mostrar('mostra-auth', 'pendente');
     if (u.status !== 'aprovado') return mostrar('mostra-auth', 'recusado');
-    if (u.trocarSenha) return mostrar('mostra-auth', 'trocar');
+    if (u.trocarSenha) { senhaDigitada = ''; return mostrarTrocar('primeiro'); }
+    if (!(await conferirSenha(user))) return;
     return abrirInicio(user);
   } catch (e) {
     console.error(e);
@@ -193,14 +234,15 @@ async function abrirInicio(user) {
     const c = card(k, AREAS[k].nome, AREAS[k].descricao, AREAS[k].pagina, 'Verificando atualização…');
     lerMeta(k).then((t) => { c.querySelector('.quando').textContent = t; });
   }
-  const envia = ses.edita.filter((k) => k !== 'faturamento' && k !== 'metas');   // Faturamento e Metas são atualizados sozinhos
+  const envia = ses.edita.filter((k) => AREAS[k].envio && k !== 'faturamento');   // Faturamento vem sozinho do Microvix (o CSV é exceção)
   if (envia.length) card('atualizar', 'Atualizar dados', 'Enviar os arquivos do dia: ' + envia.map((k) => AREAS[k].nome).join(' e ') + '.', 'atualizar.html');
   if (ses.admin) {
     const c = card('admin', 'Administração', 'Aprovar cadastros, criar usuários e definir perfis.', 'admin.html', ' ');
     contarPendentes().then((n) => { const q = c.querySelector('.quando'); q.textContent = n ? `${n} cadastro(s) aguardando aprovação` : 'Nenhum cadastro aguardando.'; if (n) q.classList.add('alerta'); });
   }
   $('#cards').replaceChildren(...cards);
-  $('#perfil-txt').textContent = 'Seu perfil: ' + ses.nomePerfil;
+  $('#perfil-txt').textContent = 'Seu acesso: ' + ses.nomePerfil;
+  diasRestantes(user).then((d) => { if (d != null && d <= 7) $('#perfil-txt').textContent += ` · sua senha vence em ${Math.max(d, 0)} dia(s): troque em "Trocar senha" no topo.`; });
   document.body.classList.add('mostra-inicio');
 }
 
@@ -213,6 +255,7 @@ function avisarCadastro(nome, email) {
 
 async function lerMeta(area) {
   if (area === 'faturamento' || area === 'metas') return 'Atualizado automaticamente do Microvix, de hora em hora.';
+  if (area === 'estoque') return 'Atualizado automaticamente do Microvix, toda noite.';
   try {
     const m = await lerMetaArea(db, area);
     if (!m) return 'Ainda sem dados publicados.';

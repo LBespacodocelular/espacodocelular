@@ -32,6 +32,23 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 .lista-msg { font-size:12px; margin:6px 0 0; padding-left:1.2em; line-height:1.5; }
 .vazio { color:var(--color-fg-muted); font-size:13px; padding:8px 0; }
 @media (max-width:640px) { .tab .col-data { display:none; } }
+.perm-nome { font-weight:600; }
+.perm-resumo { color:var(--color-fg-muted); font-size:12px; max-width:340px; line-height:1.4; }
+.perm-resumo.alerta { color:var(--color-bad); }
+.linha-editor > td { background:var(--color-bg); }
+.perm-editor { padding:6px 4px; }
+.perm-titulo { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+.perm-grade { border-collapse:collapse; font-size:13px; width:100%; }
+.perm-grade th { text-align:left; color:var(--color-fg-muted); font-weight:600; padding:4px 8px; border-bottom:1px solid var(--color-border-line); }
+.perm-grade td { padding:5px 8px; border-bottom:1px solid var(--color-border-line); }
+.perm-grade td.c, .perm-grade th:nth-child(2), .perm-grade th:nth-child(3), .perm-grade th:nth-child(4) { text-align:center; width:70px; }
+.perm-ajuda { color:var(--color-fg-muted); font-size:12px; }
+.perm-lojas { margin-top:10px; font-size:13px; }
+.perm-sub { font-weight:600; margin-bottom:4px; }
+.perm-op { margin-right:16px; display:inline-flex; gap:6px; align-items:center; }
+.perm-lista { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:3px 12px; margin-top:6px; max-height:220px; overflow:auto; }
+.perm-lista label { display:flex; gap:6px; align-items:center; }
+.perm-acoes { display:flex; gap:8px; margin-top:10px; }
 </style>
 </head>
 <body>
@@ -45,18 +62,18 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 
   <section class="cartao">
     <h2>Cadastros aguardando aprovação</h2>
-    <p class="sub">Quem se cadastra pelo site só entra depois que você escolher o perfil e aprovar aqui.</p>
+    <p class="sub">Quem se cadastra pelo site só entra depois que você escolher um modelo de permissões e aprovar aqui. Depois dá para ajustar tela por tela em "Todos os usuários".</p>
     <p class="msg" id="aviso-lista" hidden style="margin:0 0 10px"></p>
     <div id="pendentes"></div>
   </section>
 
   <section class="cartao">
     <h2>Criar usuário</h2>
-    <p class="sub">A conta já nasce aprovada. A pessoa recebe na hora um e-mail para criar a própria senha.</p>
+    <p class="sub">A conta já nasce aprovada, com o modelo escolhido (ajustável depois em "Permissões"). A pessoa recebe na hora um e-mail para criar a própria senha.</p>
     <form id="f-criar" class="linha-form" novalidate>
       <label class="campo">Nome<input name="nome" required maxlength="80"></label>
       <label class="campo">E-mail<input name="email" type="email" required></label>
-      <label class="campo">Perfil<select name="perfil" class="sel-perfil" required></select></label>
+      <label class="campo">Modelo de permissões<select name="perfil" class="sel-perfil" required></select></label>
       <button class="btn btn-primario" type="submit">Criar usuário</button>
     </form>
     <p class="msg msg-erro" id="criar-erro" hidden style="margin-top:10px"></p>
@@ -65,13 +82,13 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
 
   <section class="cartao">
     <h2>Todos os usuários</h2>
-    <p class="sub">Troque o perfil na lista: a mudança vale no próximo acesso da pessoa. Bloquear tira o acesso na hora.</p>
+    <p class="sub">Em "Permissões", escolha tela por tela o que a pessoa vê e o que pode editar (e, em Metas, quais lojas). Dá para partir de um modelo e ajustar. A mudança vale no próximo acesso da pessoa. Bloquear tira o acesso na hora.</p>
     <div id="usuarios"></div>
   </section>
 
 </div>
 </div>
 
-<script type="module" src="admin.js?v=8"></script>
+<script type="module" src="admin.js?v=10"></script>
 </body>
 </html>

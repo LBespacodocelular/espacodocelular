@@ -3,7 +3,8 @@
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocFromServer, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { AREAS, PERFIS, PERFIL_PADRAO } from "./perfis.js?v=6";
+import { AREAS, acessoDe } from "./perfis.js?v=8";
+import { precisaTrocar } from "./senha.js?v=1";
 
 // Login só vale enquanto a aba/janela estiver aberta: fechou o navegador, precisa entrar de novo.
 function criarAuth() {
@@ -18,15 +19,14 @@ export async function lerSessao(user) {
   if (!user) return null;
   const admin = (user.email || '').toLowerCase() === ADMIN_EMAIL && user.emailVerified;
   if (admin) {
-    return { user, admin: true, perfil: 'editor_geral', nomePerfil: 'Administrador', ve: Object.keys(AREAS), edita: Object.keys(AREAS) };
+    return { user, admin: true, perfil: 'editor_geral', nomePerfil: 'Administrador', ve: Object.keys(AREAS), edita: Object.keys(AREAS).filter((k) => !AREAS[k].soLeitura), todasLojas: true, lojas: [] };
   }
   const snap = await getDocFromServer(doc(db, 'usuarios', user.uid));
   if (!snap.exists()) return null;
   const u = snap.data();
   if (u.status !== 'aprovado' || u.trocarSenha) return null;
-  const perfil = PERFIS[u.perfil] ? u.perfil : PERFIL_PADRAO;
-  const lojas = PERFIS[perfil].porLoja && Array.isArray(u.lojas) ? u.lojas.map(String) : [];
-  return { user, admin: false, perfil, nomePerfil: PERFIS[perfil].nome, ve: PERFIS[perfil].ve, edita: PERFIS[perfil].edita, nome: u.nome || '', lojas };
+  const ac = acessoDe(u);   // permissões tela por tela (ou o perfil antigo, convertido)
+  return { user, admin: false, perfil: u.perfil || '', nomePerfil: ac.nome, ve: ac.ve, edita: ac.edita, nome: u.nome || '', todasLojas: ac.todasLojas, lojas: ac.todasLojas ? [] : ac.lojas };
 }
 
 // Barra do topo: logo, links para o que a pessoa pode acessar, e-mail e Sair.
@@ -35,7 +35,7 @@ export function montarBarra(s, ativa) {
   if (!el) return;
   const links = [['inicio', 'Início', './']];
   Object.entries(AREAS).forEach(([k, a]) => { if (s.ve.includes(k) && (!a.previa || k === ativa)) links.push([k, a.nome, a.pagina]); });
-  if (s.edita.length) links.push(['atualizar', 'Atualizar dados', 'atualizar.html']);
+  if (s.edita.some((k) => AREAS[k].envio)) links.push(['atualizar', 'Atualizar dados', 'atualizar.html']);
   if (s.admin) links.push(['admin', 'Administração', 'admin.html']);
   el.innerHTML = '';
   const marca = document.createElement('a'); marca.href = './'; marca.className = 'barra-marca';
@@ -46,7 +46,8 @@ export function montarBarra(s, ativa) {
   const em = document.createElement('span'); em.textContent = s.user.email; em.title = s.nomePerfil;
   const sair = document.createElement('button'); sair.type = 'button'; sair.className = 'btn'; sair.textContent = 'Sair';
   sair.onclick = async () => { await signOut(auth); location.replace('./'); };
-  usu.append(em, sair);
+  const ts = document.createElement('a'); ts.href = './#trocar-senha'; ts.textContent = 'Trocar senha'; ts.style.cssText = 'color:inherit;font-size:13px';
+  usu.append(em, ts, sair);
   el.append(marca, nav, usu);
   vigiarInatividade();
   medirTopo(el);
@@ -150,9 +151,10 @@ export function exigir(permissao, ativa) {
       const [tipo, area] = permissao.split(':');
       const ok = s && (
         (tipo === 'ver' && s.ve.includes(area)) ||
-        (tipo === 'editar' && (area ? s.edita.includes(area) : s.edita.length > 0)) ||
+        (tipo === 'editar' && (area ? s.edita.includes(area) : s.edita.some((k) => AREAS[k].envio))) ||
         (tipo === 'admin' && s.admin));
       if (!ok) { location.replace('./'); return; }
+      if (await precisaTrocar(user)) { location.replace('./'); return; }   // senha vencida ou repetida: troca na tela inicial
       montarBarra(s, ativa);
       resolve(s);
     });
