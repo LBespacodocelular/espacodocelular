@@ -1,6 +1,6 @@
 // Curva de produto – Telefonia: confere o acesso, lê o histórico consolidado no Firestore e desenha o relatório.
 // Os dados ficam só no Firestore (faturamento/historico_telefonia); quem edita o Faturamento publica o arquivo por esta página.
-import { exigir, db } from "./sessao.js?v=23";
+import { exigir, db } from "./sessao.js?v=24";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:faturamento', 'faturamento');

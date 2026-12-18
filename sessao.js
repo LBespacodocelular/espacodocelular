@@ -197,13 +197,13 @@ async function avisarDescontos(barra, nav, uid) {
 // Aviso PayJoy: erros de nota dos últimos 7 dias ainda não auditados (auditoria compartilhada, vale para todos) (NFC-e, nome e natureza errados aparecem na hora; nota faltando, a partir do dia seguinte).
 async function avisarPayjoy(barra, uid) {
   try {
-    const { cruzar, entraNoAviso, SIT } = await import('./payjoy-cruzar.js?v=9');
+    const { cruzar, entraNoAviso, SIT, JANELA } = await import('./payjoy-cruzar.js?v=10');
     const hoje = hojeSP(), menos = (n) => new Date(Date.parse(hoje + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
-    const ini = menos(7), meses = [...new Set([menos(10).slice(0, 7), hoje.slice(0, 7)])];
+    const ini = menos(7), meses = [...new Set([menos(7 + JANELA).slice(0, 7), hoje.slice(0, 7)])];
     carregarAuditoria(uid);
     const [docs] = await Promise.all([Promise.all(meses.map((m) => getDoc(doc(db, 'faturamento', 'payjoy', 'meses', m)).catch(() => null))), pjaCarregar(meses)]);
     const regs = []; docs.forEach((d) => { if (d && d.exists()) Object.values(JSON.parse(d.data().json).v || {}).forEach((r) => regs.push(r)); });
-    const erros = cruzar(regs.filter((r) => r.d >= menos(10))).filter((l) => l.d >= ini && entraNoAviso(l, hoje));
+    const erros = cruzar(regs.filter((r) => r.d >= menos(7 + JANELA))).filter((l) => l.d >= ini && entraNoAviso(l, hoje));
     if (!erros.length) return;
     const d = document.createElement('div'); d.id = 'aviso-payjoy'; d.setAttribute('role', 'status');
     d.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:9px 16px;background:#fff4e5;color:#6b3d00;border-bottom:1px solid #f5c98a;font-size:14px';

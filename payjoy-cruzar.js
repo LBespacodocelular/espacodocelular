@@ -3,7 +3,7 @@
 //   1) NF-e modelo 55, natureza "venda de mercadoria", em nome da PayJoy, com o nome do cliente nas informações complementares;
 //   2) venda interna (série D1) em nome do cliente (a natureza dela pode variar; pode não levar o plano PayJoy).
 // Nunca NFC-e (modelo 65).
-export const JANELA = 3;              // dias de diferença aceitos entre a NF-e e a venda interna
+export const JANELA = 7;              // dias de diferença aceitos entre a NF-e e a venda interna (era 3; 7 desde 18/12, a pedido)
 export const INICIO = '2026-12-12';   // o processo das duas notas começou em 12/12/2026; antes disso nada é conferido
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 const PARTICULAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'CLIENTE', 'NOME', 'CPF', 'DATA', 'NASCIMENTO', 'CEP', 'TELEFONE', 'FONE', 'CEL', 'IMEI', 'RUA', 'AVENIDA', 'BAIRRO', 'NUMERO',
@@ -42,16 +42,16 @@ export const SIT = {
     regra: 'A NF-e da PayJoy foi emitida com natureza da operação diferente de "venda de mercadoria". A natureza da venda interna D1 não é conferida.',
     corrigir: 'Reemitir a NF-e com a natureza venda de mercadoria.' },
   falta_nfe: { t: 'Falta a NF-e da PayJoy', c: '#c62828',
-    regra: 'Existe venda interna D1 no plano PayJoy, mas nenhuma NF-e da PayJoy da mesma loja, emitida até 3 dias antes ou depois, tem o nome desse cliente nas informações complementares, cita essa D1 como documento de origem ou tem o mesmo valor (quando a NF-e está sem nome).',
+    regra: 'Existe venda interna D1 no plano PayJoy, mas nenhuma NF-e da PayJoy da mesma loja, emitida até 7 dias antes ou depois, tem o nome desse cliente nas informações complementares, cita essa D1 como documento de origem ou tem o mesmo valor (quando a NF-e está sem nome).',
     corrigir: 'Emitir a NF-e modelo 55 em nome da PayJoy com o nome do cliente nas informações complementares. Se a NF-e já existe, conferir se o nome do cliente foi escrito.' },
   falta_interna: { t: 'Falta a venda interna', c: '#c62828',
-    regra: 'Existe NF-e da PayJoy com um nome de cliente nas informações complementares, mas não há venda interna D1 desse cliente na mesma loja até 3 dias antes ou depois.',
+    regra: 'Existe NF-e da PayJoy com um nome de cliente nas informações complementares, mas não há venda interna D1 desse cliente na mesma loja até 7 dias antes ou depois.',
     corrigir: 'Emitir a venda interna D1 no nome do cliente. Se ela existe com outro nome ou em outra loja, corrigir o cadastro ou a nota.' },
   semnome_sempar: { t: 'NF-e sem nome e sem venda interna', c: '#c62828',
-    regra: 'A NF-e da PayJoy não tem o nome do cliente nas informações complementares e não há venda interna D1 com o mesmo valor de venda ou financiado na mesma loja até 3 dias antes ou depois.',
+    regra: 'A NF-e da PayJoy não tem o nome do cliente nas informações complementares e não há venda interna D1 com o mesmo valor de venda ou financiado na mesma loja até 7 dias antes ou depois.',
     corrigir: 'Informar o nome do cliente nas informações complementares da NF-e (carta de correção) e emitir a venda interna D1 no nome do cliente.' },
   ok: { t: 'OK', c: '#2e7d32',
-    regra: 'NF-e modelo 55 em nome da PayJoy, natureza venda de mercadoria, e venda interna D1 no nome do cliente, na mesma loja, até 3 dias. O par é achado pelo nome do cliente (ou documento de origem) nas informações complementares; se a NF-e não tem o nome, pelo mesmo valor de venda ou financiado (desde 18/12 isso também conta como OK, com uma observação na linha).',
+    regra: 'NF-e modelo 55 em nome da PayJoy, natureza venda de mercadoria, e venda interna D1 no nome do cliente, na mesma loja, até 7 dias. O par é achado pelo nome do cliente (ou documento de origem) nas informações complementares; se a NF-e não tem o nome, pelo mesmo valor de venda ou financiado (desde 18/12 isso também conta como OK, com uma observação na linha).',
     corrigir: '' }
 };
 
@@ -59,11 +59,11 @@ export function cruzar(regs) {
   const vivos = regs.filter((r) => !r.canc && r.d >= INICIO), linhas = [];
   const chave = (r) => r.d + '|pj|' + r.e + '|' + r.id;
   const add = (sit, nf, int, extra) => { const r = nf || int; linhas.push({ sit, nf, int, d: r.d, e: r.e, k: chave(r), erros: extra || [] }); };
-  const nfs = [], ints = [];
+  const nfs = [], ints = [], nfces = [];
   vivos.forEach((r) => {
     const t = tipo(r);
     if (r.cand) { if (t === 'interna' && !r.pj) ints.push(r); return; }      // venda interna do dia sem o plano PayJoy: só serve de par
-    if (t === 'nfce') { add('nfce', r.pj ? r : null, r.pj ? null : r, [`Nota ${nota(r)} emitida em NFC-e (modelo 65)${r.pj ? ' em nome da PayJoy' : ' para ' + (r.cli || 'o cliente')}. Venda PayJoy só pode ter NF-e modelo 55 (PayJoy) e venda interna D1 (cliente).`]); return; }
+    if (t === 'nfce') { add('nfce', r.pj ? r : null, r.pj ? null : r, [`Nota ${nota(r)} emitida em NFC-e (modelo 65)${r.pj ? ' em nome da PayJoy' : ' para ' + (r.cli || 'o cliente')}. Venda PayJoy só pode ter NF-e modelo 55 (PayJoy) e venda interna D1 (cliente).`]); if (r.pj) nfces.push(linhas[linhas.length - 1]); return; }
     if (t === 'nfe' && !r.pj) { add('nfe_cliente', null, r, [`NF-e ${nota(r)} emitida no nome de ${r.cli || 'cliente'}. A NF-e da venda PayJoy deve sair em nome da PayJoy, com o cliente nas informações complementares.`]); return; }
     if (t !== 'nfe' && r.pj) { add('interna_pj', null, r, [`Venda ${nota(r)} lançada em nome da PayJoy${t === 'interna' ? ' na série interna' : ''}. A venda interna D1 deve sair no nome do cliente; só a NF-e 55 fica no nome da PayJoy.`]); return; }
     if (t === 'nfe') nfs.push(r); else ints.push(r);
@@ -77,12 +77,18 @@ export function cruzar(regs) {
   pares.sort((a, b) => b[0] - a[0]);
   pares.forEach(([, n, i]) => { if (nfLig.has(n) || usada.has(i)) return; nfLig.set(n, [i, 'nome']); usada.add(i); });
   // NF-e sem o nome do cliente: par provável pelo mesmo valor de venda (a NF-e é reemitida pelo valor da venda,
-  // não pelo financiado) ou pelo mesmo valor financiado; mesma loja, até 3 dias, o dia mais próximo primeiro
+  // não pelo financiado) ou pelo mesmo valor financiado; mesma loja, até 7 dias, o dia mais próximo primeiro
   nfs.forEach((n) => { if (nfLig.has(n) || tokens(n.obs).length) return;
     const igual = (a, b) => a && b && Math.abs(a - b) < 0.01;
     const cands = ints.filter((x) => !usada.has(x) && x.e === n.e && diasEntre(x.d, n.d) <= JANELA && (igual(x.v, n.v) || igual(x.pl, n.pl)))
       .sort((a, b) => diasEntre(a.d, n.d) - diasEntre(b.d, n.d) || (igual(b.v, n.v) - igual(a.v, n.v)) || (b.pl ? 1 : 0) - (a.pl ? 1 : 0));
     const i = cands[0]; if (i) { nfLig.set(n, [i, 'valor']); usada.add(i); } });
+  // NFC-e da PayJoy (erro): liga à venda interna do mesmo cliente/valor, para a mesma venda não aparecer também como "Falta a NF-e"
+  nfces.forEach((l) => { const n = l.nf; const igual = (a, b) => a && b && Math.abs(a - b) < 0.01;
+    const cands = ints.filter((x) => !usada.has(x) && x.e === n.e && diasEntre(x.d, n.d) <= JANELA && (pontos(n.obs, x.cli) || igual(x.v, n.v) || (n.pl && igual(x.pl, n.pl))))
+      .sort((a, b) => (pontos(n.obs, b.cli) - pontos(n.obs, a.cli)) || ((a.cand ? 1 : 0) - (b.cand ? 1 : 0)) || diasEntre(a.d, n.d) - diasEntre(b.d, n.d));
+    const i = cands[0]; if (!i) return; usada.add(i); l.int = i;
+    l.erros.push(`Venda interna correspondente: ${nota(i)} de ${i.cli || 'cliente'} (mesmo ${pontos(n.obs, i.cli) ? 'cliente' : 'valor'}); falta só trocar a NFC-e pela NF-e modelo 55 em nome da PayJoy.`); });
   const natErros = (n, i) => { const e = [];
     if (n && !natOk(n, 'nfe')) e.push(`NF-e ${nota(n)} com natureza "${n.nat}"; o certo é venda de mercadoria.`);
     if (i && !natOk(i, 'interna')) e.push(`Venda interna ${nota(i)} com natureza "${i.nat}"; o certo é venda interna.`);

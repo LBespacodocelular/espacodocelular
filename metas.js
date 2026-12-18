@@ -1,7 +1,7 @@
 // Página Metas: meta x realizado por loja e por vendedor (Aparelhos = Telefonia, Acessórios = Acessórios + Tablet, Serviços = Inovare).
 // Metas digitadas aqui: diretoria (quem edita o Faturamento) a da loja; gerente (e diretoria) a de cada vendedor.
 // Realizado: gravado pelo coletor do Microvix em metas/{mês}/realizado/{loja}, um documento por loja.
-import { exigir, db } from "./sessao.js?v=23";
+import { exigir, db } from "./sessao.js?v=24";
 import {
   doc, getDoc, getDocs, collection, query, where, orderBy, limit, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";

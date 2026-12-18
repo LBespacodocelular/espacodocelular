@@ -3,9 +3,9 @@
 //   - venda interna em nome do próprio cliente.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=23";
+import { db } from "./sessao.js?v=24";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=9";
+import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -35,7 +35,7 @@ async function render() {
   const [c, ...docs] = await Promise.all([cadastros(), ...[...meses].map(mes)]);
   const regs = []; docs.forEach((d) => { if (d && d.v) Object.values(d.v).forEach((r) => regs.push(r)); });
   const gerado = docs.filter(Boolean).map((d) => d.gerado).sort().pop();
-  // o par pode cair até 3 dias fora do período; a linha entra pelo dia da sua nota principal, dentro do período e da loja escolhidos
+  // o par pode cair até JANELA (7) dias fora do período; a linha entra pelo dia da sua nota principal, dentro do período e da loja escolhidos
   const todas = cruzar(regs.filter((r) => r.d >= ext(ini, -JANELA) && r.d <= ext(fim, JANELA)));
   const linhas = todas.filter((l) => l.d >= ini && l.d <= fim && (f.loja === 'todas' || String(l.e) === String(f.loja)));
   // Auditoria compartilhada: auditado = corrigido para todos. A venda passa a contar como "com as duas notas" (OK · auditado),
@@ -81,7 +81,7 @@ async function render() {
     </section>
     <section class="cartao">
       <h2>Conferência das notas PayJoy</h2>
-      <p class="ajuda">O certo, para cada venda PayJoy: <b>NF-e modelo 55, venda de mercadoria, em nome da PayJoy</b>, com o nome do cliente nas informações complementares da DANFE, e <b>venda interna D1 em nome do cliente</b>. NFC-e (modelo 65) não pode. O par é feito pelo nome do cliente, na mesma loja, com até ${JANELA} dias de diferença; sem nome na NF-e, pelo mesmo valor de venda (ou financiado), até 3 dias. Período: ${dm(ini)} a ${dm(fim)}. A conferência vale a partir de ${dm(INICIO)}/${INICIO.slice(0, 4)}, quando o processo começou.</p>
+      <p class="ajuda">O certo, para cada venda PayJoy: <b>NF-e modelo 55, venda de mercadoria, em nome da PayJoy</b>, com o nome do cliente nas informações complementares da DANFE, e <b>venda interna D1 em nome do cliente</b>. NFC-e (modelo 65) não pode. O par é feito pelo nome do cliente, na mesma loja, com até ${JANELA} dias de diferença; sem nome na NF-e, pelo mesmo valor de venda (ou financiado), até ${JANELA} dias. Período: ${dm(ini)} a ${dm(fim)}. A conferência vale a partir de ${dm(INICIO)}/${INICIO.slice(0, 4)}, quando o processo começou.</p>
       <details class="pj-leg" style="margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px">
         <summary style="cursor:pointer;font-weight:600">Como ler esta tela: o que cada situação quer dizer e a regra usada</summary>
         <div style="font-size:13px;line-height:1.5;margin-top:8px">
