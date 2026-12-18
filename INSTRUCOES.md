@@ -169,3 +169,12 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - **Metas > Dia a dia**: loja × dia com meta do dia (meta do mês ÷ dias de venda da loja), realizado e %, verde quando bate, vermelho quando não; total do mês no fim.
 - **Alerta de descontos (17/12, fim da tarde)**: colunas Produto (com nota), Data, Loja, Vendedor, Pagamento, Vendido (com tabela), Desconto (% e R$), Custo, Margem (% e R$), Inovare junto (mesma venda = mesmo cliente, loja e dia) e Auditoria; clique no título classifica. **Trocas ficam fora** (aparelho até R$ 1 ou cliente que devolveu aparelho na mesma loja e dia), no site e no coletor (`gerarAlertas_`), listadas à parte.
 - **Estoque > Estoque × venda por loja** (modelo da "planilha de compra e estoque"): produtos agrupados por marca (setor Telefonia de saída), estoque ideal por loja, depósito (ADM), estoque e venda de cada loja no período (7/15/30 dias ou mês, com hoje, de `_est_{dia}`), total da rede, cobertura, ranking na marca e geral, Repor lojas (falta até o ideal) e Comprar (repor − depósito), custo e venda; participação por marca. Cores: vermelho = sem estoque com venda/ideal, amarelo = abaixo do ideal, verde = vendeu. Estoque ideal fica em `estoque/ideal` (`json = { i: { cod: qtd } }`), editado por quem tem "editar" em Estoque (regra `match /estoque/{doc=**}`).
+
+
+## Financeiro › aba Caixa (18/12)
+- Caminho do dinheiro: gaveta da loja → sangria "Transferência EDC" → suprimento de caixa → conta transitória (malote) → CAIXA ADM, na conferência de caixa.
+- Fontes: LinxFechamentoCaixa (dinheiro contado e conferência) e LinxSangriaSuprimentos (retiradas com motivo), desde 01/07/2026; saídas do CAIXA ADM = faturas pagas com a conta 199.
+- Coletor: `caixaColetar` (de hora em hora; `caixaAgendar` cria o agendamento) grava `relatorio/microvix/dias/caixa_{portal}_{empresa}` e o resumo `caixa_resumo`.
+- CAIXA LOJA = dinheiro dos fechamentos − despesas pagas na gaveta − transferências EDC. Em trânsito = EDC de dias com fechamento não conferido. CAIXA ADM = EDC conferidas − faturas da conta 199.
+- Saldo inicial em 30/06/2026: pendente (antes era usado o uCase). É informado na própria aba e fica em `relatorio/caixa_config`, com o saldo do Microvix para comparar.
+- O LinxLancContabil (que daria o saldo direto) responde "Erro interno" da Linx; código de referência 771b5b44d7dbebb93fba63c863c260bf.
