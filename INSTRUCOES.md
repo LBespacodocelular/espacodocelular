@@ -220,3 +220,8 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Todo Excel do site ganha a aba "Filtros": página, relatório/aba, recorte, período, loja, limites e seleções marcadas (setores, situações, top N) e a hora em que foi gerado. Formulários (ex.: cadastro de exceção) não entram.
 - Faturamento, botão do topo: no Painel continua "Excel: dados do período" (itens, pagamentos e vales). Dentro de um relatório vira "Excel: este relatório" e baixa exatamente o relatório da tela (ou usa a exportação própria dele, como na PayJoy), não mais as vendas do período inteiro.
 - Conferido em 18/12 em Faturamento, Financeiro, Estoque e Metas: linhas no Excel = linhas na tela em todas as tabelas.
+
+## PayJoy: D1 com operação N e NF-e com texto do sistema (18/12)
+- Camboriú 12/12: a venda interna 1255/D1 saiu com operação "N" e natureza "S - VENDA INTERNA ( PAYJOY )". O coletor só lia operação "S"; agora lê também série D com operação N e natureza de venda interna/PayJoy (Apps Script, pjLoja_). Recarga feita desde 12/12.
+- NF-e cuja informação complementar só tem texto do sistema (ex.: "Faturas geradas 65625(001)") conta como sem nome: o par é feito pelo valor e a situação fica "NF-e sem nome do cliente" (payjoy-cruzar.js).
+- Decisão do usuário (18/12): NF-e sem nome do cliente mas com venda interna achada pelo mesmo valor conta como OK ("Com as duas notas"), com observação na linha; a situação "NF-e sem nome do cliente" deixou de existir. Sem par continua erro ("NF-e sem nome e sem venda interna").

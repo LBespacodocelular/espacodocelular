@@ -3,9 +3,9 @@
 //   - venda interna em nome do próprio cliente.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=21";
+import { db } from "./sessao.js?v=23";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=7";
+import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -99,7 +99,7 @@ async function render() {
         <p class="ajuda" style="margin:4px 0 0;flex-basis:100%">Dica: clique em mais de uma situação para ver todas juntas (ex.: NFC-e + Falta a NF-e). Clique de novo para tirar.</p>
         <div style="display:flex;gap:8px"><button type="button" class="chip" id="pj-marcar">Marcar visíveis como auditados</button><button type="button" class="excel-btn" id="pj-excel">⤓ Excel</button></div></div>
       <div class="tabela" style="max-height:70vh;overflow:auto"><table id="pj-tab" data-excel="nao">
-        <thead><tr><th>Situação</th><th>Loja</th><th>Dia</th><th>NF-e PayJoy</th><th>Nome na observação da NF-e</th><th>Venda interna</th><th>Cliente da venda interna</th><th class="num">Venda</th><th class="num">Financiado</th><th>Vendedor</th><th>Produto</th><th>Erro</th><th>Auditado</th></tr></thead>
+        <thead><tr><th>Situação</th><th>Loja</th><th>Dia</th><th>NF-e PayJoy</th><th>Nome na observação da NF-e</th><th>Venda interna</th><th>Cliente da venda interna</th><th class="num">Venda</th><th class="num">Financiado</th><th>Vendedor</th><th>Produto</th><th>Erro / observação</th><th>Auditado</th></tr></thead>
         <tbody>${vis.map((l) => { const r = l.nf || l.int; return `<tr class="${aud(l) ? 'aud' : ''}">
           <td class="nw">${l.aud ? `<span class="pj-sit" style="color:${SIT.ok.c}" title="${esc('Corrigido: auditado por ' + quando(l.aud) + '. Erro original: ' + SIT[l.orig].t + '.')}">OK · auditado</span>` : `<span class="pj-sit" style="color:${SIT[l.sit].c}" title="${esc(SIT[l.sit].regra + (SIT[l.sit].corrigir ? ' Como corrigir: ' + SIT[l.sit].corrigir : ''))}">${SIT[l.sit].t}</span>`}</td>
           <td class="nw">${esc(loja(l.e))}</td><td class="nw">${dm(l.d)}</td>
@@ -127,7 +127,7 @@ async function render() {
   // Excel: exatamente as linhas visíveis (período, loja e filtro de situação), com o erro descrito
   $('pj-excel').onclick = async () => {
     if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
-    const colunas = [{ t: 'Situação' }, { t: 'Erro' }, { t: 'Loja' }, { t: 'Dia', f: 'data' }, { t: 'NF-e PayJoy' }, { t: 'Dia da NF-e', f: 'data' }, { t: 'Nome na observação da NF-e' }, { t: 'Chave da NF-e' },
+    const colunas = [{ t: 'Situação' }, { t: 'Erro / observação' }, { t: 'Loja' }, { t: 'Dia', f: 'data' }, { t: 'NF-e PayJoy' }, { t: 'Dia da NF-e', f: 'data' }, { t: 'Nome na observação da NF-e' }, { t: 'Chave da NF-e' },
       { t: 'Natureza da NF-e' }, { t: 'Venda interna' }, { t: 'Dia da venda interna', f: 'data' }, { t: 'Natureza da venda interna' }, { t: 'Cliente da venda interna' }, { t: 'Valor da venda', f: 'brl' }, { t: 'Financiado PayJoy', f: 'brl' }, { t: 'Vendedor' }, { t: 'Produto' }, { t: 'Auditado (corrigido)' }];
     const dt = (d) => d || '';
     const lin = vis.map((l) => { const r = l.nf || l.int; return [l.aud ? 'OK · auditado (era: ' + SIT[l.orig].t + ')' : SIT[l.sit].t, l.erro, loja(l.e), dt(l.d), l.nf ? nota(l.nf) : '', l.nf ? dt(l.nf.d) : '', l.nf ? l.nf.obs : '', l.nf ? l.nf.chave || '' : '', l.nf ? l.nf.nat || '' : '',

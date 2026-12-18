@@ -6,7 +6,9 @@
 export const JANELA = 3;              // dias de diferença aceitos entre a NF-e e a venda interna
 export const INICIO = '2026-12-12';   // o processo das duas notas começou em 12/12/2026; antes disso nada é conferido
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-const PARTICULAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'CLIENTE', 'NOME', 'CPF', 'DATA', 'NASCIMENTO', 'CEP', 'TELEFONE', 'FONE', 'CEL', 'IMEI', 'RUA', 'AVENIDA', 'BAIRRO', 'NUMERO']);
+const PARTICULAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'CLIENTE', 'NOME', 'CPF', 'DATA', 'NASCIMENTO', 'CEP', 'TELEFONE', 'FONE', 'CEL', 'IMEI', 'RUA', 'AVENIDA', 'BAIRRO', 'NUMERO',
+  // texto do sistema, não é nome de cliente (ex.: "Faturas geradas 65625(001)"): NF-e só com isso conta como sem nome
+  'FATURA', 'FATURAS', 'GERADA', 'GERADAS', 'PARCELA', 'PARCELAS', 'VENCIMENTO', 'VALOR', 'TOTAL', 'PAYJOY', 'ENTRADA', 'DOCUMENTO', 'ORIGEM', 'PEDIDO', 'REF']);
 export const tokens = (s) => norm(s).split(/[^A-Z]+/).filter((t) => t.length >= 3 && !PARTICULAS.has(t));
 const diasEntre = (a, b) => Math.abs((new Date(a + 'T12:00:00Z') - new Date(b + 'T12:00:00Z')) / 86400000);
 const dm = (d) => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
@@ -48,11 +50,8 @@ export const SIT = {
   semnome_sempar: { t: 'NF-e sem nome e sem venda interna', c: '#c62828',
     regra: 'A NF-e da PayJoy não tem o nome do cliente nas informações complementares e não há venda interna D1 com o mesmo valor de venda ou financiado na mesma loja até 3 dias antes ou depois.',
     corrigir: 'Informar o nome do cliente nas informações complementares da NF-e (carta de correção) e emitir a venda interna D1 no nome do cliente.' },
-  semnome: { t: 'NF-e sem nome do cliente', c: '#b26a00', imediato: true,
-    regra: 'A NF-e da PayJoy não tem o nome do cliente nas informações complementares. O painel achou uma venda interna D1 provável pelo mesmo valor de venda (ou financiado), na mesma loja, até 3 dias, e mostra esse par.',
-    corrigir: 'Conferir se o par mostrado é o certo e incluir o nome do cliente nas informações complementares da NF-e (carta de correção).' },
   ok: { t: 'OK', c: '#2e7d32',
-    regra: 'NF-e modelo 55 em nome da PayJoy, natureza venda de mercadoria, com o nome do cliente (ou o documento de origem) nas informações complementares, e venda interna D1 no nome do mesmo cliente, na mesma loja, até 3 dias.',
+    regra: 'NF-e modelo 55 em nome da PayJoy, natureza venda de mercadoria, e venda interna D1 no nome do cliente, na mesma loja, até 3 dias. O par é achado pelo nome do cliente (ou documento de origem) nas informações complementares; se a NF-e não tem o nome, pelo mesmo valor de venda ou financiado (desde 18/12 isso também conta como OK, com uma observação na linha).',
     corrigir: '' }
 };
 
@@ -93,7 +92,7 @@ export function cruzar(regs) {
     let sit;
     if (!lig) { sit = semNome ? 'semnome_sempar' : 'falta_interna';
       e.push(semNome ? `NF-e ${nota(n)} sem o nome do cliente nas informações complementares e sem venda interna correspondente.` : `NF-e ${nota(n)} da PayJoy sem a venda interna D1 em nome do cliente (até ${JANELA} dias).`); }
-    else if (lig[1] === 'valor') { sit = 'semnome'; e.push(`NF-e ${nota(n)} sem o nome do cliente nas informações complementares. Par provável pelo valor (${Math.abs(i.v - n.v) < 0.01 ? 'mesmo valor de venda' : 'mesmo valor financiado'}): venda interna ${nota(i)} de ${i.cli}.`); }
+    else if (lig[1] === 'valor') { sit = 'ok'; e.push(`Observação: par achado pelo valor (${Math.abs(i.v - n.v) < 0.01 ? 'mesmo valor de venda' : 'mesmo valor financiado'}), porque a NF-e ${nota(n)} não tem o nome do cliente nas informações complementares: venda interna ${nota(i)} de ${i.cli}.`); }
     else sit = 'ok';
     const ne = natErros(n, i); if (ne.length) { if (sit === 'ok') sit = 'natureza'; e.push(...ne); }
     add(sit, n, i, e);

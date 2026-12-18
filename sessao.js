@@ -197,7 +197,7 @@ async function avisarDescontos(barra, nav, uid) {
 // Aviso PayJoy: erros de nota dos últimos 7 dias ainda não auditados (auditoria compartilhada, vale para todos) (NFC-e, nome e natureza errados aparecem na hora; nota faltando, a partir do dia seguinte).
 async function avisarPayjoy(barra, uid) {
   try {
-    const { cruzar, entraNoAviso, SIT } = await import('./payjoy-cruzar.js?v=7');
+    const { cruzar, entraNoAviso, SIT } = await import('./payjoy-cruzar.js?v=9');
     const hoje = hojeSP(), menos = (n) => new Date(Date.parse(hoje + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
     const ini = menos(7), meses = [...new Set([menos(10).slice(0, 7), hoje.slice(0, 7)])];
     carregarAuditoria(uid);
