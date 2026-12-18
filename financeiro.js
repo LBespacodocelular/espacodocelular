@@ -29,7 +29,7 @@ try {
     window.dash.carregar(dados);
     rodape(mv, comp, dias);
   }
-  import('./caixa.js?v=1').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
+  import('./caixa.js?v=2').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
 } catch (e) {
   console.error(e);
   aviso('Não foi possível carregar os dados: ' + (e.code === 'permission-denied' ? 'sem permissão para esta área.' : (e.message || e)));

@@ -54,7 +54,7 @@ export function montarBarra(s, ativa) {
   if (s.ve.includes('faturamento')) avisarDescontos(el, nav, s.user.uid);
   // Exportar para Excel em todas as páginas de relatório
   if (!['admin', 'atualizar', 'inicio'].includes(ativa) && !document.querySelector('script[data-excel]')) {
-    const sc = document.createElement('script'); sc.src = 'excel.js?v=2'; sc.dataset.excel = '1'; document.head.append(sc);
+    const sc = document.createElement('script'); sc.src = 'excel.js?v=3'; sc.dataset.excel = '1'; document.head.append(sc);
   }
   if (s.admin) contarPendentes().then((n) => {
     if (!n) return;

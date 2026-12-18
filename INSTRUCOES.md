@@ -175,6 +175,7 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Caminho do dinheiro: gaveta da loja → sangria "Transferência EDC" → suprimento de caixa → conta transitória (malote) → CAIXA ADM, na conferência de caixa.
 - Fontes: LinxFechamentoCaixa (dinheiro contado e conferência) e LinxSangriaSuprimentos (retiradas com motivo), desde 01/07/2026; saídas do CAIXA ADM = faturas pagas com a conta 199.
 - Coletor: `caixaColetar` (de hora em hora; `caixaAgendar` cria o agendamento) grava `relatorio/microvix/dias/caixa_{portal}_{empresa}` e o resumo `caixa_resumo`.
-- CAIXA LOJA = dinheiro dos fechamentos − despesas pagas na gaveta − transferências EDC. Em trânsito = EDC de dias com fechamento não conferido. CAIXA ADM = EDC conferidas − faturas da conta 199.
+- CAIXA LOJA = dinheiro dos fechamentos − despesas pagas na gaveta − transferências EDC. Em trânsito = EDC feitas depois do último fechamento conferido da loja (a sangria nem sempre cai no dia do fechamento). CAIXA ADM = EDC conferidas − faturas da conta 199.
+- Saídas do ADM de jul–nov: recarga de madrugada (`caixaPagasConta_`, 0h–6h) grava a conta nas faturas pagas já gravadas sem ela.
 - Saldo inicial em 30/06/2026: pendente (antes era usado o uCase). É informado na própria aba e fica em `relatorio/caixa_config`, com o saldo do Microvix para comparar.
 - O LinxLancContabil (que daria o saldo direto) responde "Erro interno" da Linx; código de referência 771b5b44d7dbebb93fba63c863c260bf.

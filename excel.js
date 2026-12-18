@@ -156,7 +156,7 @@ function marcar(tab) {
   cap.append(botao('⤓ Excel', () => gravar(tituloDe(tab), [{ nome: tituloDe(tab), tabela: tab }])));
   tab.prepend(cap);
 }
-function varrer() { document.querySelectorAll('#app-pagina table').forEach(marcar); }
+function varrer() { document.querySelectorAll('#app-pagina table, #app-relatorio table').forEach(marcar); }
 
 const css = document.createElement('style');
 css.textContent = `caption.excel-cap{caption-side:top;text-align:right;padding:0 0 4px}

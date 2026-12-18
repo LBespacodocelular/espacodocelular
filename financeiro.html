@@ -1274,6 +1274,7 @@ window.dbAba = function (nome, rolar) {
   const abas = Array.from(document.querySelectorAll('[data-aba]'));
   if (!abas.some((a) => a.dataset.aba === nome)) nome = 'geral';
   abas.forEach((a) => { a.hidden = a.dataset.aba !== nome; });
+  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa'; });
   document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
   document.querySelectorAll('[data-abas]').forEach((f) => { f.hidden = !f.dataset.abas.split(' ').includes(nome); });
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
@@ -1292,6 +1293,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=14"></script>
+<script type="module" src="financeiro.js?v=15"></script>
 </body>
 </html>

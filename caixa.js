@@ -41,13 +41,16 @@ export async function iniciarCaixa(ses) {
     const dias = new Set(), meses = new Set();
     Object.keys(R.lojas || {}).forEach((k) => {
       const L = R.lojas[k]; const t = { k, nome: L.nome, din: 0, sup: 0, desp: 0, edc: 0, transito: 0, fech: 0, conf: 0, pend: [], mes: {} };
-      Object.keys(L.d).sort().forEach((d) => {
+      const ds = Object.keys(L.d).sort(); if (!ds.length) return;           // empresa sem caixa (ex.: franqueadora)
+      // a sangria nem sempre cai no mesmo dia do fechamento: o que foi retirado até o último fechamento conferido já chegou no ADM
+      t.ultConf = ds.filter((d) => L.d[d][5] > 0).pop() || '';
+      ds.forEach((d) => {
         const [din, sup, desp, edc, nf, nc] = L.d[d]; dias.add(d); meses.add(d.slice(0, 7));
         const m = (t.mes[d.slice(0, 7)] = t.mes[d.slice(0, 7)] || { din: 0, sup: 0, desp: 0, edc: 0, edcConf: 0 });
         m.din += din; m.sup += sup; m.desp += desp; m.edc += edc;
         t.fech += nf; t.conf += nc;
-        if (nf && nc >= nf) m.edcConf += edc;                         // conferido: chegou na CAIXA ADM
-        else if (edc) { t.transito += edc; t.pend.push([d, edc]); }    // sem conferência: em trânsito (malote)
+        if (d <= t.ultConf) m.edcConf += edc;                         // até o último caixa conferido: chegou na CAIXA ADM
+        else if (edc) { t.transito += edc; t.pend.push([d, edc]); }    // depois dele: em trânsito (malote)
         if (st.mes === 'todos' || d.slice(0, 7) <= st.mes) { t.din += din; t.sup += sup; t.desp += desp; t.edc += edc; }
       });
       // saldo da CAIXA LOJA = dinheiro contado nos fechamentos − despesas pagas na gaveta − transferências EDC
@@ -103,7 +106,7 @@ export async function iniciarCaixa(ses) {
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md)">
       ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : ''), brl(saldoLoja), 'Dinheiro dos fechamentos − despesas na gaveta − transferências EDC' + (st.loja === 'todas' ? dif(saldoLoja, mv.loja) : ''))}
-      ${card('Em trânsito (malote)', brl(transito), 'Transferências EDC de dias com fechamento ainda não conferido')}
+      ${card('Em trânsito (malote)', brl(transito), 'Transferências EDC feitas depois do último caixa conferido de cada loja')}
       ${st.loja === 'todas' ? card('CAIXA ADM (central)', brl(saldoAdm), 'Transferências conferidas − faturas pagas pela conta 199' + dif(saldoAdm, mv.adm)) : ''}
       ${st.loja === 'todas' ? card('Total em dinheiro', brl(saldoLoja + transito + saldoAdm), 'Caixa loja + trânsito + caixa ADM') : ''}
     </div>
@@ -114,7 +117,7 @@ export async function iniciarCaixa(ses) {
       <p class="ec-sub">Movimento desde 01/07/2026${ate ? ' até o fim de ' + nomeMes(ate) : ''}. Clique no cabeçalho para ordenar. O trânsito considera todos os dias até hoje.</p>
       <div class="ec-tablewrap"><table class="ec-table" data-excel-nome="Caixa loja por loja">
         <thead><tr><th style="cursor:pointer" data-ord="nome">Loja${st.ord === 'nome' ? ' ▾' : ''}</th><th class="ec-num">Dinheiro (fechamentos)</th><th class="ec-num">Suprimentos</th>${th('desp', 'Despesas na gaveta')}<th class="ec-num">Transferência EDC</th>${th('saldo', 'Saldo CAIXA LOJA')}${th('transito', 'Em trânsito')}<th class="ec-num">Fechamentos conferidos</th></tr></thead>
-        <tbody>${linhas.map((t) => `<tr><td>${esc(t.nome)}</td><td class="ec-num">${brl(t.din)}</td><td class="ec-num">${brl(t.sup)}</td><td class="ec-num">${brl(t.desp)}</td><td class="ec-num">${brl(t.edc)}</td><td class="ec-num"${t.saldo < 0 ? ' style="color:#c0392b"' : ''}><b>${brl(t.saldo)}</b></td><td class="ec-num"${t.transito ? ` title="${esc(t.pend.slice(-12).map((p) => dataBR(p[0]) + ': ' + brl(p[1])).join('\n'))}"` : ''}>${brl(t.transito)}</td><td class="ec-num">${t.conf}/${t.fech}</td></tr>`).join('')}
+        <tbody>${linhas.map((t) => `<tr><td>${esc(t.nome)}</td><td class="ec-num">${brl(t.din)}</td><td class="ec-num">${brl(t.sup)}</td><td class="ec-num">${brl(t.desp)}</td><td class="ec-num">${brl(t.edc)}</td><td class="ec-num"${t.saldo < 0 ? ' style="color:#c0392b"' : ''}><b>${brl(t.saldo)}</b></td><td class="ec-num"${t.transito ? ` title="${esc(t.pend.slice(-12).map((p) => dataBR(p[0]) + ': ' + brl(p[1])).join('\n'))}"` : ''}>${brl(t.transito)}</td><td class="ec-num">${t.conf}/${t.fech}${t.ultConf ? ' · último ' + dataBR(t.ultConf).slice(0, 5) : ''}</td></tr>`).join('')}
         <tr><td><b>Total</b></td>${['din', 'sup', 'desp', 'edc', 'saldo', 'transito'].map((k) => `<td class="ec-num"><b>${brl(linhas.reduce((a, t) => a + t[k], 0))}</b></td>`).join('')}<td class="ec-num">${linhas.reduce((a, t) => a + t.conf, 0)}/${linhas.reduce((a, t) => a + t.fech, 0)}</td></tr></tbody>
       </table></div>
     </div>
