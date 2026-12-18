@@ -1,7 +1,7 @@
 // PayJoy: regras das notas e cruzamento. Usado pelo relatório (payjoy.js) e pelo aviso do topo (sessao.js).
 // O certo, para cada venda PayJoy:
 //   1) NF-e modelo 55, natureza "venda de mercadoria", em nome da PayJoy, com o nome do cliente nas informações complementares;
-//   2) venda interna (série D1) em nome do cliente (a natureza dela pode variar).
+//   2) venda interna (série D1) em nome do cliente (a natureza dela pode variar; pode não levar o plano PayJoy).
 // Nunca NFC-e (modelo 65).
 export const JANELA = 3;              // dias de diferença aceitos entre a NF-e e a venda interna
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
@@ -44,6 +44,7 @@ export function cruzar(regs) {
   const nfs = [], ints = [];
   vivos.forEach((r) => {
     const t = tipo(r);
+    if (r.cand) { if (t === 'interna' && !r.pj) ints.push(r); return; }      // venda interna do dia sem o plano PayJoy: só serve de par
     if (t === 'nfce') { add('nfce', r.pj ? r : null, r.pj ? null : r, [`Nota ${nota(r)} emitida em NFC-e (modelo 65)${r.pj ? ' em nome da PayJoy' : ' para ' + (r.cli || 'o cliente')}. Venda PayJoy só pode ter NF-e modelo 55 (PayJoy) e venda interna D1 (cliente).`]); return; }
     if (t === 'nfe' && !r.pj) { add('nfe_cliente', null, r, [`NF-e ${nota(r)} emitida no nome de ${r.cli || 'cliente'}. A NF-e da venda PayJoy deve sair em nome da PayJoy, com o cliente nas informações complementares.`]); return; }
     if (t !== 'nfe' && r.pj) { add('interna_pj', null, r, [`Venda ${nota(r)} lançada em nome da PayJoy${t === 'interna' ? ' na série interna' : ''}. A venda interna D1 deve sair no nome do cliente; só a NF-e 55 fica no nome da PayJoy.`]); return; }
@@ -71,7 +72,7 @@ export function cruzar(regs) {
     const ne = natErros(n, i); if (ne.length) { if (sit === 'ok') sit = 'natureza'; e.push(...ne); }
     add(sit, n, i, e);
   });
-  ints.filter((i) => !usada.has(i)).forEach((i) => add('falta_nfe', null, i, [`Venda interna ${nota(i)} de ${i.cli || 'cliente'} no plano PayJoy sem a NF-e modelo 55 em nome da PayJoy com o nome do cliente (até ${JANELA} dias).`, ...natErros(null, i)]));
+  ints.filter((i) => !usada.has(i) && !i.cand).forEach((i) => add('falta_nfe', null, i, [`Venda interna ${nota(i)} de ${i.cli || 'cliente'} no plano PayJoy sem a NF-e modelo 55 em nome da PayJoy com o nome do cliente (até ${JANELA} dias).`, ...natErros(null, i)]));
   linhas.forEach((l) => { l.erro = l.erros.join(' '); });
   return linhas;
 }

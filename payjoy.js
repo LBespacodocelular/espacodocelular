@@ -3,9 +3,9 @@
 //   - venda interna em nome do próprio cliente.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=14";
+import { db } from "./sessao.js?v=15";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { cruzar, SIT, JANELA } from "./payjoy-cruzar.js?v=2";
+import { cruzar, SIT, JANELA } from "./payjoy-cruzar.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

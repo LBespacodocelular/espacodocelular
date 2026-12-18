@@ -4,7 +4,7 @@
 //   _estmes_{AAAA-MM} = { dias, q: {emp: {cod: qtd vendida}}, a: [[dia, emp, doc, série, E/S, cod, qtd, custo, tabela, descrição, hora]] }
 //   _est_{hoje} = { q, a } (ajustes de hoje, ainda fora do mês)
 //   _produtos = { p: {cod: [nome, setor, marca, linha]} }, _lojas = { l: {emp: nome} }
-import { exigir, db } from "./sessao.js?v=14";
+import { exigir, db } from "./sessao.js?v=15";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:estoque', 'estoque');

@@ -164,7 +164,7 @@ async function avisarDescontos(barra, nav, uid) {
 // Aviso PayJoy: erros de nota dos últimos 7 dias ainda não auditados por este usuário (NFC-e, nome e natureza errados aparecem na hora; nota faltando, a partir do dia seguinte).
 async function avisarPayjoy(barra, uid) {
   try {
-    const { cruzar, entraNoAviso, SIT } = await import('./payjoy-cruzar.js?v=2');
+    const { cruzar, entraNoAviso, SIT } = await import('./payjoy-cruzar.js?v=3');
     const hoje = hojeSP(), menos = (n) => new Date(Date.parse(hoje + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
     const ini = menos(7), meses = [...new Set([menos(10).slice(0, 7), hoje.slice(0, 7)])];
     const [docs] = await Promise.all([Promise.all(meses.map((m) => getDoc(doc(db, 'faturamento', 'payjoy', 'meses', m)).catch(() => null))), carregarAuditoria(uid)]);
@@ -184,7 +184,7 @@ async function avisarPayjoy(barra, uid) {
       if (!novos.length) { d.remove(); return; }
       const por = {}; novos.forEach((l) => { por[l.sit] = (por[l.sit] || 0) + 1; });
       t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'vendas' : 'venda'} PayJoy com erro nas notas nos últimos 7 dias para você auditar: ` +
-        Object.keys(SIT).filter((k) => por[k]).map((k) => por[k] + ' × ' + SIT[k].t.toLowerCase()).join(', ') + '.';
+        Object.keys(SIT).filter((k) => por[k]).map((k) => por[k] + ' × ' + SIT[k].t).join(', ') + '.';
       d.style.background = por.nfce ? '#fdecea' : '#fff4e5';
       if (!d.isConnected) { const ref = document.getElementById('aviso-descontos') || barra; ref.insertAdjacentElement('afterend', d); }
     };
