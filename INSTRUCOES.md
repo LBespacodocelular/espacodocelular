@@ -177,5 +177,13 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Coletor: `caixaColetar` (de hora em hora; `caixaAgendar` cria o agendamento) grava `relatorio/microvix/dias/caixa_{portal}_{empresa}` e o resumo `caixa_resumo`.
 - CAIXA LOJA = dinheiro dos fechamentos − despesas pagas na gaveta − transferências EDC. Em trânsito = EDC feitas depois do último fechamento conferido da loja (a sangria nem sempre cai no dia do fechamento). CAIXA ADM = EDC conferidas − faturas da conta 199.
 - Saídas do ADM de jul–nov: recarga de madrugada (`caixaPagasConta_`, 0h–6h) grava a conta nas faturas pagas já gravadas sem ela.
+- A aba usa o mesmo seletor de período do Financeiro: movimento dentro do período; saldos e trânsito na posição do último dia do período. "Despesas pagas pela loja" = sangrias da gaveta que não são transferência EDC.
 - Saldo inicial em 30/06/2026: pendente (antes era usado o uCase). É informado na própria aba e fica em `relatorio/caixa_config`, com o saldo do Microvix para comparar.
 - O LinxLancContabil (que daria o saldo direto) responde "Erro interno" da Linx; código de referência 771b5b44d7dbebb93fba63c863c260bf.
+
+## Faturamento › PayJoy: NF-e × venda interna (18/12)
+- Cada venda PayJoy tem duas notas: NF-e modelo 55 em nome da PayJoy (cliente 1000025, PAYJOY TECNOLOGIA E SERVICOS FINANCEIROS), com o nome do cliente nas informações complementares da DANFE, e a venda interna em nome do cliente.
+- Coletor: `payjoyColetar` (de hora em hora, relê os últimos 4 dias) e `payjoyHistorico` (carga desde 01/12). Fontes: planos "PAYJOY - <loja>" do dia, LinxMovimento (cliente de cada venda), LinxXMLDocumentos (infCpl da DANFE) e LinxClientesFornec (nome do cliente). Grava `faturamento/payjoy/meses/{AAAA-MM}`.
+- O nome do cliente da observação é obtido tirando do infCpl o texto padrão (garantia, vendedor, token, tributos, "como chegou").
+- Par: mesmo cliente (2 nomes em comum), mesma loja, até 3 dias. NF-e sem nome: par provável pelo mesmo valor financiado no mesmo dia.
+- Situações: as duas notas · NF-e sem nome do cliente · falta a venda interna · falta a NF-e da PayJoy.

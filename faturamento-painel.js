@@ -465,7 +465,7 @@ function evolucao() {
   $('dash-tempo-eixo').innerHTML = varios ? `<span>${dm(chaves[0])}</span><span>${dm(chaves[chaves.length - 1])}</span>` : '<span>8h</span><span>15h</span><span>22h</span>';
 }
 const VISTAS = { painel: 'Painel', lojas: 'Vendas por loja', vendedores: 'Vendas por vendedor', produtos: 'Produtos: marcas e modelos', oferta: 'Oferta junto com o aparelho',
-  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca' };
+  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna' };
 function vista() {
   const v = (location.hash.replace('#', '') || 'painel'), at = VISTAS[v] ? v : 'painel';
   document.querySelectorAll('#fat [data-v]').forEach((s) => { s.hidden = s.dataset.v !== at; });
@@ -476,6 +476,7 @@ function vista() {
 }
 function ajustar() { document.querySelectorAll('#fat .kpi .v').forEach((v) => { v.style.fontSize = ''; let f = 24; while (v.scrollWidth > v.clientWidth && f > 14) { f--; v.style.fontSize = f + 'px'; } }); }
 function tudo() {
+  setTimeout(() => dispatchEvent(new Event('fat-mostrou')), 0);
   visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); ajustar();
   const quando = D.atualizado ? D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '–';
   $('rodape').textContent = `Fonte: Microvix (API de Saída), atualizado automaticamente de hora em hora, das 9h às 22h. Última atualização: ${quando}. ` +
@@ -491,5 +492,5 @@ function mostrar(dados, texto) {
   }
 }
 
-window.painelFat = { montar, mostrar, definirExcecoes , exportarDados };
+window.painelFat = { montar, mostrar, definirExcecoes, exportarDados, filtro: () => ({ dias: D ? D.dias : [], loja: fLoja }) };
 })();

@@ -33,66 +33,67 @@ export async function iniciarCaixa(ses) {
   if (!R) { root.innerHTML = '<div class="ec-card"><p class="ec-sub">O resumo do caixa ainda não foi gerado pelo coletor. Ele roda de madrugada e nos horários do Financeiro.</p></div>'; return; }
   C = C || {};
   if (!C.microvix) C.microvix = { loja: 187071.42, adm: 723229.99, data: '2026-12-17' }; // informados pelo financeiro em 17/12
-  const st = { mes: 'todos', loja: 'todas', ord: 'saldo' };
+  const st = { loja: 'todas', ord: 'saldo' };
 
   // ---------- cálculo ----------
-  function calcular() {
-    const lojas = [];
-    const dias = new Set(), meses = new Set();
+  // Período do Financeiro (mesmo seletor das outras abas): movimento dentro de [ini, fim]; saldos na posição do fim do período.
+  const periodo = () => { const h = window.dash && window.dash.hoje ? window.dash.hoje() : new Date().toISOString().slice(0, 10);
+    let [ini, fim] = window.dash && window.dash.intervalo ? window.dash.intervalo() : [h.slice(0, 8) + '01', h]; if (fim > h) fim = h; return [ini, fim]; };
+  function calcular(ini, fim) {
+    const lojas = [], meses = new Set(); let ultimoDia = '';
     Object.keys(R.lojas || {}).forEach((k) => {
-      const L = R.lojas[k]; const t = { k, nome: L.nome, din: 0, sup: 0, desp: 0, edc: 0, transito: 0, fech: 0, conf: 0, pend: [], mes: {} };
-      const ds = Object.keys(L.d).sort(); if (!ds.length) return;           // empresa sem caixa (ex.: franqueadora)
-      // a sangria nem sempre cai no mesmo dia do fechamento: o que foi retirado até o último fechamento conferido já chegou no ADM
-      t.ultConf = ds.filter((d) => L.d[d][5] > 0).pop() || '';
+      const L = R.lojas[k]; const ds = Object.keys(L.d).sort(); if (!ds.length) return;     // empresa sem caixa (ex.: franqueadora)
+      const t = { k, nome: L.nome, din: 0, sup: 0, desp: 0, edc: 0, saldo: 0, transito: 0, fech: 0, conf: 0, pend: [], mes: {} };
+      // a sangria nem sempre cai no mesmo dia do fechamento: o que saiu até o último caixa conferido (até o fim do período) já chegou no ADM
+      t.ultConf = ds.filter((d) => d <= fim && L.d[d][5] > 0).pop() || '';
       ds.forEach((d) => {
-        const [din, sup, desp, edc, nf, nc] = L.d[d]; dias.add(d); meses.add(d.slice(0, 7));
-        const m = (t.mes[d.slice(0, 7)] = t.mes[d.slice(0, 7)] || { din: 0, sup: 0, desp: 0, edc: 0, edcConf: 0 });
-        m.din += din; m.sup += sup; m.desp += desp; m.edc += edc;
-        t.fech += nf; t.conf += nc;
-        if (d <= t.ultConf) m.edcConf += edc;                         // até o último caixa conferido: chegou na CAIXA ADM
-        else if (edc) { t.transito += edc; t.pend.push([d, edc]); }    // depois dele: em trânsito (malote)
-        if (st.mes === 'todos' || d.slice(0, 7) <= st.mes) { t.din += din; t.sup += sup; t.desp += desp; t.edc += edc; }
+        if (d > fim) return; if (d > ultimoDia) ultimoDia = d;
+        const [din, sup, desp, edc, nf, nc] = L.d[d]; meses.add(d.slice(0, 7));
+        t.saldo += din - desp - edc;                                    // saldo acumulado até o fim do período
+        const m = (t.mes[d.slice(0, 7)] = t.mes[d.slice(0, 7)] || { edcConf: 0 });
+        if (d <= t.ultConf) m.edcConf += edc; else if (edc) { t.transito += edc; t.pend.push([d, edc]); }
+        if (d >= ini) { t.din += din; t.sup += sup; t.desp += desp; t.edc += edc; t.fech += nf; t.conf += nc; }
       });
-      // saldo da CAIXA LOJA = dinheiro contado nos fechamentos − despesas pagas na gaveta − transferências EDC
-      t.saldo = t.din - t.desp - t.edc;
       lojas.push(t);
     });
-    // CAIXA ADM por mês: entradas = EDC conferidas de todas as lojas; saídas = faturas pagas com a conta 199
-    const adm = {}; const saidasDia = R.adm || {};
-    [...meses].sort().forEach((m) => { adm[m] = { ent: 0, sai: 0, nSai: 0, semConta: saidasDia['_meses_' + m] === 0 }; });
+    // CAIXA ADM por mês: entradas = EDC já conferidas de todas as lojas; saídas = faturas pagas com a conta 199
+    const adm = {}; const sd = R.adm || {};
+    [...meses].sort().forEach((m) => { adm[m] = { ent: 0, sai: 0, nSai: 0, semConta: sd['_meses_' + m] === 0 }; });
     lojas.forEach((t) => Object.keys(t.mes).forEach((m) => { adm[m].ent += t.mes[m].edcConf; }));
-    Object.keys(saidasDia).forEach((d) => { if (d[0] === '_') return; const m = d.slice(0, 7); if (!adm[m]) adm[m] = { ent: 0, sai: 0, nSai: 0 }; adm[m].sai += saidasDia[d][0]; adm[m].nSai += saidasDia[d][1]; });
-    return { lojas, adm, meses: [...meses].sort(), ultimoDia: [...dias].sort().pop() };
+    let saiPer = 0, saiAte = 0;
+    Object.keys(sd).forEach((d) => { if (d[0] === '_' || d > fim) return; const m = d.slice(0, 7); if (!adm[m]) adm[m] = { ent: 0, sai: 0, nSai: 0 };
+      adm[m].sai += sd[d][0]; adm[m].nSai += sd[d][1]; saiAte += sd[d][0]; if (d >= ini) saiPer += sd[d][0]; });
+    return { lojas, adm, ultimoDia, saiPer, saiAte };
   }
 
   // ---------- tela ----------
   function render() {
-    const D = calcular();
+    const [ini, fim] = periodo();
+    const D = calcular(ini, fim);
     const si = C.si || {}, mv = C.microvix || {};
-    const ate = st.mes === 'todos' ? null : st.mes;
     const visiveis = D.lojas.filter((t) => st.loja === 'todas' || t.k === st.loja);
     const somaLoja = visiveis.reduce((a, t) => a + t.saldo, 0);
     const transito = visiveis.reduce((a, t) => a + t.transito, 0);
-    let admAcum = 0; const mesesAdm = Object.keys(D.adm).sort().filter((m) => !ate || m <= ate);
-    mesesAdm.forEach((m) => { admAcum += D.adm[m].ent - D.adm[m].sai; });
+    const mesesAdm = Object.keys(D.adm).sort();
+    const admAcum = mesesAdm.reduce((a, m) => a + D.adm[m].ent - D.adm[m].sai, 0);
     const temSI = si.loja != null || si.adm != null;
     const saldoLoja = (st.loja === 'todas' ? Number(si.loja || 0) : 0) + somaLoja;
     const saldoAdm = Number(si.adm || 0) + admAcum;
-
+    const txtPer = ini === fim ? dataBR(ini) : dataBR(ini) + ' a ' + dataBR(fim);
     const card = (rot, val, nota, cor) => `<div class="ec-card db-kpi"${cor ? ` style="--db-bg:${cor}"` : ''}><p class="ec-kpi-label">${rot}</p><p class="ec-kpi-value">${val}</p><p class="ec-kpi-note">${nota}</p></div>`;
     const dif = (rec, inf) => inf == null || inf === '' ? '' : ` · Microvix: ${brl(Number(inf))} (diferença ${brl(rec - Number(inf))})`;
 
-    const opMes = '<option value="todos">Até hoje</option>' + D.meses.slice().reverse().map((m) => `<option value="${m}"${st.mes === m ? ' selected' : ''}>Até o fim de ${nomeMes(m)}</option>`).join('');
     const opLoja = '<option value="todas">Todas as lojas</option>' + D.lojas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((t) => `<option value="${esc(t.k)}"${st.loja === t.k ? ' selected' : ''}>${esc(t.nome)}</option>`).join('');
 
     const ordem = { saldo: (a, b) => b.saldo - a.saldo, transito: (a, b) => b.transito - a.transito, nome: (a, b) => a.nome.localeCompare(b.nome), desp: (a, b) => b.desp - a.desp };
     const linhas = visiveis.slice().sort(ordem[st.ord] || ordem.saldo);
     const th = (k, t) => `<th class="ec-num" style="cursor:pointer" data-ord="${k}">${t}${st.ord === k ? ' ▾' : ''}</th>`;
 
-    // despesas pagas na gaveta por motivo
+    // despesas pagas pela loja (sangrias da gaveta que não são transferência EDC), por motivo, no período
     const cat = {};
     Object.keys(R.lojas).forEach((k) => { if (st.loja !== 'todas' && k !== st.loja) return; const c = R.lojas[k].cat || {};
-      Object.keys(c).forEach((mk) => { const [m, desc] = [mk.slice(0, 7), mk.slice(8)]; if (ate && m > ate) return; cat[desc] = (cat[desc] || 0) + c[mk]; }); });
+      Object.keys(c).forEach((dk) => { const i = dk.indexOf('|'), d = dk.slice(0, i), desc = dk.slice(i + 1);
+        if (d.length === 7 ? (d < ini.slice(0, 7) || d > fim.slice(0, 7)) : (d < ini || d > fim)) return; cat[desc] = (cat[desc] || 0) + c[dk]; }); });
     const cats = Object.keys(cat).sort((a, b) => cat[b] - cat[a]);
     const totCat = cats.reduce((a, k) => a + cat[k], 0);
 
@@ -101,22 +102,21 @@ export async function iniciarCaixa(ses) {
       <p class="ec-sub" style="margin:0"><b>Atenção:</b> ${AVISO} ${temSI ? `Saldo inicial em 30/06/2026 aplicado: loja ${brl(si.loja)}, ADM ${brl(si.adm)}.` : '<b>Saldo inicial em 30/06/2026 ainda não informado</b>: os fechamentos de caixa só existem no Microvix desde 01/07/2026 (antes era usado o uCase). Até ele ser preenchido, os saldos abaixo mostram só a movimentação desde 01/07.'}</p>
     </div>
     <div class="db-filtros" style="display:flex;gap:12px;flex-wrap:wrap">
-      <label class="db-f">Posição<select class="dash-select" id="cx-mes">${opMes}</select></label>
       <label class="db-f">Loja<select class="dash-select" id="cx-loja">${opLoja}</select></label>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md)">
-      ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : ''), brl(saldoLoja), 'Dinheiro dos fechamentos − despesas na gaveta − transferências EDC' + (st.loja === 'todas' ? dif(saldoLoja, mv.loja) : ''))}
-      ${card('Em trânsito (malote)', brl(transito), 'Transferências EDC feitas depois do último caixa conferido de cada loja')}
-      ${st.loja === 'todas' ? card('CAIXA ADM (central)', brl(saldoAdm), 'Transferências conferidas − faturas pagas pela conta 199' + dif(saldoAdm, mv.adm)) : ''}
+      ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : ''), brl(saldoLoja), 'Saldo em ' + dataBR(fim) + ': dinheiro dos fechamentos − despesas pagas pela loja − transferências EDC' + (st.loja === 'todas' ? dif(saldoLoja, mv.loja) : ''))}
+      ${card('Em trânsito (malote)', brl(transito), 'Em ' + dataBR(fim) + ': transferências EDC feitas depois do último caixa conferido de cada loja')}
+      ${st.loja === 'todas' ? card('CAIXA ADM (central)', brl(saldoAdm), 'Saldo em ' + dataBR(fim) + ': transferências conferidas − faturas pagas pela conta 199' + dif(saldoAdm, mv.adm)) : ''}
       ${st.loja === 'todas' ? card('Total em dinheiro', brl(saldoLoja + transito + saldoAdm), 'Caixa loja + trânsito + caixa ADM') : ''}
     </div>
     ${mv.data ? `<p class="ec-kpi-note">Saldos informados do Microvix em ${dataBR(mv.data)}. Dados do coletor até ${dataBR(D.ultimoDia)}, gerados em ${new Date(R.gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>` : `<p class="ec-kpi-note">Dados do coletor até ${dataBR(D.ultimoDia)}.</p>`}
 
     <div class="ec-card">
       <h3 class="ec-h2">CAIXA LOJA por loja</h3>
-      <p class="ec-sub">Movimento desde 01/07/2026${ate ? ' até o fim de ' + nomeMes(ate) : ''}. Clique no cabeçalho para ordenar. O trânsito considera todos os dias até hoje.</p>
-      <div class="ec-tablewrap"><table class="ec-table" data-excel-nome="Caixa loja por loja">
-        <thead><tr><th style="cursor:pointer" data-ord="nome">Loja${st.ord === 'nome' ? ' ▾' : ''}</th><th class="ec-num">Dinheiro (fechamentos)</th><th class="ec-num">Suprimentos</th>${th('desp', 'Despesas na gaveta')}<th class="ec-num">Transferência EDC</th>${th('saldo', 'Saldo CAIXA LOJA')}${th('transito', 'Em trânsito')}<th class="ec-num">Fechamentos conferidos</th></tr></thead>
+      <p class="ec-sub">Movimento de ${txtPer}. Saldo e trânsito na posição de ${dataBR(fim)} (acumulados desde 01/07/2026). Clique no cabeçalho para ordenar.</p>
+      <div class="ec-tablewrap"><table class="ec-table" data-excel-nome="Caixa loja por loja ${ini} a ${fim}">
+        <thead><tr><th style="cursor:pointer" data-ord="nome">Loja${st.ord === 'nome' ? ' ▾' : ''}</th><th class="ec-num">Dinheiro (fechamentos)</th><th class="ec-num">Suprimentos</th>${th('desp', 'Despesas pagas pela loja')}<th class="ec-num">Transferência EDC</th>${th('saldo', 'Saldo CAIXA LOJA')}${th('transito', 'Em trânsito')}<th class="ec-num">Fechamentos conferidos</th></tr></thead>
         <tbody>${linhas.map((t) => `<tr><td>${esc(t.nome)}</td><td class="ec-num">${brl(t.din)}</td><td class="ec-num">${brl(t.sup)}</td><td class="ec-num">${brl(t.desp)}</td><td class="ec-num">${brl(t.edc)}</td><td class="ec-num"${t.saldo < 0 ? ' style="color:#c0392b"' : ''}><b>${brl(t.saldo)}</b></td><td class="ec-num"${t.transito ? ` title="${esc(t.pend.slice(-12).map((p) => dataBR(p[0]) + ': ' + brl(p[1])).join('\n'))}"` : ''}>${brl(t.transito)}</td><td class="ec-num">${t.conf}/${t.fech}${t.ultConf ? ' · último ' + dataBR(t.ultConf).slice(0, 5) : ''}</td></tr>`).join('')}
         <tr><td><b>Total</b></td>${['din', 'sup', 'desp', 'edc', 'saldo', 'transito'].map((k) => `<td class="ec-num"><b>${brl(linhas.reduce((a, t) => a + t[k], 0))}</b></td>`).join('')}<td class="ec-num">${linhas.reduce((a, t) => a + t.conf, 0)}/${linhas.reduce((a, t) => a + t.fech, 0)}</td></tr></tbody>
       </table></div>
@@ -124,7 +124,7 @@ export async function iniciarCaixa(ses) {
 
     ${st.loja === 'todas' ? `<div class="ec-card">
       <h3 class="ec-h2">CAIXA ADM por mês</h3>
-      <p class="ec-sub">Conta central: entra o dinheiro das lojas quando o caixa é conferido e saem as faturas pagas pela conta 199. Saque de conta bancária, se houver, aparece nos extratos dos bancos.</p>
+      <p class="ec-sub">Conta central: entra o dinheiro das lojas quando o caixa é conferido e saem as faturas pagas pela conta 199. Saque de conta bancária, se houver, aparece nos extratos dos bancos. Meses até ${dataBR(fim)}.</p>
       <div class="ec-tablewrap"><table class="ec-table" data-excel-nome="Caixa ADM por mes">
         <thead><tr><th>Mês</th><th class="ec-num">Entradas (lojas)</th><th class="ec-num">Saídas (faturas)</th><th class="ec-num">Resultado</th><th class="ec-num">Saldo acumulado</th><th>Observação</th></tr></thead>
         <tbody>${(() => { let ac = Number(si.adm || 0); return mesesAdm.map((m) => { const a = D.adm[m]; ac += a.ent - a.sai; return `<tr><td>${nomeMes(m)}</td><td class="ec-num">${brl(a.ent)}</td><td class="ec-num">${brl(a.sai)} <span style="color:var(--color-fg-muted)">(${a.nSai})</span></td><td class="ec-num">${brl(a.ent - a.sai)}</td><td class="ec-num"><b>${brl(ac)}</b></td><td>${a.semConta ? 'Faturas deste mês ainda sem a conta gravada: saídas incompletas' : ''}</td></tr>`; }).join(''); })()}</tbody>
@@ -132,9 +132,9 @@ export async function iniciarCaixa(ses) {
     </div>` : ''}
 
     <div class="ec-card">
-      <h3 class="ec-h2">Despesas pagas na gaveta, por motivo</h3>
-      <p class="ec-sub">Sangrias que não são transferência EDC${st.loja === 'todas' ? ', todas as lojas' : ''}${ate ? ', até o fim de ' + nomeMes(ate) : ''}.</p>
-      <div class="ec-tablewrap" style="max-height:420px"><table class="ec-table" data-excel-nome="Despesas na gaveta">
+      <h3 class="ec-h2">Despesas pagas pela loja, por motivo</h3>
+      <p class="ec-sub">Dinheiro do caixa da loja usado para pagar despesas (alimentação, insumos, diárias…), de ${txtPer}${st.loja === 'todas' ? ', todas as lojas' : ''}.</p>
+      <div class="ec-tablewrap" style="max-height:420px"><table class="ec-table" data-excel-nome="Despesas pagas pela loja">
         <thead><tr><th>Motivo</th><th class="ec-num">Valor</th><th class="ec-num">%</th></tr></thead>
         <tbody>${cats.map((k) => `<tr><td>${esc(k)}</td><td class="ec-num">${brl(cat[k])}</td><td class="ec-num">${totCat ? (cat[k] / totCat * 100).toFixed(1).replace('.', ',') : '0'}%</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="ec-num"><b>${brl(totCat)}</b></td><td></td></tr></tbody>
       </table></div>
@@ -154,7 +154,6 @@ export async function iniciarCaixa(ses) {
       <p class="ec-kpi-note" id="cx-msg"></p>
     </div>`;
 
-    root.querySelector('#cx-mes').onchange = (e) => { st.mes = e.target.value; render(); };
     root.querySelector('#cx-loja').onchange = (e) => { st.loja = e.target.value; render(); };
     root.querySelectorAll('[data-ord]').forEach((h) => { h.onclick = () => { st.ord = h.dataset.ord; render(); }; });
     const bt = root.querySelector('#cx-salvar');
@@ -168,4 +167,6 @@ export async function iniciarCaixa(ses) {
     };
   }
   render();
+  if (window.dash && window.dash.onData) window.dash.onData(() => { if (!document.querySelector('[data-aba="caixa"]')?.hidden) render(); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[href="#caixa"],[data-aba-btn="caixa"]')) setTimeout(render, 0); });
 }

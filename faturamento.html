@@ -155,6 +155,7 @@
   <a href="#descontos"><b>Descontos e margem</b><span>Desconto e margem por loja, setor e vendedor</span></a>
   <a href="#alerta"><b>⚠ Alerta de descontos</b><span>Aparelhos com desconto acima do limite, para auditoria</span></a>
   <a href="#usados"><b>Usados e vale troca</b><span>Vales por motivo, Renov e venda de usados</span></a>
+  <a href="#payjoy"><b>PayJoy: NF-e × venda interna</b><span>Confere se cada venda PayJoy tem a NF-e da PayJoy e a venda interna do cliente</span></a>
   <a href="curva-telefonia.html"><b>Curva de produto – Telefonia</b><span>Histórico 2022 a 2026: anos, lojas, modelos e curva ABC</span></a>
 </div>
 </div>
@@ -248,13 +249,16 @@
   <section class="cartao"><h2>Usados vendidos</h2><div class="tabela"><table id="us-tab"></table></div></section>
 </div>
 
+<div data-v="payjoy" hidden><div id="pj-root"></div></div>
+
 <p class="nota" id="rodape"></p>
 </div>
 </div>
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=17"></script>
+<script src="faturamento-painel.js?v=18"></script>
 <script type="module" src="faturamento.js?v=15"></script>
+<script type="module" src="payjoy.js?v=1"></script>
 </body>
 </html>

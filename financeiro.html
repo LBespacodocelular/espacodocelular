@@ -347,7 +347,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     </nav>
     <button type="button" class="db-ftoggle" aria-expanded="false">Filtros<span class="db-fn" data-draw="fcount"></span></button>
     <div class="db-filtros">
-      <label class="db-f" data-abas="geral receber pagar saldos">Período
+      <label class="db-f" data-abas="geral receber pagar saldos caixa">Período
         <select class="dash-select" id="f-periodo" aria-label="Período">
           <option value="mes">Mês atual</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option>
           <option value="7d">Últimos 7 dias</option><option value="mesant">Mês anterior</option><option value="prox30">Próximos 30 dias</option>
@@ -1294,6 +1294,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=15"></script>
+<script type="module" src="financeiro.js?v=16"></script>
 </body>
 </html>
