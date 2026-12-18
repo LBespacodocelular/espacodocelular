@@ -198,6 +198,7 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Nova situação: "Venda interna em nome da PayJoy" (nota que não é NF-e 55 lançada no cliente PayJoy).
 - Aviso no topo (como o de descontos), para quem vê o Faturamento: vendas PayJoy com erro nos últimos 7 dias (até ontem) que o usuário ainda não auditou. Auditoria por usuário em usuarios/{uid}/seguranca/alertas (chave "dia|pj|loja|identificador").
 - Relatório: abre em "Todos os erros"; coluna Erro; marcar auditado por linha ou "Marcar visíveis"; botão Excel próprio com exatamente as linhas visíveis (período, loja e filtro) e o erro descrito.
+- Filtro de situações (18/12): os botões de situação somam — dá para marcar vários (ex.: NFC-e + Falta a NF-e); clicar de novo tira; "Limpar situações" volta ao recorte geral. "Erros não auditados", "Todos os erros" e "Tudo" escolhem um recorte e limpam as situações. O Excel segue a seleção.
 - sessao.js passou para v13 (todas as páginas atualizadas).
 
 ## PayJoy: regras das notas (18/12)

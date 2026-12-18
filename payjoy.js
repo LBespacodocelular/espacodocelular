@@ -23,7 +23,7 @@ async function cadastros() {
   return cad;
 }
 
-let st = { sit: 'problemas' };
+let st = { sit: 'problemas', sel: new Set() }; // sit = recorte geral (um só); sel = situações escolhidas (várias ao mesmo tempo)
 async function render() {
   const root = $('pj-root'); if (!root || root.closest('[data-v]').hidden) return;
   const f = window.painelFat && window.painelFat.filtro ? window.painelFat.filtro() : { dias: [], loja: 'todas' };
@@ -42,7 +42,9 @@ async function render() {
   const aud = (l) => !!(window.auditoriaAlertas && window.auditoriaAlertas.auditado(l.k));
   const cont = {}; Object.keys(SIT).forEach((k) => { cont[k] = 0; }); linhas.forEach((l) => { cont[l.sit]++; });
   const prob = linhas.filter((l) => l.sit !== 'ok');
-  const vis = linhas.filter((l) => st.sit === 'todas' || (st.sit === 'problemas' ? l.sit !== 'ok' : st.sit === 'pendentes' ? l.sit !== 'ok' && !aud(l) : l.sit === st.sit))
+  [...st.sel].forEach((k) => { if (!cont[k]) st.sel.delete(k); });
+  const base = (l) => st.sit === 'todas' || (st.sit === 'pendentes' ? l.sit !== 'ok' && !aud(l) : l.sit !== 'ok');
+  const vis = linhas.filter((l) => (st.sel.size ? st.sel.has(l.sit) : base(l)))
     .sort((a, b) => (a.sit === 'ok') - (b.sit === 'ok') || a.d.localeCompare(b.d) || a.e - b.e);
   const loja = (e) => nomeLoja(c.l[e] || ('Loja ' + e));
   const vendN = (r) => r ? (c.v[r.vend] || r.vend || '') : '';
@@ -50,7 +52,8 @@ async function render() {
   const nota = (r) => r ? r.doc + '/' + r.s + (String(r.mod) === '65' ? ' (NFC-e 65)' : String(r.mod) === '55' ? ' (NF-e 55)' : ' (interna)') : '';
   const fin = linhas.reduce((a, l) => a + ((l.nf || l.int).pl || 0), 0);
   const pend = prob.filter((l) => !aud(l)).length;
-  const chip = (k, t, n) => `<button type="button" class="chip" aria-pressed="${st.sit === k}" data-sit="${k}">${t} <b>${n}</b></button>`;
+  const chip = (k, t, n) => `<button type="button" class="chip" aria-pressed="${!st.sel.size && st.sit === k}" data-sit="${k}">${t} <b>${n}</b></button>`;
+  const chipS = (k, t, n) => `<button type="button" class="chip" aria-pressed="${st.sel.has(k)}" data-sel="${k}" title="Clique para somar ou tirar esta situação do filtro">${st.sel.has(k) ? '✓ ' : ''}${t} <b>${n}</b></button>`;
   const falta = '<span style="color:#c62828">—</span>';
 
   root.innerHTML = `
@@ -85,7 +88,8 @@ async function render() {
           </table>
         </div>
       </details>
-      <div class="pj-top"><div class="filtros">${chip('pendentes', 'Erros não auditados', pend)}${chip('problemas', 'Todos os erros', prob.length)}${chip('todas', 'Tudo', linhas.length)}${Object.keys(SIT).filter((k) => k !== 'ok' && cont[k]).map((k) => chip(k, SIT[k].t, cont[k])).join('')}</div>
+      <div class="pj-top"><div class="filtros">${chip('pendentes', 'Erros não auditados', pend)}${chip('problemas', 'Todos os erros', prob.length)}${chip('todas', 'Tudo', linhas.length)}${Object.keys(SIT).filter((k) => k !== 'ok' && cont[k]).map((k) => chipS(k, SIT[k].t, cont[k])).join('')}${st.sel.size ? `<button type="button" class="chip" data-limpar="1">✕ Limpar situações</button>` : ''}</div>
+        <p class="ajuda" style="margin:4px 0 0;flex-basis:100%">Dica: clique em mais de uma situação para ver todas juntas (ex.: NFC-e + Falta a NF-e). Clique de novo para tirar.</p>
         <div style="display:flex;gap:8px"><button type="button" class="chip" id="pj-marcar">Marcar visíveis como auditados</button><button type="button" class="excel-btn" id="pj-excel">⤓ Excel</button></div></div>
       <div class="tabela" style="max-height:70vh;overflow:auto"><table id="pj-tab" data-excel="nao">
         <thead><tr><th>Situação</th><th>Loja</th><th>Dia</th><th>NF-e PayJoy</th><th>Nome na observação da NF-e</th><th>Venda interna</th><th>Cliente da venda interna</th><th class="num">Venda</th><th class="num">Financiado</th><th>Vendedor</th><th>Produto</th><th>Erro</th><th>Auditado</th></tr></thead>
@@ -104,7 +108,10 @@ async function render() {
       <p class="ajuda" style="margin-top:8px">Atualizado de hora em hora (9h às 22h), relendo os últimos 4 dias. Última leitura: ${gerado ? new Date(gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}. Notas canceladas não entram. Marcar como auditado vale só para você.</p>
     </section>`;
   const leg = root.querySelector('.pj-leg'); if (leg) { leg.open = !!st.leg; leg.ontoggle = () => { st.leg = leg.open; }; }
-  root.querySelectorAll('[data-sit]').forEach((b) => { b.onclick = () => { st.sit = b.dataset.sit; render(); }; });
+  root.querySelectorAll('[data-sit]').forEach((b) => { b.onclick = () => { st.sit = b.dataset.sit; st.sel.clear(); render(); }; });
+  // situações se combinam: cada clique soma ou tira uma situação do filtro
+  root.querySelectorAll('[data-sel]').forEach((b) => { b.onclick = () => { const k = b.dataset.sel; if (st.sel.has(k)) st.sel.delete(k); else st.sel.add(k); render(); }; });
+  root.querySelectorAll('[data-limpar]').forEach((b) => { b.onclick = () => { st.sel.clear(); render(); }; });
   root.querySelectorAll('input[data-k]').forEach((i) => { i.onchange = async () => { await window.auditoriaAlertas.marcar([i.dataset.k], i.checked); render(); }; });
   $('pj-marcar').onclick = async () => { const ks = vis.filter((l) => l.sit !== 'ok').map((l) => l.k); if (ks.length) { await window.auditoriaAlertas.marcar(ks, true); render(); } };
   // Excel: exatamente as linhas visíveis (período, loja e filtro de situação), com o erro descrito
