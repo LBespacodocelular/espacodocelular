@@ -187,3 +187,8 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - O nome do cliente da observação é obtido tirando do infCpl o texto padrão (garantia, vendedor, token, tributos, "como chegou").
 - Par: mesmo cliente (2 nomes em comum), mesma loja, até 3 dias. NF-e sem nome: par provável pelo mesmo valor financiado no mesmo dia.
 - Situações: as duas notas · NF-e sem nome do cliente · falta a venda interna · falta a NF-e da PayJoy.
+
+## Datas livres (18/12)
+- Estoque › Balanço: período com Hoje, Ontem, 7 dias, cada mês, Todo o período ou "Escolher datas…" (de/até).
+- Estoque › Estoque × venda: além de 7/15/30 dias e mês atual, "Escolher datas…" (até 92 dias, a partir de 01/12/2026).
+- Faturamento (todos os relatórios, inclusive PayJoy) e Financeiro (inclusive Caixa) já tinham "Escolher período…". Metas continua por mês, porque as metas são mensais.

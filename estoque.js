@@ -84,7 +84,7 @@ const INFO = {}; const inf = (cod) => INFO[cod] || (INFO[cod] = info(cod));
 const lojaNome = (emp) => nomeLoja(D.L[emp]) || 'Loja ' + emp;
 
 // ---------- estado e filtros ----------
-const st = { per: '7', mostra: 'ev', soAtivos: true, v: 'giro', loja: 'todas', setor: '', linha: '', busca: '', top: 50, d1cf: 'todos', mes: 'todos', origem: 'todos', fb: null, abertos: new Set(), ord: {} };
+const st = { per: '7', mostra: 'ev', soAtivos: true, v: 'giro', loja: 'todas', setor: '', linha: '', busca: '', top: 50, d1cf: 'todos', mes: 'todos', bIni: '', bFim: '', mIni: '', mFim: '', origem: 'todos', fb: null, abertos: new Set(), ord: {} };
 const lojasSel = () => st.loja === 'todas' ? Object.keys(D.L).filter((e) => D.EST[e] || D.VEND[e]) : [st.loja];
 function passa(i, extra) {
   if (st.setor && i.setor !== st.setor) return false;
@@ -368,7 +368,8 @@ const COLS_AJ = [
 ];
 function linhasBalanco() {
   const lojas = new Set(lojasSel());
-  return D.AJ.filter((a) => (st.mes === 'todos' || a.dia.slice(0, 7) === st.mes) && lojas.has(a.emp) && (st.origem === 'todos' || a.origem === st.origem)).map((a) => {
+  const [bi, bf] = intervaloBal();
+  return D.AJ.filter((a) => a.dia >= bi && a.dia <= bf && lojas.has(a.emp) && (st.origem === 'todos' || a.origem === st.origem)).map((a) => {
     const i = inf(a.cod), e = (D.EST[a.emp] || {})[a.cod] || {}, s = a.op === 'E' ? 1 : -1;
     const c = a.custo > 0 ? a.custo : (e.c || 0), v = e.v > 0 ? e.v : (a.tab || 0), q = s * Math.abs(a.qtd);
     return { ...a, nome: i.nome, setor: i.setor, linha: i.linha, loja: lojaNome(a.emp), q, c, v, ct: q * c, vt: q * v,
@@ -403,7 +404,7 @@ function balanco() {
   const origens = [['todos', 'Tudo'], ['Balanço', 'Só balanços'], ['Ajuste manual', 'Só ajustes manuais']];
   const chips = `<div class="top" id="origens">${origens.map(([k, n]) => `<button type="button" data-o="${k}" aria-pressed="${st.origem === k}">${n}</button>`).join('')}</div>`;
   if (!todas.length) {
-    $('v-balanco').innerHTML = `<div class="cartao"><div class="linha2"><p class="vazio">Nenhuma divergência ${st.mes === 'todos' ? 'no período' : 'em ' + nomeMes(st.mes)} com esses filtros.</p>${chips}</div></div>`;
+    $('v-balanco').innerHTML = `<div class="cartao"><div class="linha2"><p class="vazio">Nenhuma divergência ${txtBal()} com esses filtros.</p>${chips}</div></div>`;
   } else {
     // Por motivo: categoria → motivo (clique abre)
     const porCat = {};
@@ -480,7 +481,20 @@ function marcaDe(cod) {
   if (!m) { const x = limpa(p ? p[0] : '').match(/^[A-Z]\s*-\s*AP\s+\w+\s*-\s*([^-]+)-/i); m = x ? x[1] : ''; }
   m = titulo(m || 'Outros'); return /^Iphone$|^Apple/i.test(m) ? 'Apple' : m;
 }
+// Período do balanço: atalhos ou datas escolhidas (de/até).
+function intervaloBal() {
+  const m = st.mes;
+  if (m === 'todos') return ['0000-00-00', '9999-12-31'];
+  if (m === 'hoje') return [HOJE, HOJE];
+  if (m === 'ontem') return [somaDia(HOJE, -1), somaDia(HOJE, -1)];
+  if (m === '7') return [somaDia(HOJE, -6), HOJE];
+  if (m === 'custom') { let a = st.bIni || HOJE.slice(0, 8) + '01', b = st.bFim || HOJE; if (a > b) [a, b] = [b, a]; return [a, b]; }
+  return [m + '-01', m + '-31'];                                  // um mês
+}
+const txtBal = () => { const [a, b] = intervaloBal(); return st.mes === 'todos' ? 'no período' : (a === b ? 'em ' + br(a) : st.mes.length === 7 ? 'em ' + nomeMes(st.mes) : 'de ' + br(a) + ' a ' + br(b)); };
 function diasPeriodo() {
+  if (st.per === 'custom') { let a = st.mIni || somaDia(HOJE, -6), b = st.mFim || HOJE; if (a > b) [a, b] = [b, a]; if (b > HOJE) b = HOJE; if (a < INICIO + '-01') a = INICIO + '-01';
+    const out = []; for (let d = a; d <= b && out.length < 92; d = somaDia(d, 1)) out.push(d); return out.length ? out : [HOJE]; }
   if (st.per === 'mes') { const out = []; for (let d = MES_ATUAL + '-01'; d <= HOJE; d = somaDia(d, 1)) out.push(d); return out; }
   const n = Number(st.per) || 7, out = []; for (let i = n - 1; i >= 0; i--) out.push(somaDia(HOJE, -i)); return out.filter((d) => d >= INICIO + '-01');
 }
@@ -550,12 +564,13 @@ async function matriz() {
   const sub2 = lojas.map(() => (mE ? '<th class="g">Est.</th>' : '') + (mV ? '<th>Venda</th>' : '')).join('');
   // participação por marca
   const part = ordM.map((m) => { const o = somaM(marcas[m]); return { m, v: o.tv, e: o.te + o.dep }; });
-  const per = { 7: 'Últimos 7 dias', 15: 'Últimos 15 dias', 30: 'Últimos 30 dias', mes: 'Mês atual' }[st.per];
+  const per = { 7: 'Últimos 7 dias', 15: 'Últimos 15 dias', 30: 'Últimos 30 dias', mes: 'Mês atual', custom: 'Datas escolhidas' }[st.per];
   box.innerHTML = `
   <div class="cartao"><div class="linha2"><div><h2>Estoque × venda por loja ${st.setor ? '· ' + esc(st.setor) : ''}</h2>
     <p class="ajuda">${esc(per)} (${br(dias[0])} a ${br(dias[dias.length - 1])}, hoje incluído). Estoque: foto de ${br(D.fotoDia)}. Vermelho: loja sem estoque de um produto que vende ou tem estoque ideal; amarelo: abaixo do ideal; verde: vendeu.${EDITA && !IDEAL._semPermissao ? ' Digite o estoque ideal por loja e salve.' : ''}</p></div>
     <div class="top">
-      <select id="m-per" aria-label="Período da venda">${[['7', 'Últimos 7 dias'], ['15', 'Últimos 15 dias'], ['30', 'Últimos 30 dias'], ['mes', 'Mês atual']].map(([k, n]) => `<option value="${k}" ${st.per === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <select id="m-per" aria-label="Período da venda">${[['7', 'Últimos 7 dias'], ['15', 'Últimos 15 dias'], ['30', 'Últimos 30 dias'], ['mes', 'Mês atual'], ['custom', 'Escolher datas…']].map(([k, n]) => `<option value="${k}" ${st.per === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <span id="m-datas" ${st.per === 'custom' ? '' : 'hidden'} style="display:${st.per === 'custom' ? 'inline-flex' : 'none'};gap:4px;align-items:center"><input type="date" id="m-ini" min="${INICIO}-01" max="${HOJE}" value="${dias[0]}" aria-label="De"> a <input type="date" id="m-fim" min="${INICIO}-01" max="${HOJE}" value="${dias[dias.length - 1]}" aria-label="Até"></span>
       ${[['ev', 'Estoque e venda'], ['e', 'Só estoque'], ['v', 'Só venda']].map(([k, n]) => `<button type="button" data-mostra="${k}" aria-pressed="${st.mostra === k}">${n}</button>`).join('')}
       <label class="mu" style="font-size:13px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="m-ativos" ${st.soAtivos ? 'checked' : ''}> só com estoque ou venda</label>
       ${EDITA && !IDEAL._semPermissao ? '<button type="button" class="excel-btn" id="m-salvar" style="border-color:var(--marca);color:var(--marca)" hidden>Salvar estoque ideal</button>' : ''}
@@ -571,7 +586,8 @@ async function matriz() {
     <div class="tabela curta"><table><thead><tr><th class="txt">Marca</th><th>Vendidos</th><th>% venda</th><th>Estoque</th><th>% estoque</th></tr></thead>
     <tbody>${part.map((p) => `<tr><td class="txt">${esc(p.m)}</td><td>${num0(p.v)}</td><td>${totV ? (p.v / totV * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : ''}</td><td>${num0(p.e)}</td><td>${totE ? (p.e / totE * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : ''}</td></tr>`).join('')}</tbody>
     <tfoot><tr class="total"><td class="txt">Total</td><td>${num0(totV)}</td><td>100%</td><td>${num0(totE)}</td><td>100%</td></tr></tfoot></table></div></div>`;
-  $('m-per').onchange = () => { st.per = $('m-per').value; desenhar(); };
+  $('m-per').onchange = () => { st.per = $('m-per').value; if (st.per === 'custom' && !st.mIni) { st.mIni = somaDia(HOJE, -6); st.mFim = HOJE; } desenhar(); };
+  if ($('m-ini')) { const dt = () => { st.mIni = $('m-ini').value; st.mFim = $('m-fim').value; desenhar(); }; $('m-ini').onchange = dt; $('m-fim').onchange = dt; }
   box.querySelectorAll('[data-mostra]').forEach((b) => { b.onclick = () => { st.mostra = b.dataset.mostra; desenhar(); }; });
   $('m-ativos').onchange = () => { st.soAtivos = $('m-ativos').checked; desenhar(); };
   const bs = $('m-salvar');
@@ -601,7 +617,11 @@ function montarFiltros() {
   const linhas = () => { const l = new Set(); cods.forEach((c) => { const i = inf(c); if (!st.setor || i.setor === st.setor) l.add(i.linha); }); return [...l].sort(); };
   const ml = () => { $('f-linha').innerHTML = '<option value="">Todas as linhas</option>' + linhas().map((s) => `<option ${s === st.linha ? 'selected' : ''}>${esc(s)}</option>`).join(''); };
   ml();
-  $('f-mes').innerHTML = '<option value="todos">Todo o período</option>' + D.meses.slice().reverse().map((m) => `<option value="${m}">${nomeMes(m)}</option>`).join('');
+  $('f-mes').innerHTML = '<option value="todos">Todo o período</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7">Últimos 7 dias</option>' +
+    D.meses.slice().reverse().map((m) => `<option value="${m}">${nomeMes(m)}</option>`).join('') + '<option value="custom">Escolher datas…</option>';
+  $('f-bini').max = HOJE; $('f-bfim').max = HOJE; $('f-bini').value = HOJE.slice(0, 8) + '01'; $('f-bfim').value = HOJE;
+  const datasBal = () => { if (st.mes === 'custom') { st.bIni = $('f-bini').value; st.bFim = $('f-bfim').value; } desenhar(); };
+  $('f-bini').onchange = datasBal; $('f-bfim').onchange = datasBal;
   $('f-loja').onchange = () => { st.loja = $('f-loja').value; desenhar(); };
   $('f-setor').onchange = () => { st.setor = $('f-setor').value; st.linha = ''; ml(); desenhar(); };
   $('f-linha').onchange = () => { st.linha = $('f-linha').value; desenhar(); };
@@ -613,7 +633,8 @@ function montarFiltros() {
 function desenhar() {
   $('abas').querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === st.v)));
   document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== st.v; });
-  $('f-mes').hidden = st.v !== 'balanco';
+  $('f-mes').hidden = st.v !== 'balanco'; $('f-bdatas').hidden = st.v !== 'balanco' || st.mes !== 'custom';
+  if (st.mes === 'custom') { st.bIni = $('f-bini').value; st.bFim = $('f-bfim').value; }
   const y = scrollY;
   if (st.v === 'matriz' && !st.setorMatriz) { st.setorMatriz = true; if (!st.setor) { st.setor = 'Telefonia'; $('f-setor').value = 'Telefonia'; $('f-setor').onchange(); return; } }
   if (st.v === 'giro') giro(); else if (st.v === 'd1cf') d1cf(); else if (st.v === 'matriz') matriz(); else balanco();

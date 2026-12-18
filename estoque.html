@@ -13,6 +13,7 @@
 @media (prefers-color-scheme:dark){#es{--fg:#efefef;--muted:#a3a19b;--panel:#242321;--line:#3a3936;--grid:#2f2e2b;--marca:#6aa6d6;--alerta:#ef7b6e;--atencao:#e0b25a;--ok:#6cc08e}}
 #es *{box-sizing:border-box}
 #es h1{font-size:28px;margin:0 0 2px}#es .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+#f-bdatas:not([hidden]){display:inline-flex}
 #es .filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;position:sticky;top:var(--barra-h,0px);z-index:4;background:var(--color-bg);padding:8px 0}
 #es select,#es input[type=search]{font:inherit;font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
 #es input[type=search]{min-width:220px}
@@ -83,6 +84,7 @@
   <select id="f-setor" aria-label="Setor"></select>
   <select id="f-linha" aria-label="Linha"></select>
   <select id="f-mes" aria-label="Período do balanço" hidden></select>
+  <span id="f-bdatas" hidden style="gap:4px;align-items:center;font-size:14px"><input type="date" id="f-bini" aria-label="Balanço de"> a <input type="date" id="f-bfim" aria-label="Balanço até"></span>
   <input type="search" id="f-busca" placeholder="Buscar produto ou descrição" aria-label="Buscar">
 </div>
 <div id="es-aviso" hidden></div>
@@ -96,6 +98,6 @@
 </div>
 </div>
 </div>
-<script type="module" src="estoque.js?v=3"></script>
+<script type="module" src="estoque.js?v=4"></script>
 </body>
 </html>
