@@ -192,3 +192,15 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Estoque › Balanço: período com Hoje, Ontem, 7 dias, cada mês, Todo o período ou "Escolher datas…" (de/até).
 - Estoque › Estoque × venda: além de 7/15/30 dias e mês atual, "Escolher datas…" (até 92 dias, a partir de 01/12/2026).
 - Faturamento (todos os relatórios, inclusive PayJoy) e Financeiro (inclusive Caixa) já tinham "Escolher período…". Metas continua por mês, porque as metas são mensais.
+
+## PayJoy: alerta, auditoria e Excel (18/12)
+- `payjoy-cruzar.js` tem a regra do par e o texto do erro; é usado pelo relatório e pelo aviso do topo.
+- Nova situação: "Venda interna em nome da PayJoy" (nota que não é NF-e 55 lançada no cliente PayJoy).
+- Aviso no topo (como o de descontos), para quem vê o Faturamento: vendas PayJoy com erro nos últimos 7 dias (até ontem) que o usuário ainda não auditou. Auditoria por usuário em usuarios/{uid}/seguranca/alertas (chave "dia|pj|loja|identificador").
+- Relatório: abre em "Todos os erros"; coluna Erro; marcar auditado por linha ou "Marcar visíveis"; botão Excel próprio com exatamente as linhas visíveis (período, loja e filtro) e o erro descrito.
+- sessao.js passou para v13 (todas as páginas atualizadas).
+
+## PayJoy: regras das notas (18/12)
+- Certo: NF-e modelo 55, natureza venda de mercadoria, em nome da PayJoy (cliente no infCpl) + venda interna D1 em nome do cliente (a natureza da D1 pode variar; no Microvix sai como venda de mercadoria).
+- Erros: emitida em NFC-e (modelo 65; no Microvix modelo_nf 35); NF-e no nome do cliente; venda interna no nome da PayJoy; natureza da NF-e diferente de venda de mercadoria; falta a NF-e; falta a venda interna; NF-e sem nome do cliente.
+- O aviso do topo mostra NFC-e, nome e natureza errados na hora (coleta de hora em hora); nota faltando, a partir do dia seguinte.

@@ -4,7 +4,7 @@
 //   - LinxSangriaSuprimentos: retiradas da gaveta com o motivo ("Transferência EDC" = dinheiro que segue para o ADM);
 //   - faturas pagas com a conta 199 (CAIXA ADM).
 // Saldo inicial e saldo informado no Microvix ficam em relatorio/caixa_config (editável por quem edita o Financeiro).
-import { db } from "./sessao.js?v=12";
+import { db } from "./sessao.js?v=14";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
