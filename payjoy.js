@@ -3,9 +3,9 @@
 //   - venda interna em nome do próprio cliente.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=17";
+import { db } from "./sessao.js?v=19";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=5";
+import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -72,13 +72,25 @@ async function render() {
     </section>
     <section class="cartao">
       <h2>Conferência das notas PayJoy</h2>
-      <p class="ajuda">O certo, para cada venda PayJoy: <b>NF-e modelo 55, venda de mercadoria, em nome da PayJoy</b>, com o nome do cliente nas informações complementares da DANFE, e <b>venda interna D1 em nome do cliente</b>. NFC-e (modelo 65) não pode. O par é feito pelo nome do cliente, na mesma loja, com até ${JANELA} dias de diferença; sem nome na NF-e, pelo mesmo valor financiado no mesmo dia. Período: ${dm(ini)} a ${dm(fim)}. A conferência vale a partir de ${dm(INICIO)}/${INICIO.slice(0, 4)}, quando o processo começou.</p>
+      <p class="ajuda">O certo, para cada venda PayJoy: <b>NF-e modelo 55, venda de mercadoria, em nome da PayJoy</b>, com o nome do cliente nas informações complementares da DANFE, e <b>venda interna D1 em nome do cliente</b>. NFC-e (modelo 65) não pode. O par é feito pelo nome do cliente, na mesma loja, com até ${JANELA} dias de diferença; sem nome na NF-e, pelo mesmo valor de venda (ou financiado), até 3 dias. Período: ${dm(ini)} a ${dm(fim)}. A conferência vale a partir de ${dm(INICIO)}/${INICIO.slice(0, 4)}, quando o processo começou.</p>
+      <details class="pj-leg" style="margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px">
+        <summary style="cursor:pointer;font-weight:600">Como ler esta tela: o que cada situação quer dizer e a regra usada</summary>
+        <div style="font-size:13px;line-height:1.5;margin-top:8px">
+          <p style="margin:0 0 8px"><b>De onde vêm os dados:</b> do Microvix, de hora em hora (9h às 22h). Entram as vendas no plano de pagamento "PAYJOY – loja", as notas em nome da PayJoy e, como possíveis pares, as vendas internas D1 de R$ 300 ou mais da mesma loja (exceto transferências entre lojas). O nome do cliente da NF-e é lido das informações complementares da DANFE (XML da nota), ignorando o texto padrão de garantia, vendedor, token e tributos. Notas canceladas não entram. A conferência vale a partir de 12/12/2026.</p>
+          <p style="margin:0 0 8px"><b>Como o par NF-e × venda interna é feito</b> (mesma loja, até ${JANELA} dias de diferença, na ordem): 1º a NF-e cita a D1 como documento de origem ("Documento origem 612 D1"); 2º pelo nome: pelo menos dois nomes em comum entre as informações complementares da NF-e e o cliente da D1 (ou o primeiro nome do cliente); 3º se a NF-e não tem nome: mesmo valor de venda ou mesmo valor financiado, o dia mais próximo primeiro.</p>
+          <p style="margin:0 0 8px"><b>Alerta do topo:</b> mostra os erros dos últimos 7 dias que você ainda não auditou. NFC-e, nota no nome errado, natureza errada e NF-e sem nome aparecem na hora; nota faltando só a partir do dia seguinte, porque a segunda nota pode ser emitida depois. Marcar como auditado vale só para o seu usuário.</p>
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Situação</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Regra usada</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Como corrigir</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Alerta</th></tr></thead>
+            <tbody>${Object.keys(SIT).map((k) => `<tr><td style="padding:6px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top"><span class="pj-sit" style="color:${SIT[k].c}">${SIT[k].t}</span></td><td style="padding:6px;border-bottom:1px solid var(--line);vertical-align:top">${esc(SIT[k].regra)}</td><td style="padding:6px;border-bottom:1px solid var(--line);vertical-align:top">${esc(SIT[k].corrigir || '—')}</td><td style="padding:6px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap">${k === 'ok' ? '—' : SIT[k].imediato ? 'na hora' : 'no dia seguinte'}</td></tr>`).join('')}</tbody>
+          </table>
+        </div>
+      </details>
       <div class="pj-top"><div class="filtros">${chip('pendentes', 'Erros não auditados', pend)}${chip('problemas', 'Todos os erros', prob.length)}${chip('todas', 'Tudo', linhas.length)}${Object.keys(SIT).filter((k) => k !== 'ok' && cont[k]).map((k) => chip(k, SIT[k].t, cont[k])).join('')}</div>
         <div style="display:flex;gap:8px"><button type="button" class="chip" id="pj-marcar">Marcar visíveis como auditados</button><button type="button" class="excel-btn" id="pj-excel">⤓ Excel</button></div></div>
       <div class="tabela" style="max-height:70vh;overflow:auto"><table id="pj-tab" data-excel="nao">
         <thead><tr><th>Situação</th><th>Loja</th><th>Dia</th><th>NF-e PayJoy</th><th>Nome na observação da NF-e</th><th>Venda interna</th><th>Cliente da venda interna</th><th class="num">Venda</th><th class="num">Financiado</th><th>Vendedor</th><th>Produto</th><th>Erro</th><th>Auditado</th></tr></thead>
         <tbody>${vis.map((l) => { const r = l.nf || l.int; return `<tr class="${aud(l) ? 'aud' : ''}">
-          <td class="nw"><span class="pj-sit" style="color:${SIT[l.sit].c}">${SIT[l.sit].t}</span></td>
+          <td class="nw"><span class="pj-sit" style="color:${SIT[l.sit].c}" title="${esc(SIT[l.sit].regra + (SIT[l.sit].corrigir ? ' Como corrigir: ' + SIT[l.sit].corrigir : ''))}">${SIT[l.sit].t}</span></td>
           <td class="nw">${esc(loja(l.e))}</td><td class="nw">${dm(l.d)}</td>
           <td class="nw">${l.nf ? esc(nota(l.nf)) + (l.nf.d !== l.d ? ' · ' + dm(l.nf.d) : '') : falta}</td>
           <td class="obs">${l.nf ? (esc(l.nf.obs) || '<i style="color:#c62828">não informado</i>') : ''}</td>
@@ -91,6 +103,7 @@ async function render() {
       </table></div>
       <p class="ajuda" style="margin-top:8px">Atualizado de hora em hora (9h às 22h), relendo os últimos 4 dias. Última leitura: ${gerado ? new Date(gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}. Notas canceladas não entram. Marcar como auditado vale só para você.</p>
     </section>`;
+  const leg = root.querySelector('.pj-leg'); if (leg) { leg.open = !!st.leg; leg.ontoggle = () => { st.leg = leg.open; }; }
   root.querySelectorAll('[data-sit]').forEach((b) => { b.onclick = () => { st.sit = b.dataset.sit; render(); }; });
   root.querySelectorAll('input[data-k]').forEach((i) => { i.onchange = async () => { await window.auditoriaAlertas.marcar([i.dataset.k], i.checked); render(); }; });
   $('pj-marcar').onclick = async () => { const ks = vis.filter((l) => l.sit !== 'ok').map((l) => l.k); if (ks.length) { await window.auditoriaAlertas.marcar(ks, true); render(); } };
@@ -102,7 +115,9 @@ async function render() {
     const dt = (d) => d || '';
     const lin = vis.map((l) => { const r = l.nf || l.int; return [SIT[l.sit].t, l.erro, loja(l.e), dt(l.d), l.nf ? nota(l.nf) : '', l.nf ? dt(l.nf.d) : '', l.nf ? l.nf.obs : '', l.nf ? l.nf.chave || '' : '', l.nf ? l.nf.nat || '' : '',
       l.int ? nota(l.int) : '', l.int ? dt(l.int.d) : '', l.int ? l.int.nat || '' : '', l.int ? (l.int.pj ? 'PAYJOY' : l.int.cli) : '', (l.int || l.nf).v, r.pl, vendN(l.int || l.nf), prodN(l.int || l.nf), l.sit === 'ok' ? '' : (aud(l) ? 'sim' : 'não')]; });
-    await window.excel.baixar('PayJoy ' + ini + ' a ' + fim, [{ nome: 'PayJoy', colunas, linhas: lin }]);
+    const legenda = { nome: 'Como ler', colunas: [{ t: 'Situação' }, { t: 'Regra usada' }, { t: 'Como corrigir' }, { t: 'Entra no alerta' }],
+      linhas: Object.keys(SIT).map((k) => [SIT[k].t, SIT[k].regra, SIT[k].corrigir || '', k === 'ok' ? '' : SIT[k].imediato ? 'na hora' : 'no dia seguinte']) };
+    await window.excel.baixar('PayJoy ' + ini + ' a ' + fim, [{ nome: 'PayJoy', colunas, linhas: lin }, legenda]);
   };
 }
 
