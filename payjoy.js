@@ -3,9 +3,9 @@
 //   - venda interna em nome do próprio cliente.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=15";
+import { db } from "./sessao.js?v=17";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { cruzar, SIT, JANELA } from "./payjoy-cruzar.js?v=3";
+import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -72,7 +72,7 @@ async function render() {
     </section>
     <section class="cartao">
       <h2>Conferência das notas PayJoy</h2>
-      <p class="ajuda">O certo, para cada venda PayJoy: <b>NF-e modelo 55, venda de mercadoria, em nome da PayJoy</b>, com o nome do cliente nas informações complementares da DANFE, e <b>venda interna D1 em nome do cliente</b>. NFC-e (modelo 65) não pode. O par é feito pelo nome do cliente, na mesma loja, com até ${JANELA} dias de diferença; sem nome na NF-e, pelo mesmo valor financiado no mesmo dia. Período: ${dm(ini)} a ${dm(fim)}.</p>
+      <p class="ajuda">O certo, para cada venda PayJoy: <b>NF-e modelo 55, venda de mercadoria, em nome da PayJoy</b>, com o nome do cliente nas informações complementares da DANFE, e <b>venda interna D1 em nome do cliente</b>. NFC-e (modelo 65) não pode. O par é feito pelo nome do cliente, na mesma loja, com até ${JANELA} dias de diferença; sem nome na NF-e, pelo mesmo valor financiado no mesmo dia. Período: ${dm(ini)} a ${dm(fim)}. A conferência vale a partir de ${dm(INICIO)}/${INICIO.slice(0, 4)}, quando o processo começou.</p>
       <div class="pj-top"><div class="filtros">${chip('pendentes', 'Erros não auditados', pend)}${chip('problemas', 'Todos os erros', prob.length)}${chip('todas', 'Tudo', linhas.length)}${Object.keys(SIT).filter((k) => k !== 'ok' && cont[k]).map((k) => chip(k, SIT[k].t, cont[k])).join('')}</div>
         <div style="display:flex;gap:8px"><button type="button" class="chip" id="pj-marcar">Marcar visíveis como auditados</button><button type="button" class="excel-btn" id="pj-excel">⤓ Excel</button></div></div>
       <div class="tabela" style="max-height:70vh;overflow:auto"><table id="pj-tab" data-excel="nao">

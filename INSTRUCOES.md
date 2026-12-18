@@ -204,3 +204,5 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Certo: NF-e modelo 55, natureza venda de mercadoria, em nome da PayJoy (cliente no infCpl) + venda interna D1 em nome do cliente (a natureza da D1 pode variar; no Microvix sai como venda de mercadoria).
 - Erros: emitida em NFC-e (modelo 65; no Microvix modelo_nf 35); NF-e no nome do cliente; venda interna no nome da PayJoy; natureza da NF-e diferente de venda de mercadoria; falta a NF-e; falta a venda interna; NF-e sem nome do cliente.
 - O aviso do topo mostra NFC-e, nome e natureza errados na hora (coleta de hora em hora); nota faltando, a partir do dia seguinte.
+
+- PayJoy: o processo das duas notas começou em 12/12/2026; vendas anteriores não são conferidas (INICIO em payjoy-cruzar.js e PJ_DESDE no coletor). A NF-e que cita "Documento origem 612 D1" fecha o par pela D1 citada.

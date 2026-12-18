@@ -3,7 +3,8 @@
 //   1) NF-e modelo 55, natureza "venda de mercadoria", em nome da PayJoy, com o nome do cliente nas informações complementares;
 //   2) venda interna (série D1) em nome do cliente (a natureza dela pode variar; pode não levar o plano PayJoy).
 // Nunca NFC-e (modelo 65).
-export const JANELA = 3;              // dias de diferença aceitos entre a NF-e e a venda interna
+export const JANELA = 3;
+export const INICIO = '2026-12-12';   // o processo das duas notas começou em 12/12/2026; antes disso nada é conferido              // dias de diferença aceitos entre a NF-e e a venda interna
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 const PARTICULAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'CLIENTE', 'NOME', 'CPF', 'DATA', 'NASCIMENTO', 'CEP', 'TELEFONE', 'FONE', 'CEL', 'IMEI', 'RUA', 'AVENIDA', 'BAIRRO', 'NUMERO']);
 export const tokens = (s) => norm(s).split(/[^A-Z]+/).filter((t) => t.length >= 3 && !PARTICULAS.has(t));
@@ -38,7 +39,7 @@ export const SIT = {
 };
 
 export function cruzar(regs) {
-  const vivos = regs.filter((r) => !r.canc), linhas = [];
+  const vivos = regs.filter((r) => !r.canc && r.d >= INICIO), linhas = [];
   const chave = (r) => r.d + '|pj|' + r.e + '|' + r.id;
   const add = (sit, nf, int, extra) => { const r = nf || int; linhas.push({ sit, nf, int, d: r.d, e: r.e, k: chave(r), erros: extra || [] }); };
   const nfs = [], ints = [];
@@ -53,6 +54,9 @@ export function cruzar(regs) {
   // par NF-e PayJoy × venda interna do cliente
   const usada = new Set(), nfLig = new Map(), pares = [];
   nfs.forEach((n) => ints.forEach((i) => { if (i.e !== n.e || diasEntre(i.d, n.d) > JANELA) return; const p = pontos(n.obs, i.cli); if (p) pares.push([p - diasEntre(i.d, n.d) * 0.01, n, i]); }));
+  // a NF-e pode citar a venda interna de origem ("Documento origem 612 D1"): esse par vale mais que o nome
+  nfs.forEach((n) => { const m = String(n.obs || '').match(/origem\s*(?:n[ºo°.]*\s*)?(\d+)\s*(?:\/\s*)?(D\w*)/i); if (!m) return;
+    ints.forEach((i) => { if (i.e === n.e && String(i.doc) === m[1] && String(i.s).toUpperCase() === m[2].toUpperCase()) pares.push([100, n, i]); }); });
   pares.sort((a, b) => b[0] - a[0]);
   pares.forEach(([, n, i]) => { if (nfLig.has(n) || usada.has(i)) return; nfLig.set(n, [i, 'nome']); usada.add(i); });
   nfs.forEach((n) => { if (nfLig.has(n) || tokens(n.obs).length) return;
