@@ -1,6 +1,7 @@
 // Exportar para Excel (.xlsx) em todos os relatórios.
 // - Toda <table> das páginas de relatório ganha um botão "Excel" (no título da tabela, <caption>).
 //   Tabelas com data-excel="nao" ficam de fora (a página tem exportação própria).
+// - Todo arquivo ganha a aba "Filtros" com o recorte da tela (página, relatório, período, loja, seleções) na hora da exportação.
 // - window.excel.baixar(nome, abas) gera um arquivo com uma ou mais abas a partir de dados:
 //   abas = [{ nome, colunas: [{ t: 'Título', f: 'brl'|'pct'|'int'|'num'|'data'|'txt' }], linhas: [[...]] }]
 // A biblioteca (xlsx-js-style, SheetJS com estilos) só é baixada quando alguém clica em exportar.
@@ -119,8 +120,45 @@ function planilhaDeDados(X, aba) {
   return ws;
 }
 
+// Aba "Filtros": registra no arquivo exatamente o recorte da tela no momento da exportação
+// (página, relatório, período, loja e demais filtros e seleções marcados), para ninguém confundir período ou loja.
+const visivel = (el) => !!el && el.getClientRects().length > 0 && !el.closest('[hidden]');
+const limpo = (t) => String(t || '').replace(/[⤓✓✕▾▴▸]/g, '').replace(/\s+/g, ' ').trim();
+function rotuloDe(el) {
+  if (el.getAttribute('aria-label')) return el.getAttribute('aria-label');
+  if (el.id) { const l = document.querySelector('label[for="' + el.id + '"]'); if (l) return limpo(l.textContent); }
+  const l = el.closest('label'); if (l) { const c = l.cloneNode(true); c.querySelectorAll('select, input').forEach((x) => x.remove()); if (limpo(c.textContent)) return limpo(c.textContent); }
+  return el.title || el.placeholder || el.name || el.id || 'Filtro';
+}
+function valorFiltro(el) {
+  if (el.tagName === 'SELECT') return el.multiple ? [...el.selectedOptions].map((o) => limpo(o.text)).join(', ') : limpo(el.selectedOptions[0] ? el.selectedOptions[0].text : el.value);
+  if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'sim' : 'não';
+  if (el.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(el.value)) return el.value.split('-').reverse().join('/');
+  return limpo(el.value);
+}
+function filtrosDaTela() {
+  const lin = [];
+  const h1 = document.querySelector('h1'); lin.push(['Página', limpo(h1 ? h1.textContent : document.title)]);
+  const rel = document.querySelector('#trilha b, [role=tab][aria-selected="true"], [role=tab][aria-pressed="true"], [role=tab].ativo, [data-aba-btn].ativo');
+  if (rel && visivel(rel)) lin.push(['Relatório / aba', limpo(rel.textContent)]);
+  const sub = document.querySelector('#sub'); if (sub && visivel(sub) && limpo(sub.textContent)) lin.push(['Recorte', limpo(sub.textContent)]);
+  const barra = document.getElementById('barra');
+  document.querySelectorAll('[data-fixo] select, [data-fixo] input, main select, main input, #app-pagina select, #app-pagina input, #app-relatorio select, #app-relatorio input').forEach((el) => {
+    if (!visivel(el) || (barra && barra.contains(el)) || el.type === 'hidden' || el.type === 'button' || el.closest('table') || el.closest('form, [data-excel-filtro="nao"]')) return;
+    if (el.type === 'checkbox' && el.matches('[data-k], [data-aud]')) return;
+    const r = rotuloDe(el), v = valorFiltro(el);
+    if (v !== '' && !lin.some((x) => x[0] === r && x[1] === v)) lin.push([r, v]);
+  });
+  const sel = [...document.querySelectorAll('button[aria-pressed="true"]')].filter((b) => visivel(b) && !(barra && barra.contains(b)) && b.getAttribute('role') !== 'tab').map((b) => limpo(b.textContent).replace(/\s+\d[\d.]*$/, ''));
+  if (sel.length) lin.push(['Seleções marcadas', [...new Set(sel)].join(' · ')]);
+  lin.push(['Gerado em', new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })]);
+  return { nome: 'Filtros', colunas: [{ t: 'Filtro' }, { t: 'Valor' }], linhas: lin };
+}
+
 async function gravar(nome, abas) {
   const X = await lib(), wb = X.utils.book_new(), usados = new Set();
+  abas = abas.slice();
+  if (!abas.some((a) => a.nome === 'Filtros')) { try { abas.push(filtrosDaTela()); } catch (e) { /* sem aba de filtros */ } }
   abas.forEach((a) => X.utils.book_append_sheet(wb, a.tabela ? planilhaDaTabela(X, a.tabela) : planilhaDeDados(X, a), nomeAba(a.nome, usados)));
   X.writeFile(wb, limpaNome(nome) + '-' + hoje() + '.xlsx', { cellStyles: true, compression: true });
 }
@@ -171,5 +209,5 @@ new MutationObserver(() => { if (agendado) return; agendado = true; requestAnima
   .observe(document.body, { childList: true, subtree: true });
 varrer();
 
-window.excel = { baixar: gravar, botao, tabela: (tab, nome) => gravar(nome || tituloDe(tab), [{ nome: nome || tituloDe(tab), tabela: tab }]) };
+window.excel = { baixar: gravar, botao, filtros: filtrosDaTela, tabela: (tab, nome) => gravar(nome || tituloDe(tab), [{ nome: nome || tituloDe(tab), tabela: tab }]) };
 })();

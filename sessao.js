@@ -2,7 +2,7 @@
 // O login em si (cadastro, senha, aprovação) acontece em index.html.
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocFromServer, setDoc, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteField, FieldPath, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { AREAS, acessoDe } from "./perfis.js?v=9";
 import { precisaTrocar } from "./senha.js?v=1";
 
@@ -54,7 +54,7 @@ export function montarBarra(s, ativa) {
   if (s.ve.includes('faturamento')) { avisarDescontos(el, nav, s.user.uid); avisarPayjoy(el, s.user.uid); }
   // Exportar para Excel em todas as páginas de relatório
   if (!['admin', 'atualizar', 'inicio'].includes(ativa) && !document.querySelector('script[data-excel]')) {
-    const sc = document.createElement('script'); sc.src = 'excel.js?v=3'; sc.dataset.excel = '1'; document.head.append(sc);
+    const sc = document.createElement('script'); sc.src = 'excel.js?v=4'; sc.dataset.excel = '1'; document.head.append(sc);
   }
   if (s.admin) contarPendentes().then((n) => {
     if (!n) return;
@@ -122,6 +122,39 @@ window.auditoriaAlertas = {
   marcar: (chaves, sim = true) => { chaves.forEach((k) => { if (sim) AUD.v[k] = 1; else delete AUD.v[k]; }); return salvarAuditoria(); }
 };
 
+// Auditoria PayJoy: COMPARTILHADA. Auditado = corrigido para todos: a venda passa a contar como "com as duas notas"
+// e sai do aviso de todos os usuários. Fica em faturamento/payjoy/auditoria/{AAAA-MM} = { v: { chave: { q: e-mail, em: data } } },
+// com o mês da chave (a chave começa pelo dia da venda). Marcações antigas, que eram só do usuário, são levadas para cá uma vez.
+const PJA = { v: {}, meses: {} };
+async function pjaCarregar(meses) {
+  meses.forEach((m) => { if (!PJA.meses[m]) PJA.meses[m] = getDoc(doc(db, 'faturamento', 'payjoy', 'auditoria', m))
+    .then((d) => { if (d.exists()) Object.assign(PJA.v, d.data().v || {}); }).catch(() => { delete PJA.meses[m]; }); });
+  await Promise.all(meses.map((m) => PJA.meses[m]));
+  await AUD.pronto;
+  const antigas = Object.keys(AUD.v).filter((k) => k.includes('|pj|') && meses.includes(k.slice(0, 7)) && !PJA.v[k]);
+  if (antigas.length) await pjaMarcar(antigas, true);
+}
+async function pjaMarcar(chaves, sim = true) {
+  const quem = (auth.currentUser && auth.currentUser.email) || '', em = new Date().toISOString();
+  const por = {}; chaves.forEach((k) => { (por[k.slice(0, 7)] = por[k.slice(0, 7)] || []).push(k); });
+  try {
+    await Promise.all(Object.entries(por).map(([m, ks]) => {
+      const ref = doc(db, 'faturamento', 'payjoy', 'auditoria', m);
+      if (sim) { const v = {}; ks.forEach((k) => { v[k] = { q: quem, em }; }); return setDoc(ref, { v }, { merge: true }); }
+      const args = []; ks.forEach((k) => { args.push(new FieldPath('v', k), deleteField()); });
+      return updateDoc(ref, ...args);
+    }));
+    chaves.forEach((k) => { if (sim) PJA.v[k] = { q: quem, em }; else delete PJA.v[k]; });
+  } catch (e) { console.error('auditoria PayJoy', e); alert('Não foi possível gravar a auditoria PayJoy. Confira as regras do Firestore (faturamento/payjoy/auditoria).'); }
+  dispatchEvent(new Event('auditoria-payjoy'));
+}
+window.auditoriaPayjoy = {
+  carregar: (meses) => pjaCarregar(meses),
+  auditado: (k) => !!PJA.v[k],
+  info: (k) => PJA.v[k] || null,
+  marcar: (chaves, sim = true) => pjaMarcar(chaves, sim)
+};
+
 async function avisarDescontos(barra, nav, uid) {
   try {
     const [snap] = await Promise.all([getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_alertas')), carregarAuditoria(uid)]);
@@ -161,13 +194,14 @@ async function avisarDescontos(barra, nav, uid) {
   } catch (e) { /* sem aviso */ }
 }
 
-// Aviso PayJoy: erros de nota dos últimos 7 dias ainda não auditados por este usuário (NFC-e, nome e natureza errados aparecem na hora; nota faltando, a partir do dia seguinte).
+// Aviso PayJoy: erros de nota dos últimos 7 dias ainda não auditados (auditoria compartilhada, vale para todos) (NFC-e, nome e natureza errados aparecem na hora; nota faltando, a partir do dia seguinte).
 async function avisarPayjoy(barra, uid) {
   try {
     const { cruzar, entraNoAviso, SIT } = await import('./payjoy-cruzar.js?v=7');
     const hoje = hojeSP(), menos = (n) => new Date(Date.parse(hoje + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
     const ini = menos(7), meses = [...new Set([menos(10).slice(0, 7), hoje.slice(0, 7)])];
-    const [docs] = await Promise.all([Promise.all(meses.map((m) => getDoc(doc(db, 'faturamento', 'payjoy', 'meses', m)).catch(() => null))), carregarAuditoria(uid)]);
+    carregarAuditoria(uid);
+    const [docs] = await Promise.all([Promise.all(meses.map((m) => getDoc(doc(db, 'faturamento', 'payjoy', 'meses', m)).catch(() => null))), pjaCarregar(meses)]);
     const regs = []; docs.forEach((d) => { if (d && d.exists()) Object.values(JSON.parse(d.data().json).v || {}).forEach((r) => regs.push(r)); });
     const erros = cruzar(regs.filter((r) => r.d >= menos(10))).filter((l) => l.d >= ini && entraNoAviso(l, hoje));
     if (!erros.length) return;
@@ -177,18 +211,18 @@ async function avisarPayjoy(barra, uid) {
     const ver = document.createElement('a'); ver.href = 'faturamento.html#payjoy'; ver.textContent = 'Ver vendas PayJoy'; ver.style.cssText = 'color:#6b3d00;font-weight:600';
     ver.onclick = () => { if (location.pathname.endsWith('faturamento.html')) { location.hash = 'payjoy'; return false; } };
     const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Marcar todos como auditados'; ok.className = 'btn';
-    ok.onclick = () => window.auditoriaAlertas.marcar(erros.map((l) => l.k));
+    ok.onclick = () => pjaMarcar(erros.filter((l) => !PJA.v[l.k]).map((l) => l.k));
     d.append(t, ver, ok);
     const atualizar = () => {
-      const novos = erros.filter((l) => !AUD.v[l.k]);
+      const novos = erros.filter((l) => !PJA.v[l.k]);
       if (!novos.length) { d.remove(); return; }
       const por = {}; novos.forEach((l) => { por[l.sit] = (por[l.sit] || 0) + 1; });
-      t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'vendas' : 'venda'} PayJoy com erro nas notas nos últimos 7 dias para você auditar: ` +
+      t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'vendas' : 'venda'} PayJoy com erro nas notas nos últimos 7 dias para auditar: ` +
         Object.keys(SIT).filter((k) => por[k]).map((k) => por[k] + ' × ' + SIT[k].t).join(', ') + '.';
       d.style.background = por.nfce ? '#fdecea' : '#fff4e5';
       if (!d.isConnected) { const ref = document.getElementById('aviso-descontos') || barra; ref.insertAdjacentElement('afterend', d); }
     };
-    addEventListener('auditoria-alertas', atualizar);
+    addEventListener('auditoria-payjoy', atualizar);
     atualizar();
   } catch (e) { /* sem aviso */ }
 }

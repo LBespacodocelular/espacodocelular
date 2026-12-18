@@ -111,6 +111,13 @@ service cloud.firestore {
       allow write: if edita('faturamento');
     }
 
+    // Auditoria PayJoy (18/12): compartilhada; quem vê o Faturamento pode marcar uma venda como auditada (= corrigida para todos).
+    // Só o mapa "v" (chave da venda -> { q: e-mail, em: data }).
+    match /faturamento/payjoy/auditoria/{mes} {
+      allow read: if ve('faturamento');
+      allow write: if ve('faturamento') && request.resource.data.keys().hasOnly(['v']);
+    }
+
     // Estoque: só os documentos de estoque e os cadastros que a página usa.
     match /faturamento/microvix/dias/{id} {
       allow read: if ve('estoque') && (id.matches('_est.*') || id in ['_produtos', '_lojas']);

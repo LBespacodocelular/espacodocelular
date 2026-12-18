@@ -207,3 +207,16 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - O aviso do topo mostra NFC-e, nome e natureza errados na hora (coleta de hora em hora); nota faltando, a partir do dia seguinte.
 
 - PayJoy: o processo das duas notas começou em 12/12/2026; vendas anteriores não são conferidas (INICIO em payjoy-cruzar.js e PJ_DESDE no coletor). A NF-e que cita "Documento origem 612 D1" fecha o par pela D1 citada.
+
+## PayJoy: auditado = corrigido, para todos (18/12)
+- A auditoria da PayJoy deixou de ser por usuário. Fica em `faturamento/payjoy/auditoria/{AAAA-MM}` = `{ v: { chave: { q: e-mail, em: data } } }` (mês = início da chave).
+- Venda auditada conta como "Com as duas notas" (selo "OK · auditado"), sai do aviso do topo de todos e mostra na coluna Erro quem auditou, quando e qual era o erro. Desmarcar (com confirmação) volta o erro para todos.
+- Filtros: "Erros não auditados" (padrão), "Tudo", situações combináveis e "Corrigidas (auditadas)". Excel: Situação "OK · auditado (era: …)" e coluna "Auditado (corrigido)" com quem e quando.
+- Marcações antigas, que eram só do usuário, são levadas para o compartilhado na primeira vez que ele abre o site.
+- Regra do Firestore nova (publicar no console): `match /faturamento/payjoy/auditoria/{mes}` — leitura e gravação para quem vê o Faturamento, só o campo `v`.
+- A auditoria dos descontos continua por usuário.
+
+## Excel: sempre o recorte da tela (18/12)
+- Todo Excel do site ganha a aba "Filtros": página, relatório/aba, recorte, período, loja, limites e seleções marcadas (setores, situações, top N) e a hora em que foi gerado. Formulários (ex.: cadastro de exceção) não entram.
+- Faturamento, botão do topo: no Painel continua "Excel: dados do período" (itens, pagamentos e vales). Dentro de um relatório vira "Excel: este relatório" e baixa exatamente o relatório da tela (ou usa a exportação própria dele, como na PayJoy), não mais as vendas do período inteiro.
+- Conferido em 18/12 em Faturamento, Financeiro, Estoque e Metas: linhas no Excel = linhas na tela em todas as tabelas.

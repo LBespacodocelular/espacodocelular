@@ -3,7 +3,7 @@
 //   - venda interna em nome do próprio cliente.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=19";
+import { db } from "./sessao.js?v=21";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=7";
 
@@ -38,20 +38,26 @@ async function render() {
   // o par pode cair até 3 dias fora do período; a linha entra pelo dia da sua nota principal, dentro do período e da loja escolhidos
   const todas = cruzar(regs.filter((r) => r.d >= ext(ini, -JANELA) && r.d <= ext(fim, JANELA)));
   const linhas = todas.filter((l) => l.d >= ini && l.d <= fim && (f.loja === 'todas' || String(l.e) === String(f.loja)));
-  await (window.auditoriaAlertas ? window.auditoriaAlertas.pronto() : Promise.resolve());
-  const aud = (l) => !!(window.auditoriaAlertas && window.auditoriaAlertas.auditado(l.k));
+  // Auditoria compartilhada: auditado = corrigido para todos. A venda passa a contar como "com as duas notas" (OK · auditado),
+  // guardando o erro original e quem auditou. Desmarcar volta o erro.
+  const AP = window.auditoriaPayjoy;
+  if (AP) await AP.carregar([...new Set(linhas.map((l) => l.k.slice(0, 7)))]);
+  linhas.forEach((l) => { const a = AP && AP.info(l.k); if (a && l.sit !== 'ok') { l.orig = l.sit; l.aud = a; l.sit = 'ok'; } });
+  const aud = (l) => !!l.aud;
+  const quando = (a) => (a.q || 'alguém') + (a.em ? ' em ' + new Date(a.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
   const cont = {}; Object.keys(SIT).forEach((k) => { cont[k] = 0; }); linhas.forEach((l) => { cont[l.sit]++; });
   const prob = linhas.filter((l) => l.sit !== 'ok');
-  [...st.sel].forEach((k) => { if (!cont[k]) st.sel.delete(k); });
-  const base = (l) => st.sit === 'todas' || (st.sit === 'pendentes' ? l.sit !== 'ok' && !aud(l) : l.sit !== 'ok');
-  const vis = linhas.filter((l) => (st.sel.size ? st.sel.has(l.sit) : base(l)))
+  [...st.sel].forEach((k) => { if (k === 'aud' ? !linhas.some((l) => l.aud) : !cont[k]) st.sel.delete(k); });
+  if (st.sit === 'pendentes') st.sit = 'problemas';
+  const base = (l) => st.sit === 'todas' || l.sit !== 'ok';
+  const vis = linhas.filter((l) => (st.sel.size ? st.sel.has(l.sit) || (st.sel.has('aud') && aud(l)) : base(l)))
     .sort((a, b) => (a.sit === 'ok') - (b.sit === 'ok') || a.d.localeCompare(b.d) || a.e - b.e);
   const loja = (e) => nomeLoja(c.l[e] || ('Loja ' + e));
   const vendN = (r) => r ? (c.v[r.vend] || r.vend || '') : '';
   const prodN = (r) => r ? (r.prod || []).map((p) => (c.p[p[0]] ? c.p[p[0]][0] : p[0]) + (p[1] > 1 ? ' ×' + p[1] : '')).join(', ') : '';
   const nota = (r) => r ? r.doc + '/' + r.s + (String(r.mod) === '65' ? ' (NFC-e 65)' : String(r.mod) === '55' ? ' (NF-e 55)' : ' (interna)') : '';
   const fin = linhas.reduce((a, l) => a + ((l.nf || l.int).pl || 0), 0);
-  const pend = prob.filter((l) => !aud(l)).length;
+  const nAud = linhas.filter(aud).length;
   const chip = (k, t, n) => `<button type="button" class="chip" aria-pressed="${!st.sel.size && st.sit === k}" data-sit="${k}">${t} <b>${n}</b></button>`;
   const chipS = (k, t, n) => `<button type="button" class="chip" aria-pressed="${st.sel.has(k)}" data-sel="${k}" title="Clique para somar ou tirar esta situação do filtro">${st.sel.has(k) ? '✓ ' : ''}${t} <b>${n}</b></button>`;
   const falta = '<span style="color:#c62828">—</span>';
@@ -70,8 +76,8 @@ async function render() {
     </style>
     <section class="kpis">
       <div class="kpi"><div class="r">Vendas PayJoy</div><div class="v">${linhas.length}</div><div class="d">${brl(fin)} financiados</div></div>
-      <div class="kpi"><div class="r">Com as duas notas</div><div class="v" style="color:#2e7d32">${cont.ok}</div><div class="d">NF-e PayJoy + venda interna do cliente</div></div>
-      <div class="kpi"><div class="r">Com erro</div><div class="v" style="color:${prob.length ? '#c62828' : 'inherit'}">${prob.length}</div><div class="d">${pend} ainda não auditados por você</div></div>
+      <div class="kpi"><div class="r">Com as duas notas</div><div class="v" style="color:#2e7d32">${cont.ok}</div><div class="d">NF-e PayJoy + venda interna do cliente${nAud ? ` · ${nAud} corrigida${nAud > 1 ? 's' : ''} e auditada${nAud > 1 ? 's' : ''}` : ''}</div></div>
+      <div class="kpi"><div class="r">Com erro</div><div class="v" style="color:${prob.length ? '#c62828' : 'inherit'}">${prob.length}</div><div class="d">ainda não auditados</div></div>
     </section>
     <section class="cartao">
       <h2>Conferência das notas PayJoy</h2>
@@ -80,21 +86,22 @@ async function render() {
         <summary style="cursor:pointer;font-weight:600">Como ler esta tela: o que cada situação quer dizer e a regra usada</summary>
         <div style="font-size:13px;line-height:1.5;margin-top:8px">
           <p style="margin:0 0 8px"><b>De onde vêm os dados:</b> do Microvix, de hora em hora (9h às 22h). Entram as vendas no plano de pagamento "PAYJOY – loja", as notas em nome da PayJoy e, como possíveis pares, as vendas internas D1 de R$ 300 ou mais da mesma loja (exceto transferências entre lojas). O nome do cliente da NF-e é lido das informações complementares da DANFE (XML da nota), ignorando o texto padrão de garantia, vendedor, token e tributos. Notas canceladas não entram. A conferência vale a partir de 12/12/2026.</p>
+          <p style="margin:0 0 8px"><b>Auditado = corrigido, para todos:</b> ao marcar "auditado", a venda passa a contar como <b>com as duas notas</b> (OK · auditado), sai do alerta de todos os usuários e fica registrado quem auditou e quando. O erro original continua na coluna Erro. Desmarcar volta a venda para o erro.</p>
           <p style="margin:0 0 8px"><b>Como o par NF-e × venda interna é feito</b> (mesma loja, até ${JANELA} dias de diferença, na ordem): 1º a NF-e cita a D1 como documento de origem ("Documento origem 612 D1"); 2º pelo nome: pelo menos dois nomes em comum entre as informações complementares da NF-e e o cliente da D1 (ou o primeiro nome do cliente); 3º se a NF-e não tem nome: mesmo valor de venda ou mesmo valor financiado, o dia mais próximo primeiro.</p>
-          <p style="margin:0 0 8px"><b>Alerta do topo:</b> mostra os erros dos últimos 7 dias que você ainda não auditou. NFC-e, nota no nome errado, natureza errada e NF-e sem nome aparecem na hora; nota faltando só a partir do dia seguinte, porque a segunda nota pode ser emitida depois. Marcar como auditado vale só para o seu usuário.</p>
+          <p style="margin:0 0 8px"><b>Alerta do topo:</b> mostra os erros dos últimos 7 dias que ninguém auditou ainda. NFC-e, nota no nome errado, natureza errada e NF-e sem nome aparecem na hora; nota faltando só a partir do dia seguinte, porque a segunda nota pode ser emitida depois.</p>
           <table style="width:100%;border-collapse:collapse;font-size:13px">
             <thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Situação</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Regra usada</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Como corrigir</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">Alerta</th></tr></thead>
             <tbody>${Object.keys(SIT).map((k) => `<tr><td style="padding:6px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top"><span class="pj-sit" style="color:${SIT[k].c}">${SIT[k].t}</span></td><td style="padding:6px;border-bottom:1px solid var(--line);vertical-align:top">${esc(SIT[k].regra)}</td><td style="padding:6px;border-bottom:1px solid var(--line);vertical-align:top">${esc(SIT[k].corrigir || '—')}</td><td style="padding:6px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap">${k === 'ok' ? '—' : SIT[k].imediato ? 'na hora' : 'no dia seguinte'}</td></tr>`).join('')}</tbody>
           </table>
         </div>
       </details>
-      <div class="pj-top"><div class="filtros">${chip('pendentes', 'Erros não auditados', pend)}${chip('problemas', 'Todos os erros', prob.length)}${chip('todas', 'Tudo', linhas.length)}${Object.keys(SIT).filter((k) => k !== 'ok' && cont[k]).map((k) => chipS(k, SIT[k].t, cont[k])).join('')}${st.sel.size ? `<button type="button" class="chip" data-limpar="1">✕ Limpar situações</button>` : ''}</div>
+      <div class="pj-top"><div class="filtros">${chip('problemas', 'Erros não auditados', prob.length)}${chip('todas', 'Tudo', linhas.length)}${Object.keys(SIT).filter((k) => k !== 'ok' && cont[k]).map((k) => chipS(k, SIT[k].t, cont[k])).join('')}${nAud ? chipS('aud', 'Corrigidas (auditadas)', nAud) : ''}${st.sel.size ? `<button type="button" class="chip" data-limpar="1">✕ Limpar situações</button>` : ''}</div>
         <p class="ajuda" style="margin:4px 0 0;flex-basis:100%">Dica: clique em mais de uma situação para ver todas juntas (ex.: NFC-e + Falta a NF-e). Clique de novo para tirar.</p>
         <div style="display:flex;gap:8px"><button type="button" class="chip" id="pj-marcar">Marcar visíveis como auditados</button><button type="button" class="excel-btn" id="pj-excel">⤓ Excel</button></div></div>
       <div class="tabela" style="max-height:70vh;overflow:auto"><table id="pj-tab" data-excel="nao">
         <thead><tr><th>Situação</th><th>Loja</th><th>Dia</th><th>NF-e PayJoy</th><th>Nome na observação da NF-e</th><th>Venda interna</th><th>Cliente da venda interna</th><th class="num">Venda</th><th class="num">Financiado</th><th>Vendedor</th><th>Produto</th><th>Erro</th><th>Auditado</th></tr></thead>
         <tbody>${vis.map((l) => { const r = l.nf || l.int; return `<tr class="${aud(l) ? 'aud' : ''}">
-          <td class="nw"><span class="pj-sit" style="color:${SIT[l.sit].c}" title="${esc(SIT[l.sit].regra + (SIT[l.sit].corrigir ? ' Como corrigir: ' + SIT[l.sit].corrigir : ''))}">${SIT[l.sit].t}</span></td>
+          <td class="nw">${l.aud ? `<span class="pj-sit" style="color:${SIT.ok.c}" title="${esc('Corrigido: auditado por ' + quando(l.aud) + '. Erro original: ' + SIT[l.orig].t + '.')}">OK · auditado</span>` : `<span class="pj-sit" style="color:${SIT[l.sit].c}" title="${esc(SIT[l.sit].regra + (SIT[l.sit].corrigir ? ' Como corrigir: ' + SIT[l.sit].corrigir : ''))}">${SIT[l.sit].t}</span>`}</td>
           <td class="nw">${esc(loja(l.e))}</td><td class="nw">${dm(l.d)}</td>
           <td class="nw">${l.nf ? esc(nota(l.nf)) + (l.nf.d !== l.d ? ' · ' + dm(l.nf.d) : '') : falta}</td>
           <td class="obs">${l.nf ? (esc(l.nf.obs) || '<i style="color:#c62828">não informado</i>') : ''}</td>
@@ -102,26 +109,29 @@ async function render() {
           <td class="cli">${l.int ? (l.int.pj ? '<i style="color:#c62828">PayJoy</i>' : esc(l.int.cli)) : ''}</td>
           <td class="num">${brl((l.int || l.nf).v)}</td><td class="num">${brl(r.pl)}</td>
           <td class="nw">${esc(vendN(l.int || l.nf))}</td><td class="prod">${esc(prodN(l.int || l.nf))}</td>
-          <td class="err">${esc(l.erro)}</td>
-          <td class="nw">${l.sit === 'ok' ? '' : `<label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" data-k="${esc(l.k)}" ${aud(l) ? 'checked' : ''}> auditado</label>`}</td></tr>`; }).join('') || '<tr><td colspan="13">Nenhuma venda PayJoy neste filtro.</td></tr>'}</tbody>
+          <td class="err">${l.aud ? `<b style="color:#2e7d32">Corrigido — auditado por ${esc(quando(l.aud))}.</b> Era: ${esc(SIT[l.orig].t)}. ${esc(l.erro)}` : esc(l.erro)}</td>
+          <td class="nw">${l.sit === 'ok' && !l.aud ? '' : `<label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" data-k="${esc(l.k)}" ${aud(l) ? 'checked' : ''}> auditado</label>`}</td></tr>`; }).join('') || '<tr><td colspan="13">Nenhuma venda PayJoy neste filtro.</td></tr>'}</tbody>
       </table></div>
-      <p class="ajuda" style="margin-top:8px">Atualizado de hora em hora (9h às 22h), relendo os últimos 4 dias. Última leitura: ${gerado ? new Date(gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}. Notas canceladas não entram. Marcar como auditado vale só para você.</p>
+      <p class="ajuda" style="margin-top:8px">Atualizado de hora em hora (9h às 22h), relendo os últimos 4 dias. Última leitura: ${gerado ? new Date(gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}. Notas canceladas não entram. Marcar como auditado vale para todos: a venda conta como com as duas notas.</p>
     </section>`;
   const leg = root.querySelector('.pj-leg'); if (leg) { leg.open = !!st.leg; leg.ontoggle = () => { st.leg = leg.open; }; }
   root.querySelectorAll('[data-sit]').forEach((b) => { b.onclick = () => { st.sit = b.dataset.sit; st.sel.clear(); render(); }; });
   // situações se combinam: cada clique soma ou tira uma situação do filtro
   root.querySelectorAll('[data-sel]').forEach((b) => { b.onclick = () => { const k = b.dataset.sel; if (st.sel.has(k)) st.sel.delete(k); else st.sel.add(k); render(); }; });
   root.querySelectorAll('[data-limpar]').forEach((b) => { b.onclick = () => { st.sel.clear(); render(); }; });
-  root.querySelectorAll('input[data-k]').forEach((i) => { i.onchange = async () => { await window.auditoriaAlertas.marcar([i.dataset.k], i.checked); render(); }; });
-  $('pj-marcar').onclick = async () => { const ks = vis.filter((l) => l.sit !== 'ok').map((l) => l.k); if (ks.length) { await window.auditoriaAlertas.marcar(ks, true); render(); } };
+  root.querySelectorAll('input[data-k]').forEach((i) => { i.onchange = async () => {
+    if (!i.checked && !confirm('Desmarcar volta esta venda para erro para todos os usuários. Continuar?')) { i.checked = true; return; }
+    await AP.marcar([i.dataset.k], i.checked); render(); }; });
+  $('pj-marcar').onclick = async () => { const ks = vis.filter((l) => l.sit !== 'ok').map((l) => l.k);
+    if (ks.length && confirm(ks.length + ' venda(s) serão marcadas como auditadas (corrigidas) para todos os usuários. Continuar?')) { await AP.marcar(ks, true); render(); } };
   // Excel: exatamente as linhas visíveis (período, loja e filtro de situação), com o erro descrito
   $('pj-excel').onclick = async () => {
     if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
     const colunas = [{ t: 'Situação' }, { t: 'Erro' }, { t: 'Loja' }, { t: 'Dia', f: 'data' }, { t: 'NF-e PayJoy' }, { t: 'Dia da NF-e', f: 'data' }, { t: 'Nome na observação da NF-e' }, { t: 'Chave da NF-e' },
-      { t: 'Natureza da NF-e' }, { t: 'Venda interna' }, { t: 'Dia da venda interna', f: 'data' }, { t: 'Natureza da venda interna' }, { t: 'Cliente da venda interna' }, { t: 'Valor da venda', f: 'brl' }, { t: 'Financiado PayJoy', f: 'brl' }, { t: 'Vendedor' }, { t: 'Produto' }, { t: 'Auditado por mim' }];
+      { t: 'Natureza da NF-e' }, { t: 'Venda interna' }, { t: 'Dia da venda interna', f: 'data' }, { t: 'Natureza da venda interna' }, { t: 'Cliente da venda interna' }, { t: 'Valor da venda', f: 'brl' }, { t: 'Financiado PayJoy', f: 'brl' }, { t: 'Vendedor' }, { t: 'Produto' }, { t: 'Auditado (corrigido)' }];
     const dt = (d) => d || '';
-    const lin = vis.map((l) => { const r = l.nf || l.int; return [SIT[l.sit].t, l.erro, loja(l.e), dt(l.d), l.nf ? nota(l.nf) : '', l.nf ? dt(l.nf.d) : '', l.nf ? l.nf.obs : '', l.nf ? l.nf.chave || '' : '', l.nf ? l.nf.nat || '' : '',
-      l.int ? nota(l.int) : '', l.int ? dt(l.int.d) : '', l.int ? l.int.nat || '' : '', l.int ? (l.int.pj ? 'PAYJOY' : l.int.cli) : '', (l.int || l.nf).v, r.pl, vendN(l.int || l.nf), prodN(l.int || l.nf), l.sit === 'ok' ? '' : (aud(l) ? 'sim' : 'não')]; });
+    const lin = vis.map((l) => { const r = l.nf || l.int; return [l.aud ? 'OK · auditado (era: ' + SIT[l.orig].t + ')' : SIT[l.sit].t, l.erro, loja(l.e), dt(l.d), l.nf ? nota(l.nf) : '', l.nf ? dt(l.nf.d) : '', l.nf ? l.nf.obs : '', l.nf ? l.nf.chave || '' : '', l.nf ? l.nf.nat || '' : '',
+      l.int ? nota(l.int) : '', l.int ? dt(l.int.d) : '', l.int ? l.int.nat || '' : '', l.int ? (l.int.pj ? 'PAYJOY' : l.int.cli) : '', (l.int || l.nf).v, r.pl, vendN(l.int || l.nf), prodN(l.int || l.nf), l.aud ? 'sim, por ' + quando(l.aud) : l.sit === 'ok' ? '' : 'não']; });
     const legenda = { nome: 'Como ler', colunas: [{ t: 'Situação' }, { t: 'Regra usada' }, { t: 'Como corrigir' }, { t: 'Entra no alerta' }],
       linhas: Object.keys(SIT).map((k) => [SIT[k].t, SIT[k].regra, SIT[k].corrigir || '', k === 'ok' ? '' : SIT[k].imediato ? 'na hora' : 'no dia seguinte']) };
     await window.excel.baixar('PayJoy ' + ini + ' a ' + fim, [{ nome: 'PayJoy', colunas, linhas: lin }, legenda]);
@@ -130,5 +140,5 @@ async function render() {
 
 addEventListener('hashchange', () => { if (location.hash === '#payjoy') render(); });
 addEventListener('fat-mostrou', () => { if (location.hash === '#payjoy') render(); });
-addEventListener('auditoria-alertas', () => { if (location.hash === '#payjoy' && !document.activeElement?.matches?.('input[data-k]')) render(); });
+addEventListener('auditoria-payjoy', () => { if (location.hash === '#payjoy' && !document.activeElement?.matches?.('input[data-k]')) render(); });
 if (location.hash === '#payjoy') setTimeout(render, 0);

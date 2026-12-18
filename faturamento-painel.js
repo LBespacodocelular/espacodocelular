@@ -376,8 +376,20 @@ function alerta() {
 }
 addEventListener('auditoria-alertas', () => { if (D && document.getElementById('ds-top')) alerta(); });
 // Excel com os dados do período e dos filtros (loja e setores): itens vendidos, pagamentos e vales.
+// Botão do topo: no Painel, os dados brutos do período; dentro de um relatório, exatamente o relatório que está na tela
+// (as mesmas tabelas, linhas e colunas, com período, loja e filtros), nunca as vendas do período inteiro.
+function vistaAtual() { const v = location.hash.replace('#', ''); return VISTAS[v] ? v : 'painel'; }
 function exportarDados() {
   if (!D || !window.excel) return;
+  const v = vistaAtual();
+  if (v !== 'painel') {
+    const sec = document.querySelector('#fat [data-v="' + v + '"]');
+    const proprio = sec && [...sec.querySelectorAll('.excel-btn')].find((b) => b.getClientRects().length && !b.closest('caption'));
+    if (proprio) { proprio.click(); return; }
+    const tabs = sec ? [...sec.querySelectorAll('table')].filter((t) => t.getClientRects().length && t.dataset.excel !== 'nao' && t.querySelector('tbody tr, tr td')) : [];
+    if (!tabs.length) { alert('Este relatório não tem linhas para exportar com os filtros atuais.'); return; }
+    return window.excel.baixar(VISTAS[v] + ' ' + (rotulo || ''), tabs.map((t, i) => ({ nome: t.dataset.excelNome || (tabs.length > 1 ? VISTAS[v].slice(0, 26) + ' ' + (i + 1) : VISTAS[v]), tabela: t })));
+  }
   const ls = porLojaFiltro(D.linhas).filter((l) => fSetor.has(l.setor));
   const fpTxt = (l) => ((D.pagto || {})[l.loja_cod + '|' + l.ident] || []).map((p) => (p.plano || p.forma) + (p.parcelas > 1 && !/\d\s*x/i.test(p.plano || '') ? ' ' + p.parcelas + 'x' : '')).join(' + ');
   const itens = ls.map((l) => [l.dia, l.loja, l.vendedor, l.doc.split('-').slice(1).join('/'), l.hora || '', l.setor, l.marca || '', l.produto, String(l.cod || ''),
@@ -469,6 +481,8 @@ const VISTAS = { painel: 'Painel', lojas: 'Vendas por loja', vendedores: 'Vendas
 function vista() {
   const v = (location.hash.replace('#', '') || 'painel'), at = VISTAS[v] ? v : 'painel';
   document.querySelectorAll('#fat [data-v]').forEach((s) => { s.hidden = s.dataset.v !== at; });
+  const ex = $('exp-dados'); if (ex) { ex.textContent = at === 'painel' ? '⤓ Excel: dados do período' : '⤓ Excel: este relatório';
+    ex.title = at === 'painel' ? 'Itens vendidos, pagamentos e vales do período e dos filtros escolhidos' : 'Exatamente o relatório da tela, com o período, a loja e os filtros escolhidos'; }
   $('trilha').innerHTML = at === 'painel' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : `<a href="#painel">← Painel</a> · <b>${VISTAS[at]}</b>`;
   if (location.hash === '#relatorios') { $('relatorios').scrollIntoView({ behavior: 'smooth' }); }
   else scrollTo(0, 0);
