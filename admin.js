@@ -178,6 +178,7 @@ async function listaLojas() {
   try {
     const s = await getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_lojas'));
     const l = s.exists() ? (JSON.parse(s.data().json).l || {}) : {};
+    try { const u = await getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_ucase')); if (u.exists()) Object.assign(l, JSON.parse(u.data().json).l || {}); } catch (e) { /* sem lojas do uCase */ }   // Quero Celular (uCase)
     const nome = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, '').toLowerCase().replace(/(^|[\s(/-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Sc|Rs|Pr|Adm)\b/g, (x) => x.toUpperCase());
     lojasCache = Object.keys(l).map((k) => [k, nome(l[k])]).sort((a, b) => a[1].localeCompare(b[1]));
   } catch (e) { lojasCache = []; }

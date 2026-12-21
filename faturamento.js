@@ -34,8 +34,10 @@ async function lerImportado(dia) {
 let cad = null;
 async function cadastros() {
   if (cad) return cad;
-  const [p, v, l, cu] = await Promise.all(['_produtos', '_vendedores', '_lojas', '_cupons'].map((k) => lerDoc(k).catch(() => null)));
+  const [p, v, l, cu, uc] = await Promise.all(['_produtos', '_vendedores', '_lojas', '_cupons', '_ucase'].map((k) => lerDoc(k).catch(() => null)));
   cad = { p: p ? p.d.p : {}, v: v ? v.d.v : {}, l: l ? l.d.l : {}, cu: cu ? cu.d : { v: {}, c: {} } };
+  // lojas que vendem pelo uCase (Quero Celular): produtos, vendedores e nomes com códigos 'uc…' (coletor ucColetar, 21/12)
+  if (uc && uc.d) { Object.assign(cad.p, uc.d.p || {}); Object.assign(cad.v, uc.d.v || {}); Object.assign(cad.l, uc.d.l || {}); }
   return cad;
 }
 
