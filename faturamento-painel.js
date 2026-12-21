@@ -385,7 +385,7 @@ function cupons() {
 
 // Vendas canceladas: uma linha por nota cancelada, separadas por loja, com o usuário do Microvix que lançou a venda e
 // a hora da última alteração da nota (= quando foi cancelada). Nomes dos usuários: cadastrados aqui (faturamento/usuarios_microvix).
-let USU_MV = {};
+let USU_MV = {}, cnFiscal = false;   // cnFiscal: mostrar também as notas canceladas por emissão fiscal (escondidas por padrão)
 function definirUsuarios(m) { USU_MV = m || {}; if (D) canceladas(); }
 // Log de cancelamentos importado do Microvix (Listagem dos Logs): identificador da venda → { d, h, uid, login, doc, motivo }.
 let CANC_LOG = {}, cancLogMeses = '';
@@ -433,18 +433,25 @@ function canceladas() {
     const ok = itens.length && itens.every((c) => cand.some((l) => String(l.cod) === String(c.cod) && Math.abs(Math.abs(l.liquido) - c.valor) < 0.05));
     if (ok) { const l = cand.find((x) => String(x.cod) === String(itens[0].cod)); n.trocada = l ? l.doc.split('-').reverse().slice(0, 2).join('/') : 'outra nota'; }
   });
+  // Cancelada por emissão fiscal de outro documento (não é cancelamento de venda): troca achada nas vendas
+  // ou o log do Microvix diz "cancelada automaticamente no ERP" (rotina que exclui a D1 ao emitir a NF-e/NFC-e).
+  notas.forEach((n) => { n.fiscal = !!n.trocada || !!(n.por && /cancelad[ao] automaticamen/i.test(n.por.motivo)); });
+  const nFiscal = notas.filter((n) => n.fiscal).length, todasNotas = notas.slice();
+  if (!cnFiscal) { for (let i = notas.length - 1; i >= 0; i--) if (notas[i].fiscal) notas.splice(i, 1); porLoja.clear(); notas.forEach((n) => { if (!porLoja.has(n.loja)) porLoja.set(n.loja, []); porLoja.get(n.loja).push(n); }); }
   const quemCancelou = (n) => (n.por ? n.por.nome : 'sem log (lançou: ' + nomeUsu(n.usuario) + ')');
-  const contaUsu = (ns) => { const m = {}; ns.filter((n) => !n.trocada).forEach((n) => { const u = n.por ? n.por.nome : 'sem log importado'; m[u] = (m[u] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
-  const nTroca = (ns) => ns.filter((n) => n.trocada).length;
+  const contaUsu = (ns) => { const m = {}; ns.filter((n) => !n.fiscal).forEach((n) => { const u = n.por ? n.por.nome : 'sem log importado'; m[u] = (m[u] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const nTroca = (ns) => ns.filter((n) => n.fiscal).length;
   const quando = (q) => q ? q.slice(8, 10) + '/' + q.slice(5, 7) + ' ' + q.slice(11, 16) : '—';
   $('cn-kpis').innerHTML = kpiHtml([['Vendas canceladas', n0(notas.length), porLoja.size + ' loja' + (porLoja.size === 1 ? '' : 's')], ['Valor cancelado', brl0(S(notas)), 'soma das notas'],
     ['Com quem cancelou', n0(notas.filter((n) => n.por).length) + ' de ' + n0(notas.length), notas.some((n) => !n.por) ? 'importe o log do Microvix para completar' : 'todas com o log importado']]);
   const ids = [...new Set((D.canc || []).map((c) => c.usuario).filter(Boolean))].sort();
   const pode = window.painelFat && window.painelFat.podeEditar;
-  box.innerHTML = (notas.length ? [...porLoja.entries()].map(([loja, ns]) => `<section class="cartao"><h2>${esc(loja)} · ${ns.length} venda${ns.length === 1 ? '' : 's'} cancelada${ns.length === 1 ? '' : 's'} · ${brl0(S(ns))}</h2>
-      <p class="ajuda">${contaUsu(ns).map(([u, q]) => `<b>${esc(u)}</b>: ${q}`).join(' · ')}${nTroca(ns) ? `${contaUsu(ns).length ? ' · ' : ''}<span class="mu">${nTroca(ns)} troca${nTroca(ns) === 1 ? '' : 's'} de documento pelo sistema (não contam por usuário)</span>` : ''}</p>
+  const chipF = nFiscal ? `<div class="filtros" style="margin:0 0 8px"><button type="button" class="chip" id="cn-fiscal" aria-pressed="${cnFiscal}">${cnFiscal ? 'Esconder' : 'Mostrar'} as ${nFiscal} canceladas por emissão fiscal</button>
+    <span class="mu" style="font-size:12px">Notas excluídas pelo sistema ao emitir outro documento (D1 que vira NF-e/NFC-e, NFC-e que falha e vira D1). Não são cancelamento de venda.</span></div>` : '';
+  box.innerHTML = chipF + (notas.length ? [...porLoja.entries()].map(([loja, ns]) => `<section class="cartao"><h2>${esc(loja)} · ${ns.length} venda${ns.length === 1 ? '' : 's'} cancelada${ns.length === 1 ? '' : 's'} · ${brl0(S(ns))}</h2>
+      <p class="ajuda">${contaUsu(ns).map(([u, q]) => `<b>${esc(u)}</b>: ${q}`).join(' · ')}${nTroca(ns) ? `${contaUsu(ns).length ? ' · ' : ''}<span class="mu">${nTroca(ns)} por emissão fiscal (não contam por usuário)</span>` : ''}</p>
       <div class="tabela"><table data-excel="nao"><tr><th>Venda</th><th>Nota</th><th>Vendedor</th><th>Produtos</th><th class="num">Valor</th><th>Cancelada por</th><th>Cancelada em</th><th>Motivo</th></tr>
-      ${ns.map((n) => `<tr><td class="nw">${dm(n.dia)} ${esc(String(n.hora).slice(0, 5))}</td><td class="nw">${esc(n.nota)}${n.excluido ? ' <span class="mu">(excluída)</span>' : ''}${n.trocada ? `<br><span class="mu" title="Mesma loja, mesmos produtos e valores, até 15 minutos depois">trocada por ${esc(n.trocada)}</span>` : ''}</td><td>${esc(n.vendedor)}</td>
+      ${ns.map((n) => `<tr><td class="nw">${dm(n.dia)} ${esc(String(n.hora).slice(0, 5))}</td><td class="nw">${esc(n.nota)}${n.excluido ? ' <span class="mu">(excluída)</span>' : ''}${n.trocada ? `<br><span class="mu" title="Mesma loja, mesmos produtos e valores, até 15 minutos depois">trocada por ${esc(n.trocada)}</span>` : n.fiscal ? '<br><span class="mu">emissão fiscal</span>' : ''}</td><td>${esc(n.vendedor)}</td>
         <td style="max-width:320px">${esc(n.itens.join(' + '))}</td><td class="num">${brl(n.valor)}</td><td${n.por ? '' : ' class="mu"'}>${esc(quemCancelou(n))}</td><td class="nw">${quando(n.por ? n.por.quando : n.quando)}</td><td class="mu" style="max-width:240px">${esc(n.por ? n.por.motivo : '')}</td></tr>`).join('')}</table></div></section>`).join('')
     : '<section class="cartao"><p class="vazio">Nenhuma venda cancelada no período e loja escolhidos.</p></section>')
     + `<section class="cartao"><h2>Importar log de cancelamentos</h2>
@@ -454,6 +461,7 @@ function canceladas() {
       <p class="ajuda">Os nomes vêm do cadastro de usuários do Microvix. Logins compartilhados (ex.: "Caixa Itajaí") não dizem quem é a pessoa; aqui dá para trocar o nome exibido (vale para todos).</p>
       <div class="filtros" style="flex-direction:column;align-items:flex-start;gap:6px">${ids.map((id) => `<label>${esc(id)} <input data-usu="${esc(id)}" value="${esc(USU_MV[id] || '')}" placeholder="Nome" maxlength="60"${pode ? '' : ' disabled'}></label>`).join('')}</div>
       ${pode ? '<button type="button" class="btn" id="cn-salvar">Salvar nomes</button> <span class="mu" id="cn-msg"></span>' : ''}</details></section>` : '');
+  const cf = $('cn-fiscal'); if (cf) cf.onclick = () => { cnFiscal = !cnFiscal; canceladas(); };
   const fa = $('cn-arq'); if (fa) fa.onchange = async () => {
     const f = fa.files[0]; if (!f) return; const msg = $('cn-imp'); msg.textContent = 'Lendo…';
     const buf = await f.arrayBuffer(); let txt = new TextDecoder('utf-8').decode(buf); if (txt.includes('\uFFFD')) txt = new TextDecoder('windows-1252').decode(buf);
@@ -470,7 +478,7 @@ function canceladas() {
   const bx = $('cn-excel'); if (bx) bx.onclick = async () => {
     if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
     await window.excel.baixar('vendas-canceladas-' + (rotulo || 'periodo'), [{ nome: 'Vendas canceladas', colunas: [{ t: 'Loja' }, { t: 'Dia da venda', f: 'data' }, { t: 'Hora' }, { t: 'Nota' }, { t: 'Vendedor' }, { t: 'Produtos' }, { t: 'Valor', f: 'brl' }, { t: 'Cancelada por' }, { t: 'Cancelada em' }, { t: 'Motivo' }, { t: 'Lançada por' }, { t: 'Tipo' }],
-      linhas: notas.map((n) => [n.loja, n.dia, String(n.hora).slice(0, 5), n.nota, n.vendedor, n.itens.join(' + '), n.valor, n.por ? n.por.nome : 'sem log importado', (n.por ? n.por.quando : n.quando).replace('T', ' '), n.por ? n.por.motivo : '', nomeUsu(n.usuario), n.trocada ? 'troca de documento: ' + n.trocada : 'cancelamento']) },
+      linhas: notas.map((n) => [n.loja, n.dia, String(n.hora).slice(0, 5), n.nota, n.vendedor, n.itens.join(' + '), n.valor, n.por ? n.por.nome : 'sem log importado', (n.por ? n.por.quando : n.quando).replace('T', ' '), n.por ? n.por.motivo : '', nomeUsu(n.usuario), n.trocada ? 'emissão fiscal: trocada por ' + n.trocada : n.fiscal ? 'emissão fiscal' : 'cancelamento']) },
       { nome: 'Por loja e usuário', colunas: [{ t: 'Loja' }, { t: 'Cancelada por' }, { t: 'Vendas canceladas', f: 'int' }], linhas: [...porLoja.entries()].flatMap(([loja, ns]) => contaUsu(ns).map(([u, q]) => [loja, u, q])) }]);
   };
 }
