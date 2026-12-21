@@ -1,7 +1,7 @@
 // Página Metas: meta x realizado por loja e por vendedor (Aparelhos = Telefonia, Acessórios = Acessórios + Tablet, Serviços = Inovare).
 // Metas digitadas aqui: diretoria (quem edita o Faturamento) a da loja; gerente (e diretoria) a de cada vendedor.
 // Realizado: gravado pelo coletor do Microvix em metas/{mês}/realizado/{loja}, um documento por loja.
-import { exigir, db } from "./sessao.js?v=26";
+import { exigir, db, noFiltro, opcoesRegionais, nomeFiltro } from "./sessao.js?v=27";
 import {
   doc, getDoc, getDocs, collection, query, where, orderBy, limit, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
@@ -220,7 +220,7 @@ function calcular() {
 // ---------- estado da tela ----------
 let vista = 'lojas', fLoja = 'todas', editando = null, ordem = { k: 'pt', d: -1 };
 function lojasVisiveis() {
-  return Object.values(D.L).filter((l) => (DIRETORIA || MINHAS.includes(l.cod)) && (fLoja === 'todas' || l.cod === fLoja));
+  return Object.values(D.L).filter((l) => (DIRETORIA || MINHAS.includes(l.cod)) && noFiltro(l.cod, fLoja));
 }
 function lojasComMeta() { return lojasVisiveis().filter((l) => l.res.mt > 0 || (editando === 'lojas')); }
 
@@ -233,11 +233,12 @@ function montarFiltros() {
     fm.onchange = async () => { editando = null; aviso('Carregando…'); try { await carregar(fm.value); aviso(''); } catch (e) { aviso('Não foi possível carregar: ' + (e.message || e.code)); } };
   }
   const fl = $('f-loja'), lojas = Object.values(D.L).filter((l) => DIRETORIA || MINHAS.includes(l.cod)).sort((a, b) => a.nome.localeCompare(b.nome));
-  fl.innerHTML = (lojas.length > 1 ? '<option value="todas">Todas as lojas</option>' : '') + lojas.map((l) => `<option value="${l.cod}">${esc(l.nome)}</option>`).join('');
-  if (fLoja !== 'todas' && !D.L[fLoja]) fLoja = 'todas';
+  fl.innerHTML = (lojas.length > 1 ? '<option value="todas">Todas as lojas</option>' + opcoesRegionais(lojas.map((l) => l.cod)) + '<optgroup label="Lojas">' : '')
+    + lojas.map((l) => `<option value="${l.cod}">${esc(l.nome)}</option>`).join('') + (lojas.length > 1 ? '</optgroup>' : '');
+  if (fLoja !== 'todas' && !D.L[fLoja] && ![...fl.options].some((o) => o.value === fLoja)) fLoja = 'todas';
   if (lojas.length === 1) fLoja = lojas[0].cod;
   fl.value = fLoja;
-  fl.onchange = () => { if (editando && !confirm('Descartar as alterações não salvas?')) { fl.value = fLoja; return; } editando = null; fLoja = fl.value; if (fLoja !== 'todas' && vista === 'lojas') vista = 'vendedores'; desenhar(); };
+  fl.onchange = () => { if (editando && !confirm('Descartar as alterações não salvas?')) { fl.value = fLoja; return; } editando = null; fLoja = fl.value; if (D.L[fLoja] && vista === 'lojas') vista = 'vendedores'; desenhar(); };
   $('abas').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (editando && !confirm('Descartar as alterações não salvas?')) return; editando = null; vista = b.dataset.v; location.hash = vista; desenhar(); };
 }
 const aviso = (t) => { $('mt-aviso').hidden = !t; $('mt-aviso').textContent = t || ''; $('mt-conteudo').hidden = !!t; };
@@ -247,7 +248,7 @@ function desenhar() {
   montarFiltros();
   document.querySelectorAll('#abas button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === vista)));
   document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== vista; });
-  const lojas = lojasVisiveis(), nl = fLoja === 'todas' ? (DIRETORIA ? 'todas as lojas' : 'suas lojas') : D.L[fLoja].nome;
+  const lojas = lojasVisiveis(), nl = fLoja === 'todas' ? (DIRETORIA ? 'todas as lojas' : 'suas lojas') : nomeFiltro(fLoja) ? `${nomeFiltro(fLoja)} (${lojas.length} lojas)` : D.L[fLoja].nome;
   const rt = lojas[0] ? lojas[0].rt : ritmo(D.mes, [1, 1, 1, 1, 1, 1, 1]);
   $('sub').textContent = `${nomeMes(D.mes)} · ${nl}` + (D.atualizado ? ` · realizado atualizado em ${D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : '');
   kpis(lojas);
@@ -385,7 +386,7 @@ function editarLojas(box) {
 function vVendedores() {
   const box = $('v-vendedores');
   if (editando === 'vendedores') return editarVendedores(box, D.L[fLoja]);
-  const ls = lojasVisiveis(), uma = fLoja !== 'todas' ? D.L[fLoja] : null;
+  const ls = lojasVisiveis(), uma = D.L[fLoja] || null;
   const todos = [];
   ls.forEach((l) => l.vs.forEach((v) => todos.push(Object.assign({ loja: l.nome, lojaCod: l.cod }, v))));
   const com = todos.filter((v) => v.temMeta), sem = todos.filter((v) => !v.temMeta);
@@ -506,7 +507,7 @@ async function vHistorico() {
     let itens = [];
     if (DIRETORIA) { const s = await getDocs(query(col, orderBy('quando', 'desc'), limit(300))); s.forEach((d) => itens.push(d.data())); }
     else { const ss = await Promise.all(MINHAS.map((l) => getDocs(query(col, where('loja', '==', l))))); ss.forEach((s) => s.forEach((d) => itens.push(d.data()))); }
-    itens = itens.filter((h) => fLoja === 'todas' || h.loja === fLoja || h.loja === '*');
+    itens = itens.filter((h) => noFiltro(h.loja, fLoja) || h.loja === '*');
     itens.sort((a, b) => ((b.quando && b.quando.seconds) || 0) - ((a.quando && a.quando.seconds) || 0));
     const q = (t) => t && t.toDate ? t.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
     const tipo = { loja: 'Meta da loja', vendedores: 'Metas dos vendedores', importacao: 'Importação' };
@@ -576,7 +577,7 @@ const selGrupoHist = () => `<label class="mu" style="font-size:13px">Grupo <sele
 function ligarGrupoHist(box) { const s = box.querySelector('#h-grupo'); if (s) s.onchange = () => { gHist = s.value; desenhar(); }; }
 const lojasHist = (res) => {
   const cods = new Set(); res.forEach((r) => Object.keys(r.lojas).forEach((k) => cods.add(k)));
-  return [...cods].filter((k) => (DIRETORIA || MINHAS.includes(k)) && (fLoja === 'todas' || k === fLoja))
+  return [...cods].filter((k) => (DIRETORIA || MINHAS.includes(k)) && noFiltro(k, fLoja))
     .map((k) => ({ cod: k, nome: (D.L[k] && D.L[k].nome) || nomeLoja((res.map((r) => r.lojas[k]).find(Boolean) || {}).nome || 'Loja ' + k) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 };

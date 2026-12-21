@@ -81,14 +81,21 @@ textarea { width:100%; min-height:120px; box-sizing:border-box; font:12px ui-mon
   </section>
 
   <section class="cartao">
+    <h2>Regionais</h2>
+    <p class="sub">Grupos de lojas. Aparecem no filtro de loja de todas as telas (Faturamento, Metas, Estoque, Caixa e Devoluções) e podem ser dados como permissão: quem recebe a regional vê todas as lojas dela, inclusive as que forem incluídas depois.</p>
+    <p class="msg" id="reg-msg" hidden style="margin:0 0 10px"></p>
+    <div id="regionais"></div>
+  </section>
+
+  <section class="cartao">
     <h2>Todos os usuários</h2>
-    <p class="sub">Em "Permissões", escolha tela por tela o que a pessoa vê e o que pode editar (e, em Metas, quais lojas). Dá para partir de um modelo e ajustar. A mudança vale no próximo acesso da pessoa. Bloquear tira o acesso na hora.</p>
+    <p class="sub">Em "Permissões", escolha tela por tela o que a pessoa vê e o que pode editar, e quais lojas ela vê (todas, por regional e/ou loja por loja). Dá para partir de um modelo e ajustar. A mudança vale no próximo acesso da pessoa. Bloquear tira o acesso na hora.</p>
     <div id="usuarios"></div>
   </section>
 
 </div>
 </div>
 
-<script type="module" src="admin.js?v=26"></script>
+<script type="module" src="admin.js?v=27"></script>
 </body>
 </html>

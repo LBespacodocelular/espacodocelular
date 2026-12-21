@@ -157,6 +157,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Regionais (21/12): grupos de lojas usados nos filtros e nas permissões. Todos os aprovados leem; só o admin altera.
+    match /config/regionais {
+      allow read: if admin() || aprovado();
+      allow write: if admin();
+    }
+
     // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;

@@ -4,7 +4,7 @@
 //   - LinxSangriaSuprimentos: retiradas da gaveta com o motivo ("Transferência EDC" = dinheiro que segue para o ADM);
 //   - faturas pagas com a conta 199 (CAIXA ADM).
 // Saldo inicial e saldo informado no Microvix ficam em relatorio/caixa_config (editável por quem edita o Financeiro).
-import { db } from "./sessao.js?v=26";
+import { db } from "./sessao.js?v=27";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -74,7 +74,9 @@ export async function iniciarCaixa(ses) {
     const [ini, fim] = periodo();
     const D = calcular(ini, fim);
     const si = C.si || {}, mv = C.microvix || {};
-    const visiveis = D.lojas.filter((t) => st.loja === 'todas' || t.k === st.loja);
+    // filtro: todas, uma loja ("portal|empresa") ou regional ("reg:<id>", lojas do portal principal 25227)
+    const noFiltroCx = (k) => st.loja === 'todas' || k === st.loja || (String(st.loja).startsWith('reg:') && k.split('|')[0] === '25227' && window.regionais && window.regionais.noFiltro(k.split('|')[1], st.loja));
+    const visiveis = D.lojas.filter((t) => noFiltroCx(t.k));
     const somaLoja = visiveis.reduce((a, t) => a + t.saldo, 0);
     const transito = visiveis.reduce((a, t) => a + t.transito, 0);
     const mesesAdm = Object.keys(D.adm).sort();
@@ -86,7 +88,8 @@ export async function iniciarCaixa(ses) {
     const card = (rot, val, nota, cor) => `<div class="ec-card db-kpi"${cor ? ` style="--db-bg:${cor}"` : ''}><p class="ec-kpi-label">${rot}</p><p class="ec-kpi-value">${val}</p><p class="ec-kpi-note">${nota}</p></div>`;
     const dif = (rec, inf) => inf == null || inf === '' ? '' : ` · Microvix: ${brl(Number(inf))} (diferença ${brl(rec - Number(inf))})`;
 
-    const opLoja = '<option value="todas">Todas as lojas</option>' + D.lojas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((t) => `<option value="${esc(t.k)}"${st.loja === t.k ? ' selected' : ''}>${esc(t.nome)}</option>`).join('');
+    const regOps = window.regionais ? window.regionais.opcoes(D.lojas.filter((t) => t.k.split('|')[0] === '25227').map((t) => t.k.split('|')[1])).replace(`value="${esc(st.loja)}"`, `value="${esc(st.loja)}" selected`) : '';
+    const opLoja = '<option value="todas">Todas as lojas</option>' + regOps + D.lojas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((t) => `<option value="${esc(t.k)}"${st.loja === t.k ? ' selected' : ''}>${esc(t.nome)}</option>`).join('');
 
     const ordem = { saldo: (a, b) => b.saldo - a.saldo, transito: (a, b) => b.transito - a.transito, nome: (a, b) => a.nome.localeCompare(b.nome), desp: (a, b) => b.desp - a.desp };
     const linhas = visiveis.slice().sort(ordem[st.ord] || ordem.saldo);
@@ -94,7 +97,7 @@ export async function iniciarCaixa(ses) {
 
     // despesas pagas pela loja (sangrias da gaveta que não são transferência EDC), por motivo, no período
     const cat = {};
-    Object.keys(R.lojas).forEach((k) => { if (st.loja !== 'todas' && k !== st.loja) return; const c = R.lojas[k].cat || {};
+    Object.keys(R.lojas).forEach((k) => { if (!noFiltroCx(k)) return; const c = R.lojas[k].cat || {};
       Object.keys(c).forEach((dk) => { const i = dk.indexOf('|'), d = dk.slice(0, i), desc = dk.slice(i + 1);
         if (d.length === 7 ? (d < ini.slice(0, 7) || d > fim.slice(0, 7)) : (d < ini || d > fim)) return; cat[desc] = (cat[desc] || 0) + c[dk]; }); });
     const cats = Object.keys(cat).sort((a, b) => cat[b] - cat[a]);
@@ -108,7 +111,7 @@ export async function iniciarCaixa(ses) {
       <label class="db-f">Loja<select class="dash-select" id="cx-loja">${opLoja}</select></label>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md)">
-      ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : ''), brl(saldoLoja), 'Saldo em ' + dataBR(fim) + ': dinheiro dos fechamentos − despesas pagas pela loja − transferências EDC' + (st.loja === 'todas' && !RESTR ? dif(saldoLoja, mv.loja) : ''))}
+      ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : String(st.loja).startsWith('reg:') && window.regionais ? ' (' + esc(window.regionais.nome(st.loja)) + ')' : ''), brl(saldoLoja), 'Saldo em ' + dataBR(fim) + ': dinheiro dos fechamentos − despesas pagas pela loja − transferências EDC' + (st.loja === 'todas' && !RESTR ? dif(saldoLoja, mv.loja) : ''))}
       ${card('Em trânsito (malote)', brl(transito), 'Em ' + dataBR(fim) + ': transferências EDC feitas depois do último caixa conferido de cada loja')}
       ${st.loja === 'todas' && !RESTR ? card('CAIXA ADM (central)', brl(saldoAdm), 'Saldo em ' + dataBR(fim) + ': transferências conferidas − faturas pagas pela conta 199' + dif(saldoAdm, mv.adm)) : ''}
       ${st.loja === 'todas' && !RESTR ? card('Total em dinheiro', brl(saldoLoja + transito + saldoAdm), 'Caixa loja + trânsito + caixa ADM') : ''}

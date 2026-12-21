@@ -4,7 +4,7 @@
 // (devolucoesColetar, de hora em hora). rec = { e, ln, d, id, doc, s, cli, nome (cliente da devolução), v, obs, nat,
 //   orig: { doc, s, d, id, como: 'obs'|'chave'|'cliente' } | null, fat: [[codigo, parcela, parcelas, vencimento, valor, baixa, cancelada, plano, pagador]] }
 // "Faturas excluídas" é compartilhado por todos: relatorio/devolucoes/baixas/{AAAA-MM} = { v: { chave: { q: e-mail, em: data } } }.
-import { db, auth } from "./sessao.js?v=26";
+import { db, auth } from "./sessao.js?v=27";
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -21,7 +21,7 @@ export const aberta = (f) => !f[5] && !f[6];
 // Precisa de ação: tem fatura em aberto, ou não achamos a nota de origem / as faturas (conferir à mão).
 export const pendente = (r) => r.fat.some(aberta) || !r.orig || !r.orig.id;
 
-const st = { per: 'ontem', ini: '', fim: '', filtro: 'pend', C: {}, B: {} };
+const st = { per: 'ontem', ini: '', fim: '', filtro: 'pend', loja: 'todas', C: {}, B: {} };
 async function mes(m) {
   if (!(m in st.C)) {
     try { const s = await getDoc(doc(db, 'relatorio', 'devolucoes', 'meses', m)); st.C[m] = s.exists() ? JSON.parse(s.data().json) : null; } catch (e) { st.C[m] = null; }
@@ -57,7 +57,13 @@ export async function iniciarDevolucoes() {
     const [ini, fim] = intervalo();
     const meses = []; for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = mais(m + '-28', 5).slice(0, 7)) meses.push(m);
     const docs = await Promise.all(meses.map(mes));
-    const todas = []; docs.forEach((d) => { if (d && d.v) Object.entries(d.v).forEach(([k, r]) => { r.k = k; if (r.d >= ini && r.d <= fim && (!window.lojasDoUsuario || window.lojasDoUsuario.ok(r.e))) todas.push(r); }); });
+    const base = []; docs.forEach((d) => { if (d && d.v) Object.entries(d.v).forEach(([k, r]) => { r.k = k; if (r.d >= ini && r.d <= fim && (!window.lojasDoUsuario || window.lojasDoUsuario.ok(r.e))) base.push(r); }); });
+    // filtro de loja ou regional
+    const lojasPer = {}; base.forEach((r) => { lojasPer[r.e] = String(r.ln || 'Loja ' + r.e).replace(/^ESPA[ÇC]O DO CELULAR\s*/i, '').trim(); });
+    const okF = (e) => window.regionais ? window.regionais.noFiltro(e, st.loja) : (st.loja === 'todas' || String(e) === st.loja);
+    const todas = base.filter((r) => okF(r.e));
+    const opLoja = '<option value="todas">Todas as lojas</option>' + (window.regionais ? window.regionais.opcoes(Object.keys(lojasPer)) : '')
+      + '<optgroup label="Lojas">' + Object.keys(lojasPer).sort((a, b) => lojasPer[a].localeCompare(lojasPer[b], 'pt-BR')).map((e) => `<option value="${esc(e)}">${esc(lojasPer[e])}</option>`).join('') + '</optgroup>';
     todas.sort((a, b) => a.d.localeCompare(b.d) || a.e - b.e);
     const exc = (r) => st.B[r.k];
     const pend = todas.filter((r) => pendente(r) && !exc(r));
@@ -99,6 +105,7 @@ export async function iniciarDevolucoes() {
           <select class="dash-select" id="dv-per" aria-label="Período das devoluções" style="width:auto;min-width:170px">
             ${[['ontem', 'Ontem'], ['hoje', 'Hoje'], ['7', 'Últimos 7 dias'], ['mes', 'Mês atual'], ['datas', 'Escolher datas…']].map(([k, t]) => `<option value="${k}" ${st.per === k ? 'selected' : ''}>${t}</option>`).join('')}
           </select>
+          <select class="dash-select" id="dv-loja" aria-label="Loja ou regional" style="width:auto;min-width:170px">${opLoja}</select>
           <span id="dv-datas" ${st.per === 'datas' ? '' : 'hidden'}><input type="date" id="dv-ini" class="dash-select" style="width:auto" aria-label="Data inicial" value="${st.ini}"> até <input type="date" id="dv-fim" class="dash-select" style="width:auto" aria-label="Data final" value="${st.fim}"></span>
           <button type="button" class="dv-chip" data-f="pend" aria-pressed="${st.filtro === 'pend'}">Pendentes ${pend.length}</button>
           <button type="button" class="dv-chip" data-f="todas" aria-pressed="${st.filtro === 'todas'}">Todas ${todas.length}</button>
@@ -130,6 +137,7 @@ export async function iniciarDevolucoes() {
         <p class="dv-mu" style="margin-top:10px">Atualizado de hora em hora (8h às 22h). Última leitura: ${gerado ? new Date(gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}. Origem achada pela observação da devolução, pela chave da nota referenciada no XML ou, sem referência, pela venda anterior do mesmo cliente com o mesmo produto e valor (provável: conferir). Pendente = tem fatura em aberto ou a origem não foi encontrada. Passe o mouse na observação para ler inteira.</p>
       </div>`;
     const per = document.getElementById('dv-per'); per.onchange = () => { st.per = per.value; desenhar(); };
+    const sl = document.getElementById('dv-loja'); if (sl) { sl.value = [...sl.options].some((o) => o.value === st.loja) ? st.loja : 'todas'; sl.onchange = () => { st.loja = sl.value; desenhar(); }; }
     const di = document.getElementById('dv-ini'), df = document.getElementById('dv-fim');
     if (di) di.onchange = () => { st.ini = di.value; if (!st.fim || st.fim < st.ini) st.fim = st.ini; desenhar(); };
     if (df) df.onchange = () => { st.fim = df.value; desenhar(); };

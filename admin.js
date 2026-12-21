@@ -1,5 +1,5 @@
 // Página de administração: aprovação de cadastros, perfis e criação de usuários.
-import { exigir, db, auth } from "./sessao.js?v=26";
+import { exigir, db, auth } from "./sessao.js?v=27";
 import { AREAS, PERFIS, PERFIL_PADRAO, acessoDe, resumoAcesso } from "./perfis.js?v=10";
 import { firebaseConfig } from "./firebase-config.js?v=5";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
@@ -20,7 +20,75 @@ const doModelo = (k) => ({ perfil: k, acesso: Object.assign({}, PERFIS[k].acesso
 await exigir('admin', 'admin');
 opcoesPerfil($('#f-criar .sel-perfil'), PERFIL_PADRAO);
 document.body.classList.add('mostra-pagina');
+let USUARIOS = [];
+let REG = {};
+try { const s = await getDoc(doc(db, 'config', 'regionais')); REG = s.exists() ? (s.data().r || {}) : {}; } catch (e) { REG = {}; }
 carregarUsuarios();
+desenharRegionais();
+
+// ---------- regionais ----------
+// config/regionais = { r: { id: { nome, lojas: ['1', '3'] } } }. Quem tem a regional na permissão: usuarios/{uid}.regionais = [id],
+// lojasAvulsas = lojas marcadas uma a uma, e lojas = as duas juntas (é o campo que as telas e as regras do Firebase usam).
+const lojasDeRegs = (ids) => { const s = new Set(); (ids || []).forEach((id) => ((REG[id] || {}).lojas || []).forEach((l) => s.add(String(l)))); return s; };
+const uniao = (regs, avulsas) => [...new Set([...lojasDeRegs(regs), ...(avulsas || []).map(String)])].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+function avisoReg(t, erro) { const m = $('#reg-msg'); m.className = 'msg ' + (erro ? 'msg-erro' : 'msg-ok'); m.textContent = t; m.hidden = !t; }
+async function gravarRegionais(mudou) {
+  await setDoc(doc(db, 'config', 'regionais'), { r: REG, atualizadoEm: serverTimestamp() });
+  // atualiza as lojas de quem tem a regional (lojas novas entram, as retiradas saem)
+  const afetados = USUARIOS.filter((u) => (u.regionais || []).some((id) => mudou.includes(id)));
+  for (const u of afetados) {
+    const regs = (u.regionais || []).filter((id) => REG[id]);
+    const avulsas = u.lojasAvulsas || [];
+    await updateDoc(doc(db, 'usuarios', u.uid), { regionais: regs, lojas: uniao(regs, avulsas), alteradoEm: serverTimestamp() });
+  }
+  return afetados.length;
+}
+async function desenharRegionais() {
+  const box = $('#regionais'), ls = await listaLojas();
+  const ids = Object.keys(REG).sort((a, b) => String(REG[a].nome).localeCompare(String(REG[b].nome), 'pt-BR'));
+  const emOutra = (k, id) => ids.filter((x) => x !== id && (REG[x].lojas || []).map(String).includes(k)).map((x) => REG[x].nome);
+  const cartao = (id) => {
+    const r = id ? REG[id] : { nome: '', lojas: [] }, marc = new Set((r.lojas || []).map(String));
+    const nome = el('input', { value: r.nome || '', placeholder: 'Nome da regional', maxLength: 60, style: 'min-width:240px' });
+    const lista = el('div', { className: 'perm-lista' }, ...ls.map(([k, n]) => {
+      const cb = el('input', { type: 'checkbox', value: k, checked: marc.has(k) });
+      cb.onchange = () => { cb.checked ? marc.add(k) : marc.delete(k); };
+      const outra = emOutra(k, id);
+      return el('label', { title: outra.length ? 'Também está em: ' + outra.join(', ') : '' }, cb, n + (outra.length ? ' ·' : ''));
+    }));
+    const salvar = el('button', { type: 'button', className: 'btn btn-primario', textContent: id ? 'Salvar regional' : 'Criar regional' });
+    const excluir = id ? el('button', { type: 'button', className: 'btn', textContent: 'Excluir' }) : null;
+    salvar.onclick = async () => {
+      const n = nome.value.trim();
+      if (!n) { avisoReg('Dê um nome para a regional.', true); return; }
+      if (!marc.size) { avisoReg('Marque ao menos uma loja na regional.', true); return; }
+      const novoId = id || (n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'regional') ;
+      if (!id && REG[novoId]) { avisoReg('Já existe uma regional com esse nome.', true); return; }
+      salvar.disabled = true;
+      REG[novoId] = { nome: n, lojas: [...marc].sort((a, b) => Number(a) - Number(b)) };
+      try { const q = await gravarRegionais([novoId]); avisoReg(`Regional ${n} salva` + (q ? ` e as lojas de ${q} usuário(s) atualizadas.` : '.')); desenharRegionais(); }
+      catch (e) { avisoReg('Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'publique a regra de config/regionais no Firebase.' : e.message), true); salvar.disabled = false; }
+    };
+    if (excluir) excluir.onclick = async () => {
+      const usam = USUARIOS.filter((u) => (u.regionais || []).includes(id)).length;
+      if (!confirm(`Excluir a regional ${r.nome}?` + (usam ? ` ${usam} usuário(s) perdem as lojas que tinham só por ela.` : ''))) return;
+      delete REG[id];
+      try { await gravarRegionais([id]); avisoReg(`Regional ${r.nome} excluída.`); desenharRegionais(); }
+      catch (e) { avisoReg('Não foi possível excluir: ' + e.message, true); }
+    };
+    return el('div', { className: 'perm-editor', style: 'margin:0 0 12px' },
+      el('div', { className: 'perm-titulo' }, id ? el('b', { textContent: r.nome + ` (${marc.size} lojas)` }) : el('b', { textContent: 'Nova regional' })),
+      el('label', { className: 'campo' }, 'Nome ', nome), el('div', { className: 'perm-sub', textContent: 'Lojas da regional' }), lista,
+      el('div', { className: 'perm-acoes' }, salvar, ...(excluir ? [excluir] : [])));
+  };
+  const lista = el('div');
+  ids.forEach((id) => {
+    const d = el('details', {}, el('summary', { textContent: `${REG[id].nome} — ${(REG[id].lojas || []).length} lojas: ` + (REG[id].lojas || []).map((k) => (ls.find((x) => x[0] === String(k)) || [0, 'Loja ' + k])[1]).join(', ') }));
+    d.append(cartao(id)); lista.append(d);
+  });
+  const nova = el('details', {}, el('summary', { textContent: '+ Nova regional' })); nova.append(cartao(null));
+  box.replaceChildren(...(ids.length ? [] : [el('p', { className: 'sub', textContent: 'Nenhuma regional cadastrada ainda.' })]), lista, nova);
+}
 
 // ---------- usuários ----------
 async function carregarUsuarios() {
@@ -28,6 +96,7 @@ async function carregarUsuarios() {
   try {
     const snap = await getDocsFromServer(collection(db, 'usuarios'));
     lista = snap.docs.map((d) => Object.assign({ uid: d.id }, d.data()));
+    USUARIOS = lista;
   } catch (e) {
     $('#pendentes').replaceChildren(el('p', { className: 'msg msg-erro', textContent: 'Erro ao ler usuários: ' + e.message }));
     return;
@@ -50,7 +119,7 @@ function desenharTabela(alvo, lista, vazio) {
       const btPerm = el('button', { type: 'button', className: 'btn', textContent: 'Permissões', style: 'margin:4px 0 0;padding:4px 10px;font-size:12px' });
       const semLojas = Object.keys(ac.acesso).length && !ac.todasLojas && !ac.lojas.length;
       celPerfil = el('td', {}, el('div', { className: 'perm-nome', textContent: ac.nome }),
-        el('div', { className: 'perm-resumo' + (semLojas ? ' alerta' : ''), textContent: resumoAcesso(ac) + (semLojas ? ' · nenhuma loja marcada' : '') }), btPerm);
+        el('div', { className: 'perm-resumo' + (semLojas ? ' alerta' : ''), textContent: resumoAcesso(ac) + ((u.regionais || []).filter((id) => REG[id]).length && !ac.todasLojas ? ' · regional: ' + u.regionais.filter((id) => REG[id]).map((id) => REG[id].nome).join(', ') : '') + (semLojas ? ' · nenhuma loja marcada' : '') }), btPerm);
       btPerm.onclick = () => {
         if (linhaEditor) { linhaEditor.remove(); linhaEditor = null; return; }
         linhaEditor = el('tr', { className: 'linha-editor' }, el('td', { colSpan: 5 }, editorPermissoes(u, () => { linhaEditor.remove(); linhaEditor = null; })));
@@ -117,7 +186,8 @@ async function listaLojas() {
 // Editor de permissões: tela por tela (Nenhum / Ver / Editar) e, em Metas, quais lojas.
 function editorPermissoes(u, fechar) {
   const ac = acessoDe(u);
-  const st = { acesso: Object.assign({}, ac.acesso), todasLojas: ac.todasLojas, lojas: new Set(ac.lojas) };
+  // lojas marcadas uma a uma (cadastro antigo: todas as lojas eram avulsas) e regionais
+  const st = { acesso: Object.assign({}, ac.acesso), todasLojas: ac.todasLojas, lojas: new Set((u.lojasAvulsas || (u.regionais && u.regionais.length ? [] : ac.lojas)).map(String)), regs: new Set((u.regionais || []).filter((id) => REG[id])) };
   const box = el('div', { className: 'perm-editor' });
   const titulo = el('div', { className: 'perm-titulo' }, el('b', { textContent: 'Permissões de ' + (u.nome || u.email) }));
   const selMod = el('select', { title: 'Aplicar um modelo' });
@@ -145,15 +215,26 @@ function editorPermissoes(u, fechar) {
     lojasBox.replaceChildren();
     if (!Object.keys(st.acesso).some((k) => st.acesso[k])) return;
     const op = (v, t) => { const r = el('input', { type: 'radio', name: 'lojas-' + u.uid, checked: st.todasLojas === v }); r.onchange = () => { st.todasLojas = v; desenhar(); }; return el('label', { className: 'perm-op' }, r, t); };
-    lojasBox.append(el('div', { className: 'perm-sub', textContent: 'Lojas que a pessoa vê (vale para todas as telas)' }), op(true, 'Todas as lojas'), op(false, 'Só as lojas marcadas'));
+    lojasBox.append(el('div', { className: 'perm-sub', textContent: 'Lojas que a pessoa vê (vale para todas as telas)' }), op(true, 'Todas as lojas'), op(false, 'Só as regionais e lojas marcadas'));
     if (!st.todasLojas) {
+      const ids = Object.keys(REG).sort((a, b) => String(REG[a].nome).localeCompare(String(REG[b].nome), 'pt-BR'));
+      if (ids.length) {
+        lojasBox.append(el('div', { className: 'perm-sub', textContent: 'Regionais (lojas que entrarem depois na regional também valem)' }),
+          el('div', { className: 'perm-lista' }, ...ids.map((id) => {
+            const cb = el('input', { type: 'checkbox', value: id, checked: st.regs.has(id) });
+            cb.onchange = () => { cb.checked ? st.regs.add(id) : st.regs.delete(id); desenhar(); };
+            return el('label', {}, cb, `${REG[id].nome} (${(REG[id].lojas || []).length} lojas)`);
+          })));
+      }
       const lista = el('div', { className: 'perm-lista', textContent: 'Carregando lojas…' });
-      lojasBox.append(lista);
+      lojasBox.append(el('div', { className: 'perm-sub', textContent: 'Lojas, uma a uma' }), lista);
+      const pelaReg = lojasDeRegs([...st.regs]);
       listaLojas().then((ls) => {
         lista.replaceChildren(...ls.map(([k, n]) => {
-          const cb = el('input', { type: 'checkbox', value: k, checked: st.lojas.has(k) });
+          const viaReg = pelaReg.has(k);
+          const cb = el('input', { type: 'checkbox', value: k, checked: viaReg || st.lojas.has(k), disabled: viaReg });
           cb.onchange = () => { cb.checked ? st.lojas.add(k) : st.lojas.delete(k); };
-          return el('label', {}, cb, n);
+          return el('label', { title: viaReg ? 'Liberada pela regional' : '' }, cb, n + (viaReg ? ' (regional)' : ''));
         }));
       });
     }
@@ -167,13 +248,13 @@ function editorPermissoes(u, fechar) {
   const cancelar = el('button', { type: 'button', className: 'btn', textContent: 'Cancelar' });
   cancelar.onclick = fechar;
   salvar.onclick = async () => {
-    const lojas = [...st.lojas];
-    if (Object.keys(st.acesso).some((k) => st.acesso[k]) && !st.todasLojas && !lojas.length) { msg.className = 'msg msg-erro'; msg.textContent = 'Marque ao menos uma loja, ou escolha "Todas as lojas".'; msg.hidden = false; return; }
+    const regs = [...st.regs], avulsas = [...st.lojas].filter((k) => !lojasDeRegs(regs).has(k)), lojas = uniao(regs, avulsas);
+    if (Object.keys(st.acesso).some((k) => st.acesso[k]) && !st.todasLojas && !lojas.length) { msg.className = 'msg msg-erro'; msg.textContent = 'Marque ao menos uma regional ou loja, ou escolha "Todas as lojas".'; msg.hidden = false; return; }
     // Se bater com um modelo, guarda o nome dele; senão fica "personalizado".
     const modelo = Object.keys(PERFIS).find((k) => { const p = PERFIS[k]; return Object.keys(AREAS).every((a) => (p.acesso[a] || '') === (st.acesso[a] || '')) && (p.todasLojas !== false) === st.todasLojas; });
     salvar.disabled = true;
     try {
-      await updateDoc(doc(db, 'usuarios', u.uid), { acesso: st.acesso, todasLojas: st.todasLojas, lojas, perfil: modelo || 'personalizado', alteradoEm: serverTimestamp() });
+      await updateDoc(doc(db, 'usuarios', u.uid), { acesso: st.acesso, todasLojas: st.todasLojas, lojas, regionais: st.todasLojas ? [] : regs, lojasAvulsas: st.todasLojas ? [] : avulsas, perfil: modelo || 'personalizado', alteradoEm: serverTimestamp() });
       aviso(`Permissões de ${u.email || u.nome} salvas. Valem no próximo acesso (ou ao recarregar a página).`);
       carregarUsuarios();
     } catch (e) { msg.className = 'msg msg-erro'; msg.textContent = 'Não foi possível salvar: ' + e.message; msg.hidden = false; salvar.disabled = false; }

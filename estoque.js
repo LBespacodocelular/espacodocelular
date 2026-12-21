@@ -4,7 +4,7 @@
 //   _estmes_{AAAA-MM} = { dias, q: {emp: {cod: qtd vendida}}, a: [[dia, emp, doc, série, E/S, cod, qtd, custo, tabela, descrição, hora]] }
 //   _est_{hoje} = { q, a } (ajustes de hoje, ainda fora do mês)
 //   _produtos = { p: {cod: [nome, setor, marca, linha]} }, _lojas = { l: {emp: nome} }
-import { exigir, db } from "./sessao.js?v=26";
+import { exigir, db } from "./sessao.js?v=27";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:estoque', 'estoque');
@@ -90,7 +90,10 @@ const lojaNome = (emp) => nomeLoja(D.L[emp]) || 'Loja ' + emp;
 
 // ---------- estado e filtros ----------
 const st = { per: '7', mostra: 'ev', soAtivos: true, v: 'giro', loja: 'todas', setor: '', linha: '', busca: '', top: 50, d1cf: 'todos', mes: 'todos', bIni: '', bFim: '', mIni: '', mFim: '', origem: 'todos', fb: null, abertos: new Set(), ord: {} };
-const lojasSel = () => st.loja === 'todas' ? Object.keys(D.L).filter((e) => D.EST[e] || D.VEND[e]) : [st.loja];
+const lojasSel = () => { const todas = Object.keys(D.L).filter((e) => D.EST[e] || D.VEND[e]);
+  if (st.loja === 'todas') return todas;
+  if (String(st.loja).startsWith('reg:')) return todas.filter((e) => window.regionais && window.regionais.noFiltro(e, st.loja));   // regional: as lojas dela
+  return [st.loja]; };
 function passa(i, extra) {
   if (st.setor && i.setor !== st.setor) return false;
   if (st.linha && i.linha !== st.linha) return false;
@@ -187,7 +190,7 @@ function giro() {
     ['Acabam em menos de 7 dias', num0(curta), falta ? `${falta} já sem estoque na lista` : 'Na lista exibida'],
     ['Parados (sem venda)', num0(parados.length), brl0(parados.reduce((s, r) => s + r.custoT, 0)) + ' a custo']
   ]);
-  const umaLoja = st.loja !== 'todas';
+  const umaLoja = st.loja !== 'todas' && !String(st.loja).startsWith('reg:');
   const corpo = lista.map((r) => {
     const abre = !umaLoja && st.abertos.has('g' + r.cod);
     let h = `<tr class="${umaLoja ? '' : 'clic'}" data-abre="g${esc(r.cod)}">
@@ -205,7 +208,7 @@ function giro() {
   const t = lista.reduce((s, r) => { s.vend += r.vend; s.est += Math.max(r.est, 0); s.c += r.custoT; s.v += r.vendaT; return s; }, { vend: 0, est: 0, c: 0, v: 0 });
   const tops = [[10, 'Top 10'], [50, 'Top 50'], [100, 'Top 100'], ['todos', 'Todos'], ['parados', 'Parados']];
   $('v-giro').innerHTML = `<div class="cartao">
-    <div class="linha2"><div><h2>${st.top === 'parados' ? 'Estoque parado' : 'Mais vendidos'} ${umaLoja ? '· ' + esc(lojaNome(st.loja)) : '· todas as lojas'}</h2>
+    <div class="linha2"><div><h2>${st.top === 'parados' ? 'Estoque parado' : 'Mais vendidos'} ${umaLoja ? '· ' + esc(lojaNome(st.loja)) : String(st.loja).startsWith('reg:') ? '· ' + esc(window.regionais.nome(st.loja)) : '· todas as lojas'}</h2>
     <p class="ajuda">${st.top === 'parados' ? 'Produtos com estoque e nenhuma venda no período, do maior valor a custo para o menor.' : 'Ranking pela quantidade vendida no período inteiro. Cobertura = estoque ÷ média de venda por dia.'}${umaLoja ? '' : ' Clique num produto para ver cada loja.'}</p></div>
     <div class="top" id="tops">${tops.map(([k, n]) => `<button type="button" data-top="${k}" aria-pressed="${String(st.top) === String(k)}">${n}</button>`).join('')} <button type="button" class="excel-btn" id="csv-giro">⤓ Excel</button></div></div>
     ${lista.length ? `<div class="tabela"><table data-excel="nao">${cabecalho('giro', COLS_GIRO)}<tbody>${corpo}</tbody>
@@ -254,7 +257,7 @@ function d1cf() {
   const COLS_PL = [{ k: 'nome', t: 'Loja', txt: true }, { k: 'd1q', t: 'D1 un.' }, { k: 'd1c', t: 'D1 a custo' }, { k: 'd1v', t: 'D1 a venda' }, { k: 'cfq', t: 'CF un.' }, { k: 'cfc', t: 'CF a custo' }, { k: 'cfv', t: 'CF a venda' }];
   const lojas = ordenar('d1loja', Object.values(pl), { k: 'd1c', d: 'desc' });
   const tl = lojas.reduce((s, o) => { COLS_PL.slice(1).forEach((c) => { s[c.k] = (s[c.k] || 0) + o[c.k]; }); return s; }, {});
-  const umaLoja = st.loja !== 'todas';
+  const umaLoja = st.loja !== 'todas' && !String(st.loja).startsWith('reg:');
   const selo = (r) => (inf(r.cod).d1 ? '<span class="selo d1">D1</span>' : '') + (inf(r.cod).cf ? '<span class="selo cf">CF</span>' : '');
   const corpo = lista.map((r) => {
     const abre = !umaLoja && st.abertos.has('d' + r.cod);
@@ -432,7 +435,7 @@ function balanco() {
     const pl = {}; todas.forEach((r) => { (pl[r.emp] = pl[r.emp] || []).push(r); });
     const lojas = ordenar('bloja', Object.keys(pl).map((e) => Object.assign(somaGrupo(pl[e]), { nome: lojaNome(e), k: e })), { k: 'saldoC', d: 'asc' });
     const det = ordenar('baj', lista, { k: 'dia', d: 'desc' });
-    const umaLoja = st.loja !== 'todas';
+    const umaLoja = st.loja !== 'todas' && !String(st.loja).startsWith('reg:');
     const hCols = (id, primeira, semLojas) => cabecalho(id, [{ k: 'nome', t: primeira, txt: true }].concat(COLS_NUM.filter((c) => !(semLojas && c.k === 'nLojas'))), { k: 'saldoC', d: 'asc' });
     $('v-balanco').innerHTML = `
     <div class="cartao"><div class="linha2"><div><h2>Por motivo</h2><p class="ajuda">Descrições parecidas ficam juntas (sem datas, nomes de loja, plural e variações de escrita). Clique na categoria para abrir os motivos e filtrar os itens.</p></div>${chips}</div>
@@ -615,7 +618,8 @@ async function matriz() {
 // ---------- filtros e desenho ----------
 function montarFiltros() {
   const lojas = Object.keys(D.L).filter((e) => D.EST[e] || D.VEND[e]).sort((a, b) => lojaNome(a).localeCompare(lojaNome(b), 'pt-BR'));
-  $('f-loja').innerHTML = '<option value="todas">Todas as lojas</option>' + lojas.map((e) => `<option value="${esc(e)}">${esc(lojaNome(e))}</option>`).join('');
+  $('f-loja').innerHTML = '<option value="todas">Todas as lojas</option>' + (window.regionais ? window.regionais.opcoes(lojas) : '')
+    + '<optgroup label="Lojas">' + lojas.map((e) => `<option value="${esc(e)}">${esc(lojaNome(e))}</option>`).join('') + '</optgroup>';
   const cods = new Set(); Object.values(D.EST).forEach((o) => Object.keys(o).forEach((c) => cods.add(c))); Object.values(D.VEND).forEach((o) => Object.keys(o).forEach((c) => cods.add(c)));
   const setores = new Set(); cods.forEach((c) => setores.add(inf(c).setor));
   $('f-setor').innerHTML = '<option value="">Todos os setores</option>' + [...setores].sort().map((s) => `<option>${esc(s)}</option>`).join('');

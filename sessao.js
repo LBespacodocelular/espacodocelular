@@ -276,6 +276,26 @@ export async function contarPendentes() {
 export let LOJAS = null;
 export const lojaOk = (e) => !LOJAS || LOJAS.has(String(e));
 export const restrito = () => !!LOJAS;
+// Regionais (grupos de lojas), cadastradas em Administração: config/regionais = { r: { id: { nome, lojas: ['1', '3'] } } }.
+// Filtro de loja nas telas: valor 'todas', o código da loja ou 'reg:<id>' (todas as lojas da regional).
+export let REGIONAIS = {};
+async function lerRegionais() {
+  try { const s = await getDoc(doc(db, 'config', 'regionais')); REGIONAIS = s.exists() ? (s.data().r || {}) : {}; } catch (e) { REGIONAIS = {}; }
+}
+const escR = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const lojasDaRegional = (id) => ((REGIONAIS[id] || {}).lojas || []).map(String);
+export function noFiltro(cod, f) {
+  if (f == null || f === 'todas') return true;
+  f = String(f);
+  return f.startsWith('reg:') ? lojasDaRegional(f.slice(4)).includes(String(cod)) : String(cod) === f;
+}
+// <optgroup> com as regionais que têm alguma das lojas visíveis (cods); só a parte das lojas visíveis conta.
+export function opcoesRegionais(cods) {
+  const vis = new Set((cods || []).map(String));
+  const rs = Object.entries(REGIONAIS).filter(([, r]) => (r.lojas || []).some((l) => vis.has(String(l)))).sort((a, b) => String(a[1].nome).localeCompare(String(b[1].nome), 'pt-BR'));
+  return rs.length ? `<optgroup label="Regionais">${rs.map(([id, r]) => `<option value="reg:${escR(id)}">${escR(r.nome)}</option>`).join('')}</optgroup>` : '';
+}
+export const nomeFiltro = (f) => String(f || '').startsWith('reg:') ? ((REGIONAIS[String(f).slice(4)] || {}).nome || 'Regional') : null;
 export function exigir(permissao, ativa) {
   return new Promise((resolve) => {
     onAuthStateChanged(auth, async (user) => {
@@ -290,6 +310,8 @@ export function exigir(permissao, ativa) {
       if (await precisaTrocar(user)) { location.replace('./'); return; }   // senha vencida ou repetida: troca na tela inicial
       LOJAS = s.todasLojas !== false ? null : new Set((s.lojas || []).map(String));
       window.lojasDoUsuario = { ok: lojaOk, restrito: restrito() };
+      await lerRegionais();
+      window.regionais = { lista: () => REGIONAIS, noFiltro, opcoes: opcoesRegionais, nome: nomeFiltro, lojas: lojasDaRegional };
       s.lojaOk = lojaOk; s.restrito = restrito();
       montarBarra(s, ativa);
       resolve(s);

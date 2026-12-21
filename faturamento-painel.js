@@ -151,7 +151,8 @@ function dica(el, html) {
     const w = tip.offsetWidth; tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; });
   el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
 }
-const porLojaFiltro = (arr) => arr.filter((x) => fLoja === 'todas' || String(x.loja_cod) === fLoja);
+const noFiltroLoja = (c) => window.regionais ? window.regionais.noFiltro(c, fLoja) : (fLoja === 'todas' || String(c) === fLoja);
+const porLojaFiltro = (arr) => arr.filter((x) => noFiltroLoja(x.loja_cod));
 
 function somar(ls) {
   const r = { liquido: 0, docs: new Set(), aparelhos: 0, inovare: 0, dev: 0, set: {} }; SETORES.forEach(([s]) => { r.set[s] = 0; });
@@ -165,7 +166,9 @@ const trilho = (r, max) => SETORES.filter(([s]) => r.set[s] > 0).map(([s]) => `<
 
 function filtros() {
   const sel = $('f-loja'), atual = fLoja;
-  sel.innerHTML = '<option value="todas">Todas as lojas</option>' + D.lojas.filter(([c]) => D.linhas.some((l) => l.loja_cod === c)).map(([c, n]) => `<option value="${c}">${rot(c, esc(n))}</option>`).join('');
+  const comVenda = D.lojas.filter(([c]) => D.linhas.some((l) => l.loja_cod === c));
+  sel.innerHTML = '<option value="todas">Todas as lojas</option>' + (window.regionais ? window.regionais.opcoes(comVenda.map(([c]) => c)) : '')
+    + '<optgroup label="Lojas">' + comVenda.map(([c, n]) => `<option value="${c}">${rot(c, esc(n))}</option>`).join('') + '</optgroup>';
   sel.value = [...sel.options].some((o) => o.value === atual) ? atual : 'todas'; fLoja = sel.value;
   sel.onchange = () => { fLoja = sel.value; tudo(); };
   const ATIVOS = SETORES.filter(([s]) => D.linhas.some((l) => l.setor === s));
@@ -183,7 +186,8 @@ function filtros() {
 function visao() {
   const base = porLojaFiltro(D.linhas), ls = base.filter((l) => fSetor.has(l.setor));
   const t = somar(ls), notas = t.docs.size, lojas = D.lojas;
-  const nomeLoja = fLoja === 'todas' ? `${new Set(D.linhas.map((l) => l.loja_cod)).size} lojas com venda` : (lojas.find((x) => String(x[0]) === fLoja) || [0, ''])[1];
+  const nomeReg = window.regionais && window.regionais.nome(fLoja);
+  const nomeLoja = fLoja === 'todas' ? `${new Set(D.linhas.map((l) => l.loja_cod)).size} lojas com venda` : nomeReg ? `${nomeReg} (${new Set(base.map((l) => l.loja_cod)).size} lojas com venda)` : (lojas.find((x) => String(x[0]) === fLoja) || [0, ''])[1];
   $('sub').textContent = `${rotulo} · ${nomeLoja}` + (fSetor.size < SETORES.length ? ` · setores: ${[...fSetor].join(', ')}` : '');
   const des = ls.reduce((a, l) => a + l.desconto, 0), tb = ls.reduce((a, l) => a + l.tabela, 0);
   $('kpis').innerHTML = kpiHtml([
