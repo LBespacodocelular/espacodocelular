@@ -76,7 +76,7 @@ function montar(docs, cad) {
         tipo: tipoAcess(setor, nome), qtd: (l[8] / Math.max(qtd, 1) <= 0.05) ? 0 : sinal * qtd,
         liquido: Math.round(sinal * total * 100) / 100, devolucao: dev,
         desconto: Math.round(sinal * (tab - total) * 100) / 100, tabela: Math.round(sinal * tab * 100) / 100,
-        custo: Math.round(sinal * Math.abs(l[11]) * qtd * 100) / 100, hora: l[18], ident: l[1], ordem: l[19],
+        custo: Math.round(sinal * Math.abs(l[11]) * qtd * 100) / 100, semCusto: Math.abs(l[11]) <= 0.05, hora: l[18], ident: l[1], ordem: l[19],   // custo R$ 0,01 no Microvix = sem custo: fica fora da margem e do markup
       });
     }
     // Vendas de outros sistemas (CSV): [loja, nota, vendedor, setor, produto, marca, modelo, qtd, tabela, vendido, custo, forma, cliente, devolucao]

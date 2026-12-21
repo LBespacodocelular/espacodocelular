@@ -1,8 +1,8 @@
 // Financeiro › Devoluções: faturas a receber que ficaram abertas depois de uma nota de devolução.
 // A nota de devolução (operação DS) não cancela as faturas da nota de origem; é preciso cancelar à mão no Microvix.
 // Dados: relatorio/devolucoes/meses/{AAAA-MM} (json) = { v: { "dia|loja|ident": rec }, gerado }, gravado pelo coletor
-// (devolucoesColetar, de hora em hora). rec = { e, ln, d, id, doc, s, cli, nome, v, obs, nat,
-//   orig: { doc, s, d, id, como: 'obs'|'chave'|'cliente' } | null, fat: [[codigo, parcela, parcelas, vencimento, valor, baixa, cancelada, plano]] }
+// (devolucoesColetar, de hora em hora). rec = { e, ln, d, id, doc, s, cli, nome (cliente da devolução), v, obs, nat,
+//   orig: { doc, s, d, id, como: 'obs'|'chave'|'cliente' } | null, fat: [[codigo, parcela, parcelas, vencimento, valor, baixa, cancelada, plano, pagador]] }
 // "Faturas excluídas" é compartilhado por todos: relatorio/devolucoes/baixas/{AAAA-MM} = { v: { chave: { q: e-mail, em: data } } }.
 import { db, auth } from "./sessao.js?v=25";
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
@@ -67,7 +67,7 @@ export async function iniciarDevolucoes() {
     const gerado = docs.filter(Boolean).map((d) => d.gerado).sort().pop();
     const copia = [...new Set(abertasVis.map(([, f]) => f[0]))].join(', ');
     const fatHtml = (r) => !r.fat.length ? `<span class="mu">${r.orig && r.orig.id ? 'nenhuma fatura a receber (venda à vista?)' : '—'}</span>` :
-      r.fat.map((f) => `<div style="white-space:nowrap${aberta(f) ? '' : ';opacity:.55'}"><b>${esc(f[0])}</b> · parc. ${f[1]}${f[2] ? '/' + f[2] : ''} · venc. ${dm(f[3])} · ${brl(f[4])} · ${aberta(f) ? '<span style="color:#c62828">em aberto</span>' : f[6] ? 'cancelada' : 'baixada ' + dm(f[5])}${f[7] ? ` <span class="mu">${esc(f[7])}</span>` : ''}</div>`).join('');
+      r.fat.map((f) => `<div style="white-space:nowrap${aberta(f) ? '' : ';opacity:.55'}"><b>${esc(f[0])}</b> · parc. ${f[1]}${f[2] ? '/' + f[2] : ''} · venc. ${dm(f[3])} · ${brl(f[4])} · ${aberta(f) ? '<span style="color:#c62828">em aberto</span>' : f[6] ? 'cancelada' : 'baixada ' + dm(f[5])}${f[7] ? ` <span class="mu">${esc(f[7])}</span>` : ''}${f[8] ? ` <span class="mu">· pagador ${esc(f[8])}</span>` : ''}</div>`).join('');
     const origHtml = (r) => !r.orig ? '<span style="color:#c62828">não informada na devolução — conferir</span>' :
       `${esc(r.orig.doc)}/${esc(r.orig.s)}${r.orig.d ? ' · ' + dm(r.orig.d) : ''}<br><span class="mu">${esc(COMO[r.orig.como] || '')}${r.orig.id ? '' : ' · venda não encontrada'}</span>`;
     root.innerHTML = `
@@ -134,12 +134,12 @@ export async function iniciarDevolucoes() {
       if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
       const colunas = [{ t: 'Dia', f: 'data' }, { t: 'Loja' }, { t: 'Nota de devolução' }, { t: 'Cliente' }, { t: 'Código do cliente' }, { t: 'Valor devolvido', f: 'brl' },
         { t: 'Nota de origem' }, { t: 'Dia da origem', f: 'data' }, { t: 'Como a origem foi achada' }, { t: 'Fatura' }, { t: 'Parcela' }, { t: 'Vencimento', f: 'data' }, { t: 'Valor da fatura', f: 'brl' },
-        { t: 'Situação da fatura' }, { t: 'Plano' }, { t: 'Faturas excluídas' }, { t: 'Observação da devolução' }];
+        { t: 'Situação da fatura' }, { t: 'Plano' }, { t: 'Pagador da fatura' }, { t: 'Faturas excluídas' }, { t: 'Observação da devolução' }];
       const lin = [];
       vis.forEach((r) => { const base = [r.d, r.ln || 'Loja ' + r.e, r.doc + '/' + r.s, r.nome, r.cli, r.v, r.orig ? r.orig.doc + '/' + r.orig.s : 'não informada', r.orig ? r.orig.d || '' : '', r.orig ? COMO[r.orig.como] || '' : ''];
         const ex = exc(r) ? 'sim, por ' + exc(r).q : 'não';
-        if (!r.fat.length) lin.push([...base, '', '', '', null, r.orig && r.orig.id ? 'sem fatura a receber' : 'origem não encontrada', '', ex, r.obs]);
-        r.fat.forEach((f) => lin.push([...base, f[0], f[1] + (f[2] ? '/' + f[2] : ''), f[3], f[4], aberta(f) ? 'em aberto' : f[6] ? 'cancelada' : 'baixada ' + dmy(f[5]), f[7], ex, r.obs])); });
+        if (!r.fat.length) lin.push([...base, '', '', '', null, r.orig && r.orig.id ? 'sem fatura a receber' : 'origem não encontrada', '', '', ex, r.obs]);
+        r.fat.forEach((f) => lin.push([...base, f[0], f[1] + (f[2] ? '/' + f[2] : ''), f[3], f[4], aberta(f) ? 'em aberto' : f[6] ? 'cancelada' : 'baixada ' + dmy(f[5]), f[7], f[8] || '', ex, r.obs])); });
       await window.excel.baixar('devolucoes ' + ini + ' a ' + fim, [{ nome: 'Devoluções', colunas, linhas: lin }]);
     };
   };
