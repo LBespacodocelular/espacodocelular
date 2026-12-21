@@ -228,9 +228,22 @@ function montarFiltros() {
   const fm = $('f-mes');
   if (!fm.options.length) {
     const ops = [somaMes(MES_ATUAL, 1)]; for (let i = 0; i < 12; i++) ops.push(somaMes(MES_ATUAL, -i));
-    fm.innerHTML = ops.map((m) => `<option value="${m}">${nomeMes(m)}${m === MES_ATUAL ? ' (atual)' : m > MES_ATUAL ? ' (próximo)' : ''}</option>`).join('');
+    fm.innerHTML = ops.map((m) => `<option value="${m}">${nomeMes(m)}${m === MES_ATUAL ? ' (atual)' : m > MES_ATUAL ? ' (próximo)' : ''}</option>`).join('')
+      + '<option value="periodo">Escolher período…</option>';
     fm.value = MES_ATUAL;
-    fm.onchange = async () => { editando = null; aviso('Carregando…'); try { await carregar(fm.value); aviso(''); } catch (e) { aviso('Não foi possível carregar: ' + (e.message || e.code)); } };
+    const pi = $('p-ini'), pf = $('p-fim');
+    const mudouPer = () => { if (!pi.value || !pf.value) return; if (pf.value < pi.value) pf.value = pi.value; periodo = { ini: pi.value, fim: pf.value }; desenhar(); };
+    pi.onchange = mudouPer; pf.onchange = mudouPer;
+    fm.onchange = async () => {
+      editando = null;
+      if (fm.value === 'periodo') {
+        const ontem = fmtD(new Date(new Date(HOJE + 'T12:00:00-03:00').getTime() - 86400000));
+        if (!pi.value) pi.value = ontem.slice(0, 8) + '01'; if (!pf.value) pf.value = ontem;
+        pi.max = HOJE; pf.max = HOJE; $('f-per').hidden = false; periodo = { ini: pi.value, fim: pf.value }; desenhar(); return;
+      }
+      periodo = null; $('f-per').hidden = true;
+      aviso('Carregando…'); try { await carregar(fm.value); aviso(''); } catch (e) { aviso('Não foi possível carregar: ' + (e.message || e.code)); }
+    };
   }
   const fl = $('f-loja'), lojas = Object.values(D.L).filter((l) => DIRETORIA || MINHAS.includes(l.cod)).sort((a, b) => a.nome.localeCompare(b.nome));
   fl.innerHTML = (lojas.length > 1 ? '<option value="todas">Todas as lojas</option>' + opcoesRegionais(lojas.map((l) => l.cod)) + '<optgroup label="Lojas">' : '')
@@ -246,6 +259,13 @@ const aviso = (t) => { $('mt-aviso').hidden = !t; $('mt-aviso').textContent = t 
 // ---------- desenho ----------
 function desenhar() {
   montarFiltros();
+  if (periodo) {   // período escolhido: só o relatório do período
+    $('abas').hidden = true; $('kpis').hidden = true;
+    document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== 'periodo'; });
+    vPeriodo().catch((e) => { console.error(e); $('v-periodo').innerHTML = '<section class="cartao"><p class="vazio">Não foi possível carregar o período.</p></section>'; });
+    return;
+  }
+  $('abas').hidden = false; $('kpis').hidden = false;
   document.querySelectorAll('#abas button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === vista)));
   document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== vista; });
   const lojas = lojasVisiveis(), nl = fLoja === 'todas' ? (DIRETORIA ? 'todas as lojas' : 'suas lojas') : nomeFiltro(fLoja) ? `${nomeFiltro(fLoja)} (${lojas.length} lojas)` : D.L[fLoja].nome;
@@ -651,6 +671,52 @@ async function vAnoAno() {
     </table></div></section>`;
   box.querySelector('table').dataset.excelNome = 'Metas ano a ano';
   ligarGrupoHist(box);
+}
+
+// ---------- Período escolhido (datas livres) ----------
+// Realizado entre as datas (por grupo) e meta proporcional: a meta de cada mês × dias do período dentro do mês ÷ dias do mês.
+let periodo = null;
+const METAS_CACHE = {};
+const metaMes = (m) => (METAS_CACHE[m] = METAS_CACHE[m] || Promise.all([lerColecao(m, 'lojas').catch(() => ({})), lerColecao(m, 'vendedores').catch(() => ({}))]));
+async function vPeriodo() {
+  const box = $('v-periodo'), { ini, fim } = periodo;
+  const meses = []; for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = somaMes(m, 1)) meses.push(m);
+  if (meses.length > 24) { box.innerHTML = '<section class="cartao"><p class="vazio">Escolha um período de até 24 meses.</p></section>'; return; }
+  box.innerHTML = '<section class="cartao"><p class="vazio">Carregando o período…</p></section>';
+  const [reais, metas] = await Promise.all([Promise.all(meses.map(histMes)), Promise.all(meses.map(metaMes))]);
+  if (!periodo || periodo.ini !== ini || periodo.fim !== fim) return;
+  const fr = (m) => { const ds = diasDoMes(m); return ds.filter((d) => d >= ini && d <= fim).length / ds.length; };
+  const L = {}, V = {};
+  meses.forEach((m, i) => {
+    const f = fr(m), [ml, mv] = metas[i];
+    Object.keys(reais[i]).forEach((k) => { const r = reais[i][k], o = L[k] = L[k] || { cod: k, nome: r.nome, r: [0, 0, 0], m: [0, 0, 0], dias: 0 };
+      Object.keys(r.dias || {}).forEach((d) => { if (d < ini || d > fim) return; Object.entries(r.dias[d]).forEach(([vc, a]) => {
+        for (let g = 0; g < 3; g++) o.r[g] += a[g] || 0;
+        const vk = k + '|' + vc, ov = V[vk] = V[vk] || { loja: k, cod: vc, nome: (r.nomes && r.nomes[vc]) || vc, r: [0, 0, 0], m: [0, 0, 0] };
+        for (let g = 0; g < 3; g++) ov.r[g] += a[g] || 0; }); }); });
+    Object.keys(ml).forEach((k) => { const o = L[k] = L[k] || { cod: k, nome: ml[k].nome, r: [0, 0, 0], m: [0, 0, 0] }; GRUPOS.forEach(([g], gi) => { o.m[gi] += (ml[k][g] || 0) * f; }); });
+    Object.keys(mv).forEach((k) => (mv[k].itens || []).forEach((v) => { const vk = k + '|' + v.cod, ov = V[vk] = V[vk] || { loja: k, cod: v.cod, nome: v.nome, r: [0, 0, 0], m: [0, 0, 0] };
+      if (v.nome) ov.nome = v.nome; GRUPOS.forEach(([g], gi) => { ov.m[gi] += (v[g] || 0) * f; }); }));
+  });
+  const ok = (k) => (DIRETORIA || MINHAS.includes(k)) && noFiltro(k, fLoja);
+  const nomeL = (k) => (D.L[k] && D.L[k].nome) || nomeLoja((L[k] && L[k].nome) || 'Loja ' + k);
+  const lojas = Object.values(L).filter((o) => ok(o.cod) && (o.r.some(Boolean) || o.m.some(Boolean))).map((o) => Object.assign(o, { nome: nomeL(o.cod) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const T = (a) => a.reduce((x, y) => x + y, 0);
+  const cel = (o) => GRUPOS.map((_, g) => `<td class="g">${num0(o.m[g])}</td><td>${num0(o.r[g])}</td><td>${pct(o.m[g] ? o.r[g] / o.m[g] : NaN)}</td>`).join('')
+    + `<td class="g"><b>${num0(T(o.m))}</b></td><td><b>${num0(T(o.r))}</b></td><td><b>${pct(T(o.m) ? T(o.r) / T(o.m) : NaN)}</b></td>`;
+  const cab = `<tr class="grupos"><th class="txt" rowspan="2">%NOME%</th>${GRUPOS.map(([, n]) => `<th class="g" colspan="3">${n}</th>`).join('')}<th class="g" colspan="3">Total</th></tr>
+    <tr class="cols">${[...GRUPOS, 0].map(() => '<th class="g">Meta</th><th>Realizado</th><th>%</th>').join('')}</tr>`;
+  const soma = (arr) => ({ m: [0, 1, 2].map((g) => arr.reduce((x, o) => x + o.m[g], 0)), r: [0, 1, 2].map((g) => arr.reduce((x, o) => x + o.r[g], 0)) });
+  const dt = (d) => d.split('-').reverse().join('/');
+  const vend = D.L[fLoja] ? Object.values(V).filter((v) => v.loja === fLoja && (v.r.some(Boolean) || v.m.some(Boolean))).sort((a, b) => T(b.r) - T(a.r)) : [];
+  $('sub').textContent = `${dt(ini)} a ${dt(fim)} · ${fLoja === 'todas' ? (DIRETORIA ? 'todas as lojas' : 'suas lojas') : nomeFiltro(fLoja) || nomeL(fLoja)}`;
+  box.innerHTML = `<section class="cartao"><h2>Meta x realizado de ${dt(ini)} a ${dt(fim)}</h2>
+    <p class="ajuda">Realizado entre as datas escolhidas. Meta proporcional: a meta de cada mês vezes a parte do mês que está dentro do período (por dias corridos). Ex.: 1 a 15 de dezembro = 15/31 da meta de dezembro.</p>
+    <div class="tabela"><table class="dia" data-excel-nome="Metas periodo"><thead>${cab.replace('%NOME%', 'Loja')}</thead>
+    <tbody>${lojas.map((o) => `<tr><td class="txt nome">${esc(o.nome)}</td>${cel(o)}</tr>`).join('') || '<tr><td class="txt" colspan="13">Sem dados no período.</td></tr>'}</tbody>
+    ${lojas.length > 1 ? `<tfoot><tr class="total"><td class="txt">Total</td>${cel(soma(lojas))}</tr></tfoot>` : ''}</table></div></section>
+    ${vend.length ? `<section class="cartao"><h2>Vendedores · ${esc(nomeL(fLoja))}</h2><div class="tabela"><table class="dia" data-excel-nome="Metas periodo vendedores"><thead>${cab.replace('%NOME%', 'Vendedor')}</thead>
+    <tbody>${vend.map((v) => `<tr><td class="txt nome">${esc(v.nome)}</td>${cel(v)}</tr>`).join('')}</tbody></table></div></section>` : (fLoja === 'todas' || nomeFiltro(fLoja) ? '<p class="nota">Escolha uma loja para ver os vendedores no período.</p>' : '')}`;
 }
 
 // ---------- início ----------

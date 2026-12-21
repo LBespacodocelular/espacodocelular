@@ -114,7 +114,32 @@ const EXC_DOC = doc(db, 'faturamento', 'excecoes_alerta');
 let EXC = [];
 const escH = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nomeL = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, '').toLowerCase().replace(/(^|[\s(/-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Sc|Rs|Pr|Adm)\b/g, (x) => x.toUpperCase());
+// Nomes dos usuários do Microvix (relatório de vendas canceladas): faturamento/usuarios_microvix = { json: '{"u":{"273660":"Fulano"}}' }
+const USU_DOC = doc(db, 'faturamento', 'usuarios_microvix');
+async function lerUsuariosMv() {
+  // nomes do cadastro de usuários do Microvix (coletor: _usuarios) + nomes dados aqui (têm prioridade)
+  let u = {}, mv = {};
+  try { const d = await lerDoc('_usuarios'); mv = (d && d.u) || {}; } catch (e) { mv = {}; }
+  try { const s = await getDoc(USU_DOC); u = s.exists() ? (JSON.parse(s.data().json).u || {}) : {}; } catch (e) { u = {}; }
+  window.painelFat.usuariosMicrovix = mv;
+  u = Object.assign({}, mv, u);
+  window.painelFat.podeEditar = !!(ses && ses.edita.includes('faturamento'));
+  window.painelFat.salvarUsuarios = async (m) => setDoc(USU_DOC, { json: JSON.stringify({ u: m }), atualizadoEm: serverTimestamp(), atualizadoPor: ses.user.email });
+  window.painelFat.definirUsuarios(u);
+}
+// Log de cancelamentos importado (Faturamento › Vendas canceladas): faturamento/canc_log/meses/{AAAA-MM} = { json: '{"v":{ident:{...}}}' }, pelo mês do cancelamento.
+const CANC_DOC = (m) => doc(db, 'faturamento', 'canc_log', 'meses', m);
+window.painelFat.lerCancLog = async (meses) => { const out = {}; await Promise.all(meses.map(async (m) => { try { const s = await getDoc(CANC_DOC(m)); if (s.exists()) Object.assign(out, JSON.parse(s.data().json).v || {}); } catch (e) { /* sem permissão ou sem log */ } })); return out; };
+window.painelFat.salvarCancLog = async (regs) => {
+  const por = {}; regs.forEach((g) => { (por[g.d.slice(0, 7)] = por[g.d.slice(0, 7)] || {})[g.ident] = g; });
+  for (const m of Object.keys(por)) {
+    let v = {}; try { const s = await getDoc(CANC_DOC(m)); if (s.exists()) v = JSON.parse(s.data().json).v || {}; } catch (e) { v = {}; }
+    Object.assign(v, por[m]);
+    await setDoc(CANC_DOC(m), { json: JSON.stringify({ v }), atualizadoEm: serverTimestamp(), atualizadoPor: ses.user.email });
+  }
+};
 async function lerExcecoes() {
+  lerUsuariosMv();
   await cadastros().catch(() => {});
   try { const s = await getDoc(EXC_DOC); EXC = s.exists() ? (JSON.parse(s.data().json).itens || []) : []; } catch (e) { EXC = []; }
   window.painelFat.definirExcecoes(EXC);

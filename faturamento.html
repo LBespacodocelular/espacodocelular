@@ -154,6 +154,7 @@
   <a href="#pagamentos"><b>Pagamentos e financeiras</b><span>Formas de pagamento e financeiras por loja</span></a>
   <a href="#descontos"><b>Descontos e margem</b><span>Desconto e margem por loja, setor e vendedor</span></a>
   <a href="#alerta"><b>⚠ Alerta de descontos</b><span>Aparelhos com desconto acima do limite, para auditoria</span></a>
+  <a href="#canceladas"><b>Vendas canceladas</b><span>Por loja: cada venda cancelada, quem lançou e quando foi cancelada</span></a>
   <a href="#cupons"><b>Cupons de desconto</b><span>Vendas com cupom: loja, cliente, valor original, cupom e se o cupom é do cliente</span></a>
   <a href="#usados"><b>Usados e vale troca</b><span>Vales por motivo, Renov e venda de usados</span></a>
   <a href="#payjoy"><b>PayJoy: NF-e × venda interna</b><span>Confere se cada venda PayJoy tem a NF-e da PayJoy e a venda interna do cliente</span></a>
@@ -203,13 +204,13 @@
 </div>
 
 <div data-v="descontos" hidden>
-  <p class="sub">Desconto = diferença entre o preço de tabela e o valor vendido, <b>sem os cupons de desconto</b> (Venda Fácil › Cupom), que aparecem separados. Margem e markup pelo custo médio do Microvix.</p>
+  <p class="sub">Desconto = diferença entre o preço de tabela e o valor vendido, <b>sem os cupons de desconto</b> (Venda Fácil › Cupom), que aparecem separados. Margem e markup pelo preço de custo do produto no Microvix.</p>
   <section class="kpis" id="ds-kpis"></section>
   <div class="grade">
     <section class="cartao"><h2>Desconto por loja</h2><p class="ajuda">% de desconto sobre o preço de tabela. Ordenado do maior para o menor.</p><div id="ds-lojas"></div></section>
     <section class="cartao"><h2>Margem por setor</h2><p class="ajuda">Estimada: (vendido − custo) ÷ vendido.</p><div id="ds-setor"></div></section>
   </div>
-  <section class="cartao"><h2>Markup por loja</h2><p class="ajuda">Markup = (vendido − custo médio) ÷ custo médio. Markup de tabela = o que a loja teria vendendo pelo preço de tabela; a diferença entre os dois é o quanto o desconto consumiu. Só entram itens com custo informado; respeita período, loja e setores escolhidos. Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-mk"></table></div></section>
+  <section class="cartao"><h2>Markup por loja</h2><p class="ajuda">Markup = (vendido − custo) ÷ custo, com o <b>preço de custo</b> do produto, como no relatório "Faturamento por Item" do Microvix. Para comparar com o markup de aparelhos, deixe só Telefonia marcado nos setores. Markup de tabela = o que a loja teria vendendo pelo preço de tabela; a diferença entre os dois é o quanto o desconto consumiu. Só entram itens com custo informado; respeita período, loja e setores escolhidos. Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-mk"></table></div></section>
   <section class="cartao"><h2>Desconto por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-vend"></table></div></section>
 </div>
 
@@ -234,6 +235,13 @@
       <div class="larga"><button type="submit" class="btn btn-primario">Salvar exceção</button> <span class="mu" id="exc-msg" style="font-size:13px"></span></div>
     </form>
   </section>
+</div>
+
+<div data-v="canceladas" hidden>
+  <p class="sub">Notas de venda canceladas no Microvix, separadas por loja. <b>Cancelada por</b> e <b>Cancelada em</b> vêm do log do Microvix importado abaixo (Listagem dos Logs); sem log, aparece quem lançou a venda e a última alteração da nota. Dados de usuário e horário a partir de 21/12 (os dias anteriores vão sendo completados na recarga).</p>
+  <section class="kpis" id="cn-kpis"></section>
+  <div style="display:flex;justify-content:flex-end;margin:0 0 8px"><button type="button" class="excel-btn" id="cn-excel">⤓ Excel</button></div>
+  <div id="cn-root"></div>
 </div>
 
 <div data-v="cupons" hidden>
@@ -265,8 +273,8 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=25"></script>
-<script type="module" src="faturamento.js?v=30"></script>
+<script src="faturamento-painel.js?v=30"></script>
+<script type="module" src="faturamento.js?v=33"></script>
 <script type="module" src="payjoy.js?v=18"></script>
 </body>
 </html>

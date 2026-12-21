@@ -54,11 +54,19 @@ function grupoPlano(nome, forma) {
 function montar(docs, cad) {
   const P = cad.p || {}, V = cad.v || {}, L = {};
   Object.keys(cad.l || {}).forEach((k) => { L[k] = nomeLoja(cad.l[k]); });
-  const linhas = [], planos = [], vales = [], identVenda = new Set(), vendaPorDoc = {}, pagto = {};
+  const linhas = [], planos = [], vales = [], identVenda = new Set(), vendaPorDoc = {}, pagto = {}, canc = [];
   let atualizado = null;
   for (const { dia, d, atualizadoEm, imp } of docs) {
     if (atualizadoEm && (!atualizado || atualizadoEm > atualizado)) atualizado = atualizadoEm;
     for (const l of d.itens || []) {
+      // venda cancelada (mercadoria ou serviço): vai para o relatório de canceladas, não para o faturamento
+      if ((l[12] === 'S' || l[12] === 'N') && (l[13] === '' || l[13] === 'A' || l[13] === 'V') && l[14] === 'S') {
+        const pr = P[l[6]];
+        canc.push({ dia, loja_cod: l[0], loja: L[l[0]] || ('Loja ' + l[0]), nota: l[2] + '/' + l[3], chave: l[0] + '|' + l[3] + '|' + l[2],
+          vendedor: titulo(V[l[0] + '|' + l[5]] || ('Vendedor ' + l[5])), produto: pr ? limpa(pr[0]) : 'Serviço ' + l[6], valor: Math.abs(l[8]),
+          hora: l[18] || '', usuario: l[21] || '', quando: l[22] || '', excluido: l[15] === 'S', ident: l[1], cod: l[6] });
+        continue;
+      }
       const venda = ehVenda(l), dev = !venda && ehDevolucao(l);
       if (!venda && !dev) continue;
       const sinal = venda ? 1 : -1, emp = l[0], prod = P[l[6]];
@@ -127,7 +135,7 @@ function montar(docs, cad) {
   }
   const lojas = Object.keys(L).map((k) => [/^\d+$/.test(k) ? Number(k) : k, L[k]])
     .sort((a, b) => (typeof a[0] === 'number' ? 0 : 1) - (typeof b[0] === 'number' ? 0 : 1) || (typeof a[0] === 'number' ? a[0] - b[0] : String(a[1]).localeCompare(b[1])));
-  return { linhas, planos, vales, lojas, atualizado, dias: docs.map((x) => x.dia), pagto };
+  return { linhas, planos, vales, lojas, atualizado, dias: docs.map((x) => x.dia), pagto, canc };
 }
 
 // ---------- 2) Desenho ----------
@@ -375,7 +383,99 @@ function cupons() {
   };
 }
 
-// Markup por loja (para os gerentes controlarem desconto): markup praticado × markup de tabela, pelo custo médio.
+// Vendas canceladas: uma linha por nota cancelada, separadas por loja, com o usuário do Microvix que lançou a venda e
+// a hora da última alteração da nota (= quando foi cancelada). Nomes dos usuários: cadastrados aqui (faturamento/usuarios_microvix).
+let USU_MV = {};
+function definirUsuarios(m) { USU_MV = m || {}; if (D) canceladas(); }
+// Log de cancelamentos importado do Microvix (Listagem dos Logs): identificador da venda → { d, h, uid, login, doc, motivo }.
+let CANC_LOG = {}, cancLogMeses = '';
+function carregarCancLog() {
+  if (!D || !window.painelFat.lerCancLog) return;
+  const ms = new Set(); D.dias.forEach((d) => { ms.add(d.slice(0, 7)); const [a, m] = d.slice(0, 7).split('-').map(Number); ms.add(m === 12 ? (a + 1) + '-01' : a + '-' + String(m + 1).padStart(2, '0')); });
+  const k = [...ms].sort().join(','); if (k === cancLogMeses) return; cancLogMeses = k;
+  window.painelFat.lerCancLog([...ms]).then((v) => { CANC_LOG = v || {}; canceladas(); });
+}
+// Lê o .txt "Listagem dos Logs" do Microvix e devolve os cancelamentos de documento com identificador.
+function lerLogMicrovix(txt) {
+  const recs = txt.replace(/\r\n/g, '\n').split(/\n(?=\d{2}\/\d{2}\/\d{4}[ \t]\d{1,2}:\d{2})/);
+  const out = [], soTela = [];
+  recs.forEach((r) => {
+    const cab = r.match(/^(\d{2})\/(\d{2})\/(\d{4})[ \t](\d{1,2}:\d{2})(?::\d{2})?(?:\t\d{1,2}:\d{1,2})?\t(\d+)\t[^\t]*\t(\d*)\s*\n?([^\t\n]*)/);
+    if (!cab) return;
+    const doc = r.match(/Cancelamento do Documento\s*-\s*(\d+)\s*\/\s*([A-Za-z0-9]+)/i);
+    if (!doc) { if (/Cancelar\/Excluir Nota Fiscal/i.test(r)) soTela.push(`${cab[3]}-${cab[2]}-${cab[1]} ${cab[4].padStart(5, '0')}|${cab[6]}`); return; }
+    const id = r.match(/Identificador:\s*([0-9a-f-]{36})/i), u = r.match(/Usu[aá]rio\s*-\s*(\d+)/i), mo = r.match(/Motivo:\s*([^\t\n]*)/i);
+    if (!id) return;
+    out.push({ ident: id[1].toLowerCase(), d: `${cab[3]}-${cab[2]}-${cab[1]}`, h: cab[4].padStart(5, '0'), emp: cab[5], uid: (u && u[1]) || cab[6], login: cab[7].trim(), doc: doc[1] + '/' + doc[2], motivo: mo ? mo[1].trim().slice(0, 160) : '' });
+  });
+  // cancelamentos feitos pela tela de notas sem o registro com número de nota (mesmo usuário e minuto não aparece entre os documentos)
+  const tem = new Set(out.map((g) => g.d + ' ' + g.h + '|' + g.uid));
+  return { regs: out, semDoc: soTela.filter((k) => !tem.has(k)).length };
+}
+const nomeUsu = (id) => id ? (USU_MV[id] || 'Usuário ' + id) : 'sem registro';
+const cancPor = (n) => { const g = CANC_LOG[String(n.ident || '').toLowerCase()]; return g ? { nome: USU_MV[g.uid] || g.login || 'Usuário ' + g.uid, uid: g.uid, quando: g.d + 'T' + g.h, motivo: g.motivo, log: true } : null; };
+function canceladas() {
+  const box = $('cn-root'); if (!box) return;
+  carregarCancLog();
+  const g = new Map();
+  (D.canc || []).filter((c) => noFiltroLoja(c.loja_cod)).forEach((c) => { const k = c.dia + '|' + c.chave; if (!g.has(k)) g.set(k, Object.assign({}, c, { itens: [], valor: 0 })); const o = g.get(k); o.itens.push(c.produto); o.valor += c.valor; });
+  const notas = [...g.values()].sort((a, b) => a.loja.localeCompare(b.loja, 'pt-BR') || (a.dia + a.hora).localeCompare(b.dia + b.hora));
+  const porLoja = new Map(); notas.forEach((n) => { if (!porLoja.has(n.loja)) porLoja.set(n.loja, []); porLoja.get(n.loja).push(n); });
+  const S = (a) => a.reduce((x, n) => x + n.valor, 0);
+  notas.forEach((n) => { n.por = cancPor(n); });
+  // Troca de documento pelo sistema: a nota cancelada tem uma venda ativa na mesma loja e dia, com os mesmos produtos e valores,
+  // até 15 minutos depois (ex.: NFC-e que falhou e virou D1, ou D1 que virou NF-e). Não é cancelamento de venda de verdade.
+  const minutos = (h) => { const [a, b] = String(h || '').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+  const ativas = new Map(); D.linhas.forEach((l) => { if (l.devolucao) return; const k = l.dia + '|' + l.loja_cod; if (!ativas.has(k)) ativas.set(k, []); ativas.get(k).push(l); });
+  notas.forEach((n) => {
+    const itens = (D.canc || []).filter((c) => c.dia === n.dia && c.chave === n.chave && c.valor > 0.05);
+    const cand = (ativas.get(n.dia + '|' + n.loja_cod) || []).filter((l) => l.doc.split('-').slice(1).join('/') !== n.nota.split('/').reverse().join('/') && minutos(l.hora) >= minutos(n.hora) && minutos(l.hora) - minutos(n.hora) <= 15);
+    const ok = itens.length && itens.every((c) => cand.some((l) => String(l.cod) === String(c.cod) && Math.abs(Math.abs(l.liquido) - c.valor) < 0.05));
+    if (ok) { const l = cand.find((x) => String(x.cod) === String(itens[0].cod)); n.trocada = l ? l.doc.split('-').reverse().slice(0, 2).join('/') : 'outra nota'; }
+  });
+  const quemCancelou = (n) => (n.por ? n.por.nome : 'sem log (lançou: ' + nomeUsu(n.usuario) + ')');
+  const contaUsu = (ns) => { const m = {}; ns.filter((n) => !n.trocada).forEach((n) => { const u = n.por ? n.por.nome : 'sem log importado'; m[u] = (m[u] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const nTroca = (ns) => ns.filter((n) => n.trocada).length;
+  const quando = (q) => q ? q.slice(8, 10) + '/' + q.slice(5, 7) + ' ' + q.slice(11, 16) : '—';
+  $('cn-kpis').innerHTML = kpiHtml([['Vendas canceladas', n0(notas.length), porLoja.size + ' loja' + (porLoja.size === 1 ? '' : 's')], ['Valor cancelado', brl0(S(notas)), 'soma das notas'],
+    ['Com quem cancelou', n0(notas.filter((n) => n.por).length) + ' de ' + n0(notas.length), notas.some((n) => !n.por) ? 'importe o log do Microvix para completar' : 'todas com o log importado']]);
+  const ids = [...new Set((D.canc || []).map((c) => c.usuario).filter(Boolean))].sort();
+  const pode = window.painelFat && window.painelFat.podeEditar;
+  box.innerHTML = (notas.length ? [...porLoja.entries()].map(([loja, ns]) => `<section class="cartao"><h2>${esc(loja)} · ${ns.length} venda${ns.length === 1 ? '' : 's'} cancelada${ns.length === 1 ? '' : 's'} · ${brl0(S(ns))}</h2>
+      <p class="ajuda">${contaUsu(ns).map(([u, q]) => `<b>${esc(u)}</b>: ${q}`).join(' · ')}${nTroca(ns) ? `${contaUsu(ns).length ? ' · ' : ''}<span class="mu">${nTroca(ns)} troca${nTroca(ns) === 1 ? '' : 's'} de documento pelo sistema (não contam por usuário)</span>` : ''}</p>
+      <div class="tabela"><table data-excel="nao"><tr><th>Venda</th><th>Nota</th><th>Vendedor</th><th>Produtos</th><th class="num">Valor</th><th>Cancelada por</th><th>Cancelada em</th><th>Motivo</th></tr>
+      ${ns.map((n) => `<tr><td class="nw">${dm(n.dia)} ${esc(String(n.hora).slice(0, 5))}</td><td class="nw">${esc(n.nota)}${n.excluido ? ' <span class="mu">(excluída)</span>' : ''}${n.trocada ? `<br><span class="mu" title="Mesma loja, mesmos produtos e valores, até 15 minutos depois">trocada por ${esc(n.trocada)}</span>` : ''}</td><td>${esc(n.vendedor)}</td>
+        <td style="max-width:320px">${esc(n.itens.join(' + '))}</td><td class="num">${brl(n.valor)}</td><td${n.por ? '' : ' class="mu"'}>${esc(quemCancelou(n))}</td><td class="nw">${quando(n.por ? n.por.quando : n.quando)}</td><td class="mu" style="max-width:240px">${esc(n.por ? n.por.motivo : '')}</td></tr>`).join('')}</table></div></section>`).join('')
+    : '<section class="cartao"><p class="vazio">Nenhuma venda cancelada no período e loja escolhidos.</p></section>')
+    + `<section class="cartao"><h2>Importar log de cancelamentos</h2>
+      <p class="ajuda">No Microvix, gere a <b>Listagem dos Logs</b> (um ou mais dias, uma ou todas as lojas) e salve o arquivo .txt. Ao importar, cada cancelamento é ligado à venda pelo identificador e mostra quem cancelou e quando. Pode importar de novo sem duplicar.</p>
+      ${pode ? '<input type="file" id="cn-arq" accept=".txt,.csv,text/plain"> <span class="mu" id="cn-imp"></span>' : '<p class="mu">Só quem edita Faturamento pode importar.</p>'}</section>`
+    + (ids.length ? `<section class="cartao"><details><summary><b>Nomes dos usuários do Microvix</b> (${ids.length})</summary>
+      <p class="ajuda">Os nomes vêm do cadastro de usuários do Microvix. Logins compartilhados (ex.: "Caixa Itajaí") não dizem quem é a pessoa; aqui dá para trocar o nome exibido (vale para todos).</p>
+      <div class="filtros" style="flex-direction:column;align-items:flex-start;gap:6px">${ids.map((id) => `<label>${esc(id)} <input data-usu="${esc(id)}" value="${esc(USU_MV[id] || '')}" placeholder="Nome" maxlength="60"${pode ? '' : ' disabled'}></label>`).join('')}</div>
+      ${pode ? '<button type="button" class="btn" id="cn-salvar">Salvar nomes</button> <span class="mu" id="cn-msg"></span>' : ''}</details></section>` : '');
+  const fa = $('cn-arq'); if (fa) fa.onchange = async () => {
+    const f = fa.files[0]; if (!f) return; const msg = $('cn-imp'); msg.textContent = 'Lendo…';
+    const buf = await f.arrayBuffer(); let txt = new TextDecoder('utf-8').decode(buf); if (txt.includes('\uFFFD')) txt = new TextDecoder('windows-1252').decode(buf);
+    const r = lerLogMicrovix(txt);
+    if (!r.regs.length) { msg.textContent = 'Nenhum "Cancelamento do Documento" encontrado neste arquivo.'; return; }
+    try { await window.painelFat.salvarCancLog(r.regs); r.regs.forEach((g) => { CANC_LOG[g.ident] = g; });
+      const lig = notas.filter((n) => cancPor(n)).length;
+      msg.textContent = `${r.regs.length} cancelamento(s) importado(s)` + (r.semDoc ? ` · ${r.semDoc} registro(s) de cancelamento sem número de nota no log` : '') + ` · ${lig} venda(s) do período agora com quem cancelou.`;
+      canceladas(); const m2 = $('cn-imp'); if (m2) m2.textContent = msg.textContent;
+    } catch (e) { msg.textContent = 'Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message); }
+  };
+  const bs = $('cn-salvar'); if (bs) bs.onclick = async () => { const m = Object.assign({}, USU_MV); box.querySelectorAll('[data-usu]').forEach((i) => { const v = i.value.trim(); if (v) m[i.dataset.usu] = v; else delete m[i.dataset.usu]; });
+    bs.disabled = true; try { await window.painelFat.salvarUsuarios(m); USU_MV = m; $('cn-msg').textContent = 'Salvo.'; canceladas(); } catch (e) { $('cn-msg').textContent = 'Não foi possível salvar: ' + e.message; bs.disabled = false; } };
+  const bx = $('cn-excel'); if (bx) bx.onclick = async () => {
+    if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
+    await window.excel.baixar('vendas-canceladas-' + (rotulo || 'periodo'), [{ nome: 'Vendas canceladas', colunas: [{ t: 'Loja' }, { t: 'Dia da venda', f: 'data' }, { t: 'Hora' }, { t: 'Nota' }, { t: 'Vendedor' }, { t: 'Produtos' }, { t: 'Valor', f: 'brl' }, { t: 'Cancelada por' }, { t: 'Cancelada em' }, { t: 'Motivo' }, { t: 'Lançada por' }, { t: 'Tipo' }],
+      linhas: notas.map((n) => [n.loja, n.dia, String(n.hora).slice(0, 5), n.nota, n.vendedor, n.itens.join(' + '), n.valor, n.por ? n.por.nome : 'sem log importado', (n.por ? n.por.quando : n.quando).replace('T', ' '), n.por ? n.por.motivo : '', nomeUsu(n.usuario), n.trocada ? 'troca de documento: ' + n.trocada : 'cancelamento']) },
+      { nome: 'Por loja e usuário', colunas: [{ t: 'Loja' }, { t: 'Cancelada por' }, { t: 'Vendas canceladas', f: 'int' }], linhas: [...porLoja.entries()].flatMap(([loja, ns]) => contaUsu(ns).map(([u, q]) => [loja, u, q])) }]);
+  };
+}
+
+// Markup por loja (para os gerentes controlarem desconto): markup praticado × markup de tabela, pelo preço de custo do produto (o mesmo do relatório Faturamento por Item do Microvix).
 let ordemMk = { k: 'mk', d: 1 };
 function markupLojas(cc) {
   const S = (a) => a.reduce((x, v) => x + v, 0);
@@ -384,7 +484,7 @@ function markupLojas(cc) {
   const rs = D.lojas.map(([cod, n]) => linha(n, cc.filter((l) => l.loja_cod === cod))).filter((x) => x.c > 0);
   rs.sort((a, b) => { const x = a[ordemMk.k], y = b[ordemMk.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ordemMk.d; });
   const tot = linha('Total', cc);
-  const cols = [['n', 'Loja'], ['v', 'Vendido', 1], ['c', 'Custo médio', 1], ['mk', 'Markup', 1], ['mt', 'Markup de tabela', 1], ['pd', '% desconto', 1], ['cu', 'Cupom (R$)', 1], ['mg', 'Margem', 1]];
+  const cols = [['n', 'Loja'], ['v', 'Vendido', 1], ['c', 'Custo', 1], ['mk', 'Markup', 1], ['mt', 'Markup de tabela', 1], ['pd', '% desconto', 1], ['cu', 'Cupom (R$)', 1], ['mg', 'Margem', 1]];
   const td = (r) => `<td>${esc(r.n)}</td><td class="num">${brl(r.v)}</td><td class="num">${brl(r.c)}</td><td class="num"><b>${pct(r.mk)}</b></td><td class="num">${pct(r.mt)}</td><td class="num">${pct(r.pd)}</td><td class="num">${r.cu ? brl(r.cu) : '–'}</td><td class="num">${pct(r.mg)}</td>`;
   const t = $('ds-mk'); if (!t) return;
   t.innerHTML = '<tr>' + cols.map(([k, x, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${x}${ordemMk.k === k ? (ordemMk.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' +
@@ -402,7 +502,7 @@ let ordemAl = { k: 'pd', d: -1 };
 // Colunas do alerta (clique no título para classificar)
 const COLS_AL = [
   ['produto', 'Produto'], ['dia', 'Data'], ['loja', 'Loja'], ['vendedor', 'Vendedor'], ['fp', 'Pagamento'],
-  ['liquido', 'Vendido', 1], ['pd', 'Desconto', 1], ['custo', 'Custo médio', 1], ['mp', 'Margem', 1], ['ino', 'Inovare junto', 1], ['aud', 'Auditoria', 1]
+  ['liquido', 'Vendido', 1], ['pd', 'Desconto', 1], ['custo', 'Custo', 1], ['mp', 'Margem', 1], ['ino', 'Inovare junto', 1], ['aud', 'Auditoria', 1]
 ];
 function alerta() {
   const base = porLojaFiltro(D.linhas).filter((l) => l.setor === 'Telefonia');
@@ -468,7 +568,7 @@ function alerta() {
     if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
     const colunas = [{ t: 'Data', f: 'data' }, { t: 'Hora' }, { t: 'Loja' }, { t: 'Vendedor' }, { t: 'Nota' }, { t: 'Código' }, { t: 'Produto' }, { t: 'Pagamento' },
       { t: 'Preço de tabela', f: 'brl' }, { t: 'Vendido', f: 'brl' }, { t: 'Desconto (R$)', f: 'brl' }, { t: 'Desconto (%)', f: 'pct' }, { t: 'Cupom de desconto (R$)', f: 'brl' }, { t: 'Código do cupom' },
-      { t: 'Custo médio', f: 'brl' }, { t: 'Margem (R$)', f: 'brl' }, { t: 'Margem (%)', f: 'pct' },
+      { t: 'Custo', f: 'brl' }, { t: 'Margem (R$)', f: 'brl' }, { t: 'Margem (%)', f: 'pct' },
       { t: 'Inovare junto' }, { t: 'Valor Inovare', f: 'brl' }, { t: 'Inovare cobre o desconto' }, { t: 'Itens Inovare' }, { t: 'Exceção / motivo' }, { t: 'Auditado' }];
     const lin = (arr, comExc) => arr.map((l) => { const m = valor(l, 'mg'), p = valor(l, 'mp'), io = ino(l);
       return [l.dia, l.hora || '', l.loja, l.vendedor, l.doc.split('-').slice(1).join('/'), String(l.cod || ''), l.produto, fpTexto(l),
@@ -586,7 +686,7 @@ function evolucao() {
   $('dash-tempo-eixo').innerHTML = varios ? `<span>${dm(chaves[0])}</span><span>${dm(chaves[chaves.length - 1])}</span>` : '<span>8h</span><span>15h</span><span>22h</span>';
 }
 const VISTAS = { painel: 'Painel', lojas: 'Vendas por loja', vendedores: 'Vendas por vendedor', produtos: 'Produtos: marcas e modelos', oferta: 'Oferta junto com o aparelho',
-  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna' };
+  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', canceladas: 'Vendas canceladas', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna' };
 function vista() {
   const v = (location.hash.replace('#', '') || 'painel'), at = VISTAS[v] ? v : 'painel';
   document.querySelectorAll('#fat [data-v]').forEach((s) => { s.hidden = s.dataset.v !== at; });
@@ -600,7 +700,7 @@ function vista() {
 function ajustar() { document.querySelectorAll('#fat .kpi .v').forEach((v) => { v.style.fontSize = ''; let f = 24; while (v.scrollWidth > v.clientWidth && f > 14) { f--; v.style.fontSize = f + 'px'; } }); }
 function tudo() {
   setTimeout(() => dispatchEvent(new Event('fat-mostrou')), 0);
-  visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); cupons(); ajustar();
+  visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); cupons(); canceladas(); ajustar();
   const quando = D.atualizado ? D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '–';
   $('rodape').textContent = `Fonte: Microvix (API de Saída), atualizado automaticamente de hora em hora, das 9h às 22h. Última atualização: ${quando}. ` +
     'Inclui vendas de outros sistemas enviadas por CSV em Atualizar dados. Faturamento = notas de venda (mercadoria e serviço) menos devoluções, como no relatório Faturamento Vendedor. Setores conforme o cadastro de produtos do Microvix.';
@@ -615,5 +715,5 @@ function mostrar(dados, texto) {
   }
 }
 
-window.painelFat = { montar, mostrar, definirExcecoes, exportarDados, filtro: () => ({ dias: D ? D.dias : [], loja: fLoja }) };
+window.painelFat = { montar, mostrar, definirExcecoes, definirUsuarios, exportarDados, filtro: () => ({ dias: D ? D.dias : [], loja: fLoja }) };
 })();

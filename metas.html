@@ -87,6 +87,7 @@
 <p class="sub" id="sub">Carregando…</p>
 <div class="filtros" data-fixo>
   <select id="f-mes" aria-label="Mês"></select>
+  <span id="f-per" hidden><input type="date" id="p-ini" aria-label="Data inicial"> até <input type="date" id="p-fim" aria-label="Data final"></span>
   <select id="f-loja" aria-label="Loja"></select>
   <div class="abas" role="tablist" id="abas">
     <button type="button" role="tab" data-v="lojas">Lojas</button>
@@ -106,6 +107,7 @@
   <div id="v-mes" data-view="mes"></div>
   <div id="v-ano" data-view="ano"></div>
   <div id="v-historico" data-view="historico"></div>
+  <div id="v-periodo" data-view="periodo"></div>
   <p class="nota" id="nota"></p>
 </div>
 </div>
