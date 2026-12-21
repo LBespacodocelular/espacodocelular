@@ -1,7 +1,7 @@
 // Página Financeiro: confere o acesso e junta os dados do caixa.
 //   - Contas pagas e a receber: coletor automático do Microvix (relatorio/microvix) + complemento por CSV (relatorio/complemento).
 //   - Saldos bancários: histórico por dia (relatorio/saldos/meses/...) + o último saldo publicado (relatorio/atual), se ainda não estiver no histórico.
-import { exigir, db } from "./sessao.js?v=25";
+import { exigir, db } from "./sessao.js?v=26";
 import { lerRelatorio, lerSaldosHistorico } from "./dados.js?v=6";
 
 const s = await exigir('ver:financeiro', 'financeiro');
@@ -10,9 +10,18 @@ const aviso = (texto) => {
   document.getElementById('carregando-texto').textContent = texto;
 };
 const talvez = (p) => p.catch((e) => { console.warn(e); return null; });
+// Quem tem lojas restritas (Administração) vê no Financeiro só o que é por loja: Caixa e Devoluções das suas lojas.
+// Visão geral, A receber, A pagar e Saldos são da empresa toda: nem são carregados.
+const SO_LOJAS = s.restrito;
+window.soLojas = SO_LOJAS;
+if (SO_LOJAS) {
+  ['geral', 'receber', 'pagar', 'saldos'].forEach((k) => {
+    document.querySelectorAll(`[data-aba-btn="${k}"], a[href="#${k}"]`).forEach((e) => e.remove());
+  });
+}
 try {
   document.getElementById('carregando-texto').textContent = 'Carregando dados…';
-  const [mv, comp, atual, hist] = await Promise.all([talvez(lerRelatorio(db, 'microvix')), talvez(lerRelatorio(db, 'complemento')),
+  const [mv, comp, atual, hist] = SO_LOJAS ? [null, null, null, null] : await Promise.all([talvez(lerRelatorio(db, 'microvix')), talvez(lerRelatorio(db, 'complemento')),
     talvez(lerRelatorio(db, 'financeiro')), talvez(lerSaldosHistorico(db))]);
   const dias = Object.assign({}, hist || {});
   const sa = (atual && atual.dados && atual.dados.saldos) || [];
@@ -22,15 +31,19 @@ try {
     receber: [].concat(mv ? mv.dados.receber || [] : [], comp ? comp.dados.receber || [] : []),
     saldosDias: dias
   };
-  if (!mv && !comp && !Object.keys(dias).length) {
+  if (SO_LOJAS) {
+    document.body.classList.add('mostra-relatorio');
+    window.dash.carregar(dados);
+    window.dbAba((location.hash || '').slice(1), false);
+  } else if (!mv && !comp && !Object.keys(dias).length) {
     aviso('Os dados do Financeiro ainda não chegaram. Tente de novo em instantes.');
   } else {
     document.body.classList.add('mostra-relatorio');
     window.dash.carregar(dados);
     rodape(mv, comp, dias);
   }
-  import('./caixa.js?v=16').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
-  import('./devolucoes.js?v=4').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
+  import('./caixa.js?v=17').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
+  import('./devolucoes.js?v=5').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
 } catch (e) {
   console.error(e);
   aviso('Não foi possível carregar os dados: ' + (e.code === 'permission-denied' ? 'sem permissão para esta área.' : (e.message || e)));

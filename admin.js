@@ -1,6 +1,6 @@
 // Página de administração: aprovação de cadastros, perfis e criação de usuários.
-import { exigir, db, auth } from "./sessao.js?v=25";
-import { AREAS, PERFIS, PERFIL_PADRAO, acessoDe, resumoAcesso } from "./perfis.js?v=9";
+import { exigir, db, auth } from "./sessao.js?v=26";
+import { AREAS, PERFIS, PERFIL_PADRAO, acessoDe, resumoAcesso } from "./perfis.js?v=10";
 import { firebaseConfig } from "./firebase-config.js?v=5";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
@@ -48,7 +48,7 @@ function desenharTabela(alvo, lista, vazio) {
     if (u.status === 'pendente') celPerfil = el('td', {}, selPerfil);
     else {
       const btPerm = el('button', { type: 'button', className: 'btn', textContent: 'Permissões', style: 'margin:4px 0 0;padding:4px 10px;font-size:12px' });
-      const semLojas = ac.acesso.metas && !ac.todasLojas && !ac.lojas.length;
+      const semLojas = Object.keys(ac.acesso).length && !ac.todasLojas && !ac.lojas.length;
       celPerfil = el('td', {}, el('div', { className: 'perm-nome', textContent: ac.nome }),
         el('div', { className: 'perm-resumo' + (semLojas ? ' alerta' : ''), textContent: resumoAcesso(ac) + (semLojas ? ' · nenhuma loja marcada' : '') }), btPerm);
       btPerm.onclick = () => {
@@ -141,11 +141,11 @@ function editorPermissoes(u, fechar) {
         el('td', { className: 'perm-ajuda', textContent: a.soLeitura ? 'Só leitura (vem do Microvix)' : (a.editar || '') })));
     });
     grade.append(tb);
-    // Lojas de Metas
+    // Lojas liberadas: valem para todas as telas (Financeiro, Faturamento, Metas e Estoque)
     lojasBox.replaceChildren();
-    if (!st.acesso.metas) return;
+    if (!Object.keys(st.acesso).some((k) => st.acesso[k])) return;
     const op = (v, t) => { const r = el('input', { type: 'radio', name: 'lojas-' + u.uid, checked: st.todasLojas === v }); r.onchange = () => { st.todasLojas = v; desenhar(); }; return el('label', { className: 'perm-op' }, r, t); };
-    lojasBox.append(el('div', { className: 'perm-sub', textContent: 'Lojas em Metas' }), op(true, 'Todas as lojas'), op(false, 'Só as lojas marcadas'));
+    lojasBox.append(el('div', { className: 'perm-sub', textContent: 'Lojas que a pessoa vê (vale para todas as telas)' }), op(true, 'Todas as lojas'), op(false, 'Só as lojas marcadas'));
     if (!st.todasLojas) {
       const lista = el('div', { className: 'perm-lista', textContent: 'Carregando lojas…' });
       lojasBox.append(lista);
@@ -168,7 +168,7 @@ function editorPermissoes(u, fechar) {
   cancelar.onclick = fechar;
   salvar.onclick = async () => {
     const lojas = [...st.lojas];
-    if (st.acesso.metas && !st.todasLojas && !lojas.length) { msg.className = 'msg msg-erro'; msg.textContent = 'Marque ao menos uma loja em Metas, ou escolha "Todas as lojas".'; msg.hidden = false; return; }
+    if (Object.keys(st.acesso).some((k) => st.acesso[k]) && !st.todasLojas && !lojas.length) { msg.className = 'msg msg-erro'; msg.textContent = 'Marque ao menos uma loja, ou escolha "Todas as lojas".'; msg.hidden = false; return; }
     // Se bater com um modelo, guarda o nome dele; senão fica "personalizado".
     const modelo = Object.keys(PERFIS).find((k) => { const p = PERFIS[k]; return Object.keys(AREAS).every((a) => (p.acesso[a] || '') === (st.acesso[a] || '')) && (p.todasLojas !== false) === st.todasLojas; });
     salvar.disabled = true;

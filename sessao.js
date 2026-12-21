@@ -3,7 +3,7 @@
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteField, FieldPath, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { AREAS, acessoDe } from "./perfis.js?v=9";
+import { AREAS, acessoDe } from "./perfis.js?v=10";
 import { precisaTrocar } from "./senha.js?v=1";
 
 // Login só vale enquanto a aba/janela estiver aberta: fechou o navegador, precisa entrar de novo.
@@ -203,7 +203,7 @@ async function avisarPayjoy(barra, uid) {
     const ini = menos(7), meses = [...new Set([menos(7 + JANELA).slice(0, 7), hoje.slice(0, 7)])];
     carregarAuditoria(uid);
     const [docs] = await Promise.all([Promise.all(meses.map((m) => getDoc(doc(db, 'faturamento', 'payjoy', 'meses', m)).catch(() => null))), pjaCarregar(meses)]);
-    const regs = []; docs.forEach((d) => { if (d && d.exists()) Object.values(JSON.parse(d.data().json).v || {}).forEach((r) => regs.push(r)); });
+    const regs = []; docs.forEach((d) => { if (d && d.exists()) Object.values(JSON.parse(d.data().json).v || {}).forEach((r) => { if (lojaOk(r.e)) regs.push(r); }); });
     const erros = cruzar(regs.filter((r) => r.d >= menos(7 + JANELA))).filter((l) => l.d >= ini && entraNoAviso(l, hoje));
     if (!erros.length) return;
     const d = document.createElement('div'); d.id = 'aviso-payjoy'; d.setAttribute('role', 'status');
@@ -238,7 +238,7 @@ async function avisarDevolucoes(barra) {
     const v = JSON.parse(d.data().json).v || {};
     let B = b && b.exists() ? (b.data().v || {}) : {};
     const aberta = (f) => !f[5] && !f[6];
-    const lista = Object.entries(v).filter(([k, r]) => r.d === ontem && (r.fat.some(aberta) || !r.orig || !r.orig.id));
+    const lista = Object.entries(v).filter(([k, r]) => lojaOk(r.e) && r.d === ontem && (r.fat.some(aberta) || !r.orig || !r.orig.id));
     if (!lista.length) return;
     const el = document.createElement('div'); el.id = 'aviso-devolucoes'; el.setAttribute('role', 'status');
     el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:9px 16px;background:#eef4ff;color:#173a7a;border-bottom:1px solid #b9cdf3;font-size:14px';
@@ -270,6 +270,12 @@ export async function contarPendentes() {
 
 // Para páginas internas: espera o login e exige uma permissão ('ver:financeiro', 'editar', 'admin').
 // Sem permissão, volta para a tela inicial (que mostra login, pendência etc.).
+// Lojas liberadas para o usuário (vale para todas as telas). null = todas as lojas.
+// Os códigos são os da empresa no Microvix (portal 25227). Filtro de tela: os dados de todas as lojas vêm juntos em um
+// documento por dia, então a regra do Firebase não separa por loja.
+export let LOJAS = null;
+export const lojaOk = (e) => !LOJAS || LOJAS.has(String(e));
+export const restrito = () => !!LOJAS;
 export function exigir(permissao, ativa) {
   return new Promise((resolve) => {
     onAuthStateChanged(auth, async (user) => {
@@ -282,6 +288,9 @@ export function exigir(permissao, ativa) {
         (tipo === 'admin' && s.admin));
       if (!ok) { location.replace('./'); return; }
       if (await precisaTrocar(user)) { location.replace('./'); return; }   // senha vencida ou repetida: troca na tela inicial
+      LOJAS = s.todasLojas !== false ? null : new Set((s.lojas || []).map(String));
+      window.lojasDoUsuario = { ok: lojaOk, restrito: restrito() };
+      s.lojaOk = lojaOk; s.restrito = restrito();
       montarBarra(s, ativa);
       resolve(s);
     });

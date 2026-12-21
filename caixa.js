@@ -4,7 +4,7 @@
 //   - LinxSangriaSuprimentos: retiradas da gaveta com o motivo ("Transferência EDC" = dinheiro que segue para o ADM);
 //   - faturas pagas com a conta 199 (CAIXA ADM).
 // Saldo inicial e saldo informado no Microvix ficam em relatorio/caixa_config (editável por quem edita o Financeiro).
-import { db } from "./sessao.js?v=25";
+import { db } from "./sessao.js?v=26";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -34,6 +34,7 @@ export async function iniciarCaixa(ses) {
   C = C || {};
   if (!C.microvix) C.microvix = { loja: 187071.42, adm: 723229.99, data: '2026-12-17' }; // informados pelo financeiro em 17/12
   const st = { loja: 'todas', ord: 'saldo' };
+  const RESTR = !!(window.lojasDoUsuario && window.lojasDoUsuario.restrito);   // lojas restritas: sem o CAIXA ADM (conta central)
 
   // ---------- cálculo ----------
   // Período do Financeiro (mesmo seletor das outras abas): movimento dentro de [ini, fim]; saldos na posição do fim do período.
@@ -42,6 +43,8 @@ export async function iniciarCaixa(ses) {
   function calcular(ini, fim) {
     const lojas = [], meses = new Set(); let ultimoDia = '';
     Object.keys(R.lojas || {}).forEach((k) => {
+      // lojas liberadas para o usuário: chave "portal|empresa"; com lojas restritas, só o portal principal (25227)
+      if (window.lojasDoUsuario && window.lojasDoUsuario.restrito && (k.split('|')[0] !== '25227' || !window.lojasDoUsuario.ok(k.split('|')[1]))) return;
       const L = R.lojas[k]; const ds = Object.keys(L.d).sort(); if (!ds.length) return;     // empresa sem caixa (ex.: franqueadora)
       const t = { k, nome: L.nome, din: 0, sup: 0, desp: 0, edc: 0, saldo: 0, transito: 0, fech: 0, conf: 0, pend: [], mes: {} };
       // a sangria nem sempre cai no mesmo dia do fechamento: o que saiu até o último caixa conferido (até o fim do período) já chegou no ADM
@@ -107,8 +110,8 @@ export async function iniciarCaixa(ses) {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md)">
       ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : ''), brl(saldoLoja), 'Saldo em ' + dataBR(fim) + ': dinheiro dos fechamentos − despesas pagas pela loja − transferências EDC' + (st.loja === 'todas' ? dif(saldoLoja, mv.loja) : ''))}
       ${card('Em trânsito (malote)', brl(transito), 'Em ' + dataBR(fim) + ': transferências EDC feitas depois do último caixa conferido de cada loja')}
-      ${st.loja === 'todas' ? card('CAIXA ADM (central)', brl(saldoAdm), 'Saldo em ' + dataBR(fim) + ': transferências conferidas − faturas pagas pela conta 199' + dif(saldoAdm, mv.adm)) : ''}
-      ${st.loja === 'todas' ? card('Total em dinheiro', brl(saldoLoja + transito + saldoAdm), 'Caixa loja + trânsito + caixa ADM') : ''}
+      ${st.loja === 'todas' && !RESTR ? card('CAIXA ADM (central)', brl(saldoAdm), 'Saldo em ' + dataBR(fim) + ': transferências conferidas − faturas pagas pela conta 199' + dif(saldoAdm, mv.adm)) : ''}
+      ${st.loja === 'todas' && !RESTR ? card('Total em dinheiro', brl(saldoLoja + transito + saldoAdm), 'Caixa loja + trânsito + caixa ADM') : ''}
     </div>
     ${mv.data ? `<p class="ec-kpi-note">Saldos informados do Microvix em ${dataBR(mv.data)}. Dados do coletor até ${dataBR(D.ultimoDia)}, gerados em ${new Date(R.gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>` : `<p class="ec-kpi-note">Dados do coletor até ${dataBR(D.ultimoDia)}.</p>`}
 
@@ -122,7 +125,7 @@ export async function iniciarCaixa(ses) {
       </table></div>
     </div>
 
-    ${st.loja === 'todas' ? `<div class="ec-card">
+    ${st.loja === 'todas' && !RESTR ? `<div class="ec-card">
       <h3 class="ec-h2">CAIXA ADM por mês</h3>
       <p class="ec-sub">Conta central: entra o dinheiro das lojas quando o caixa é conferido e saem as faturas pagas pela conta 199. Saque de conta bancária, se houver, aparece nos extratos dos bancos. Meses até ${dataBR(fim)}.</p>
       <div class="ec-tablewrap"><table class="ec-table" data-excel-nome="Caixa ADM por mes">

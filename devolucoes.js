@@ -4,7 +4,7 @@
 // (devolucoesColetar, de hora em hora). rec = { e, ln, d, id, doc, s, cli, nome (cliente da devolução), v, obs, nat,
 //   orig: { doc, s, d, id, como: 'obs'|'chave'|'cliente' } | null, fat: [[codigo, parcela, parcelas, vencimento, valor, baixa, cancelada, plano, pagador]] }
 // "Faturas excluídas" é compartilhado por todos: relatorio/devolucoes/baixas/{AAAA-MM} = { v: { chave: { q: e-mail, em: data } } }.
-import { db, auth } from "./sessao.js?v=25";
+import { db, auth } from "./sessao.js?v=26";
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -57,7 +57,7 @@ export async function iniciarDevolucoes() {
     const [ini, fim] = intervalo();
     const meses = []; for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = mais(m + '-28', 5).slice(0, 7)) meses.push(m);
     const docs = await Promise.all(meses.map(mes));
-    const todas = []; docs.forEach((d) => { if (d && d.v) Object.entries(d.v).forEach(([k, r]) => { r.k = k; if (r.d >= ini && r.d <= fim) todas.push(r); }); });
+    const todas = []; docs.forEach((d) => { if (d && d.v) Object.entries(d.v).forEach(([k, r]) => { r.k = k; if (r.d >= ini && r.d <= fim && (!window.lojasDoUsuario || window.lojasDoUsuario.ok(r.e))) todas.push(r); }); });
     todas.sort((a, b) => a.d.localeCompare(b.d) || a.e - b.e);
     const exc = (r) => st.B[r.k];
     const pend = todas.filter((r) => pendente(r) && !exc(r));

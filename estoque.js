@@ -4,7 +4,7 @@
 //   _estmes_{AAAA-MM} = { dias, q: {emp: {cod: qtd vendida}}, a: [[dia, emp, doc, série, E/S, cod, qtd, custo, tabela, descrição, hora]] }
 //   _est_{hoje} = { q, a } (ajustes de hoje, ainda fora do mês)
 //   _produtos = { p: {cod: [nome, setor, marca, linha]} }, _lojas = { l: {emp: nome} }
-import { exigir, db } from "./sessao.js?v=25";
+import { exigir, db } from "./sessao.js?v=26";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:estoque', 'estoque');
@@ -67,6 +67,11 @@ async function carregar() {
   }
   D.dias = [...dias].sort();
   D.AJ = D.AJ.map(([dia, emp, docN, serie, op, cod, qtd, custo, tab, descr, hora]) => ({ dia, emp: String(emp), doc: docN, serie, op, cod: String(cod), qtd, custo, tab, obs: limpa(descr), hora: String(hora || '') }));
+  // Lojas liberadas para o usuário (Administração): quem tem lojas restritas só vê as suas (depósito incluído só se marcado).
+  if (ses.restrito) {
+    [D.L, D.EST, D.VEND].forEach((o) => Object.keys(o).forEach((e) => { if (!ses.lojaOk(e)) delete o[e]; }));
+    D.AJ = D.AJ.filter((x) => ses.lojaOk(x.emp)); D.BAL = D.BAL.filter((b) => ses.lojaOk(b.emp));
+  }
   ligarBalancos();
 }
 

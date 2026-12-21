@@ -3,7 +3,7 @@
 //
 // Cadastro do usuário (usuarios/{uid}):
 //   acesso: { financeiro: 'ver'|'editar', faturamento: ..., metas: ..., estoque: 'ver' }   (área ausente = sem acesso)
-//   todasLojas: true|false  e  lojas: ['3', '7']   (Metas: false = só as lojas marcadas)
+//   todasLojas: true|false  e  lojas: ['3', '7']   (false = só as lojas marcadas, em todas as telas: Financeiro, Faturamento, Metas e Estoque)
 // Quem ainda não tem "acesso" (cadastros antigos) usa o perfil antigo, convertido por acessoDe().
 export const AREAS = {
   financeiro: { nome: 'Financeiro', pagina: 'financeiro.html', descricao: 'Saldo, contas a receber e contas a pagar', envio: true,
@@ -58,10 +58,7 @@ function iguais(perfil, acesso, todasLojas) {
 
 // Texto curto para a lista de usuários: "Financeiro: editar · Metas: ver (2 lojas)"
 export function resumoAcesso(ac) {
-  const partes = Object.keys(AREAS).filter((k) => ac.acesso[k]).map((k) => {
-    let t = AREAS[k].nome + ': ' + (ac.acesso[k] === 'editar' ? 'editar' : 'ver');
-    if (AREAS[k].porLoja && !ac.todasLojas) t += ` (${ac.lojas.length} loja${ac.lojas.length === 1 ? '' : 's'})`;
-    return t;
-  });
-  return partes.length ? partes.join(' · ') : 'Sem acesso a nenhuma tela';
+  const partes = Object.keys(AREAS).filter((k) => ac.acesso[k]).map((k) => AREAS[k].nome + ': ' + (ac.acesso[k] === 'editar' ? 'editar' : 'ver'));
+  if (!partes.length) return 'Sem acesso a nenhuma tela';
+  return partes.join(' · ') + (ac.todasLojas ? ' · todas as lojas' : ` · só ${ac.lojas.length} loja${ac.lojas.length === 1 ? '' : 's'}`);
 }

@@ -117,6 +117,14 @@ function montar(docs, cad) {
     ls.forEach((l, i) => { const parte = i === ls.length - 1 ? resta : Math.round(valor * (dt > 0.009 ? Math.max(0, l.desconto) / dt : (vt ? l.liquido / vt : 1 / ls.length)) * 100) / 100;
       const c = Math.max(0, Math.min(parte, Math.max(0, l.desconto))); l.cupom = c; l.cupomCod = cod; l.desconto = Math.round((l.desconto - c) * 100) / 100; resta = Math.round((resta - parte) * 100) / 100; });
   });
+  // Lojas liberadas para o usuário (cadastro em Administração): quem tem lojas restritas só vê as suas, em tudo.
+  const LOK = (e) => !window.lojasDoUsuario || window.lojasDoUsuario.ok(e);
+  if (window.lojasDoUsuario && window.lojasDoUsuario.restrito) {
+    const fl = (a) => { const b = a.filter((x) => LOK(x.loja_cod)); a.length = 0; b.forEach((x) => a.push(x)); };
+    fl(linhas); fl(planos); fl(vales);
+    Object.keys(L).forEach((k) => { if (!LOK(k)) delete L[k]; });
+    Object.keys(pagto).forEach((k) => { if (!LOK(k.split('|')[0])) delete pagto[k]; });
+  }
   const lojas = Object.keys(L).map((k) => [/^\d+$/.test(k) ? Number(k) : k, L[k]])
     .sort((a, b) => (typeof a[0] === 'number' ? 0 : 1) - (typeof b[0] === 'number' ? 0 : 1) || (typeof a[0] === 'number' ? a[0] - b[0] : String(a[1]).localeCompare(b[1])));
   return { linhas, planos, vales, lojas, atualizado, dias: docs.map((x) => x.dia), pagto };

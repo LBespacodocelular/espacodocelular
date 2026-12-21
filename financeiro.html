@@ -1280,6 +1280,7 @@ dash.draw('fcount', (el) => { const p = dash.params(); const n = Object.keys(DB_
 window.dbAba = function (nome, rolar) {
   const abas = Array.from(document.querySelectorAll('[data-aba]'));
   if (!abas.some((a) => a.dataset.aba === nome)) nome = 'geral';
+  if (window.soLojas && !['caixa', 'devolucoes'].includes(nome)) nome = 'caixa';   // lojas restritas: só Caixa e Devoluções
   abas.forEach((a) => { a.hidden = a.dataset.aba !== nome; });
   document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes'; });
   document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
@@ -1287,7 +1288,8 @@ window.dbAba = function (nome, rolar) {
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
   const NOMES = { receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar' };
   const tr = document.getElementById('trilha');
-  if (tr) tr.innerHTML = nome === 'geral' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : '<a href="#geral">← Painel</a> · <b>' + NOMES[nome] + '</b>';
+  if (tr && window.soLojas) tr.innerHTML = '<b>' + NOMES[nome] + '</b> · só as suas lojas';
+  else if (tr) tr.innerHTML = nome === 'geral' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : '<a href="#geral">← Painel</a> · <b>' + NOMES[nome] + '</b>';
   dash._render();
   if (rolar) { const s = document.querySelector('.db-sticky'); const bh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--barra-h')) || 0; if (s && s.getBoundingClientRect().top < bh) window.scrollTo({ top: window.scrollY + s.getBoundingClientRect().top - bh + 1 }); }
 };
@@ -1300,6 +1302,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=31"></script>
+<script type="module" src="financeiro.js?v=32"></script>
 </body>
 </html>

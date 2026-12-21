@@ -3,7 +3,7 @@
 //   - venda interna em nome do próprio cliente.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=25";
+import { db } from "./sessao.js?v=26";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=10";
 
@@ -36,7 +36,8 @@ async function render() {
   const regs = []; docs.forEach((d) => { if (d && d.v) Object.values(d.v).forEach((r) => regs.push(r)); });
   const gerado = docs.filter(Boolean).map((d) => d.gerado).sort().pop();
   // o par pode cair até JANELA (7) dias fora do período; a linha entra pelo dia da sua nota principal, dentro do período e da loja escolhidos
-  const todas = cruzar(regs.filter((r) => r.d >= ext(ini, -JANELA) && r.d <= ext(fim, JANELA)));
+  const LOK = (e) => !window.lojasDoUsuario || window.lojasDoUsuario.ok(e);   // lojas liberadas para o usuário
+  const todas = cruzar(regs.filter((r) => LOK(r.e) && r.d >= ext(ini, -JANELA) && r.d <= ext(fim, JANELA)));
   const linhas = todas.filter((l) => l.d >= ini && l.d <= fim && (f.loja === 'todas' || String(l.e) === String(f.loja)));
   // Auditoria compartilhada: auditado = corrigido para todos. A venda passa a contar como "com as duas notas" (OK · auditado),
   // guardando o erro original e quem auditou. Desmarcar volta o erro.
