@@ -80,7 +80,7 @@ export async function iniciarCaixa(ses) {
     const mesesAdm = Object.keys(D.adm).sort();
     const admAcum = mesesAdm.reduce((a, m) => a + D.adm[m].ent - D.adm[m].sai, 0);
     const temSI = si.loja != null || si.adm != null;
-    const saldoLoja = (st.loja === 'todas' ? Number(si.loja || 0) : 0) + somaLoja;
+    const saldoLoja = (st.loja === 'todas' && !RESTR ? Number(si.loja || 0) : 0) + somaLoja;
     const saldoAdm = Number(si.adm || 0) + admAcum;
     const txtPer = ini === fim ? dataBR(ini) : dataBR(ini) + ' a ' + dataBR(fim);
     const card = (rot, val, nota, cor) => `<div class="ec-card db-kpi"${cor ? ` style="--db-bg:${cor}"` : ''}><p class="ec-kpi-label">${rot}</p><p class="ec-kpi-value">${val}</p><p class="ec-kpi-note">${nota}</p></div>`;
@@ -102,13 +102,13 @@ export async function iniciarCaixa(ses) {
 
     root.innerHTML = `
     <div class="ec-card" style="border-color:#e0b100;background:color-mix(in srgb,#f5c518 10%,var(--color-panel))">
-      <p class="ec-sub" style="margin:0"><b>Atenção:</b> ${AVISO} ${temSI ? `Saldo inicial em 30/06/2026 aplicado: loja ${brl(si.loja)}, ADM ${brl(si.adm)}.` : '<b>Saldo inicial em 30/06/2026 ainda não informado</b>: os fechamentos de caixa só existem no Microvix desde 01/07/2026 (antes era usado o uCase). Até ele ser preenchido, os saldos abaixo mostram só a movimentação desde 01/07.'}</p>
+      <p class="ec-sub" style="margin:0"><b>Atenção:</b> ${AVISO} ${RESTR ? 'Saldos das suas lojas reconstruídos a partir de 01/07/2026 (fechamentos no Microvix).' : temSI ? `Saldo inicial em 30/06/2026 aplicado: loja ${brl(si.loja)}, ADM ${brl(si.adm)}.` : '<b>Saldo inicial em 30/06/2026 ainda não informado</b>: os fechamentos de caixa só existem no Microvix desde 01/07/2026 (antes era usado o uCase). Até ele ser preenchido, os saldos abaixo mostram só a movimentação desde 01/07.'}</p>
     </div>
     <div class="db-filtros" style="display:flex;gap:12px;flex-wrap:wrap">
       <label class="db-f">Loja<select class="dash-select" id="cx-loja">${opLoja}</select></label>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md)">
-      ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : ''), brl(saldoLoja), 'Saldo em ' + dataBR(fim) + ': dinheiro dos fechamentos − despesas pagas pela loja − transferências EDC' + (st.loja === 'todas' ? dif(saldoLoja, mv.loja) : ''))}
+      ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : ''), brl(saldoLoja), 'Saldo em ' + dataBR(fim) + ': dinheiro dos fechamentos − despesas pagas pela loja − transferências EDC' + (st.loja === 'todas' && !RESTR ? dif(saldoLoja, mv.loja) : ''))}
       ${card('Em trânsito (malote)', brl(transito), 'Em ' + dataBR(fim) + ': transferências EDC feitas depois do último caixa conferido de cada loja')}
       ${st.loja === 'todas' && !RESTR ? card('CAIXA ADM (central)', brl(saldoAdm), 'Saldo em ' + dataBR(fim) + ': transferências conferidas − faturas pagas pela conta 199' + dif(saldoAdm, mv.adm)) : ''}
       ${st.loja === 'todas' && !RESTR ? card('Total em dinheiro', brl(saldoLoja + transito + saldoAdm), 'Caixa loja + trânsito + caixa ADM') : ''}
@@ -143,7 +143,7 @@ export async function iniciarCaixa(ses) {
       </table></div>
     </div>
 
-    <div class="ec-card">
+    ${RESTR ? '' : `<div class="ec-card">
       <h3 class="ec-h2">Saldo inicial e saldo no Microvix</h3>
       <p class="ec-sub">O saldo inicial em 30/06/2026 completa a reconstrução. O saldo informado do Microvix serve para comparar e achar a diferença.${edita ? '' : ' Só quem edita o Financeiro pode alterar.'}</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end">
@@ -155,7 +155,7 @@ export async function iniciarCaixa(ses) {
         ${edita ? '<button type="button" class="ec-btn" id="cx-salvar">Salvar</button>' : ''}
       </div>
       <p class="ec-kpi-note" id="cx-msg"></p>
-    </div>`;
+    </div>`}`;
 
     root.querySelector('#cx-loja').onchange = (e) => { st.loja = e.target.value; render(); };
     root.querySelectorAll('[data-ord]').forEach((h) => { h.onclick = () => { st.ord = h.dataset.ord; render(); }; });

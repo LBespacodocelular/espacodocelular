@@ -42,7 +42,7 @@ try {
     window.dash.carregar(dados);
     rodape(mv, comp, dias);
   }
-  import('./caixa.js?v=17').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
+  import('./caixa.js?v=18').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
   import('./devolucoes.js?v=5').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
 } catch (e) {
   console.error(e);
