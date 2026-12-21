@@ -320,6 +320,8 @@ const SEM_NOME = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'LTDA', 'ME', 'EP
 const palavras = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter((w) => w.length >= 3 && !SEM_NOME.has(w));
 function confereCupom(cli, cod, desc) {
   if (!cli) return { ok: null, t: 'sem cliente na venda' };
+  if (/PAYJOY/i.test(cli)) return { ok: null, t: 'venda PayJoy: confira o nome do cupom com o cliente da NF-e da PayJoy' };
+  if (!cod || /^cupom \d+$/.test(cod)) return { ok: false, t: 'cupom não encontrado no cadastro de cupons' };
   const nome = palavras(cli), cup = new Set([...palavras(cod), ...palavras(desc)]);
   const achou = nome.filter((w) => cup.has(w) || [...cup].some((c) => c.length >= 4 && (c.startsWith(w) || w.startsWith(c))));
   return achou.length ? { ok: true, t: 'confere (' + achou.join(', ').toLowerCase() + ')' } : { ok: false, t: 'nome do cliente não aparece no cupom' };
@@ -338,8 +340,8 @@ function cupons() {
   const nao = vs.filter((v) => v.cf.ok === false).length, lojas = new Set(vs.map((v) => v.loja)).size;
   $('cp-kpis').innerHTML = kpiHtml([['Vendas com cupom', n0(vs.length), lojas + ' loja' + (lojas === 1 ? '' : 's')], ['Valor dos cupons', brl(S(vs.map((v) => v.cupom))), 'fora do relatório de desconto'],
     ['Valor original (tabela)', brl0(S(vs.map((v) => v.tab))), 'vendido ' + brl0(S(vs.map((v) => v.vendido)))], ['Desconto além do cupom', brl(S(vs.map((v) => v.extra))), 'dado pelo vendedor'],
-    ['Cupom × cliente', nao ? nao + ' não conferem' : 'todos conferem', vs.filter((v) => v.cf.ok === null).length + ' sem cliente']]);
-  const cor = (cf) => cf.ok === true ? 'var(--s3, #2e7d32)' : cf.ok === false ? '#e05252' : 'var(--muted, #888)';
+    ['Cupom × cliente', nao ? nao + ' não conferem' : 'todos conferem', vs.filter((v) => v.cf.ok === null).length + ' para conferir à mão (PayJoy ou sem cliente)']]);
+  const cor = (cf) => cf.ok === true ? 'var(--s3, #2e7d32)' : cf.ok === false ? '#e05252' : '#d9a030';
   box.innerHTML = `<div class="filtros" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button type="button" class="chip" id="cp-so" aria-pressed="${stCp.so}">Só os que não conferem <b>${nao}</b></button>
       <button type="button" class="excel-btn" id="cp-excel" style="margin-left:auto">⤓ Excel</button></div>
