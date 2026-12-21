@@ -111,7 +111,8 @@ function montar(docs, cad) {
   const CU = (cad.cu && cad.cu.v) || {}, CC = (cad.cu && cad.cu.c) || {}, porVenda = {};
   linhas.forEach((l) => { if (l.ident && !l.devolucao && CU[l.loja_cod + '|' + l.ident]) (porVenda[l.loja_cod + '|' + l.ident] = porVenda[l.loja_cod + '|' + l.ident] || []).push(l); });
   Object.entries(porVenda).forEach(([k, ls]) => {
-    const [id, valor] = CU[k], cod = (CC[id] || [])[0] || ('cupom ' + id), dt = ls.reduce((a, l) => a + Math.max(0, l.desconto), 0), vt = ls.reduce((a, l) => a + l.liquido, 0);
+    const [id, valor, , cliCod, cliNome] = CU[k], cod = (CC[id] || [])[0] || ('cupom ' + id), dt = ls.reduce((a, l) => a + Math.max(0, l.desconto), 0), vt = ls.reduce((a, l) => a + l.liquido, 0);
+    ls.forEach((l) => { l.cupomId = id; l.cupomDesc = (CC[id] || [])[1] || ''; l.cupomValor = valor; l.cupomCli = cliNome || ''; l.cupomCliCod = cliCod || ''; });
     let resta = valor;
     ls.forEach((l, i) => { const parte = i === ls.length - 1 ? resta : Math.round(valor * (dt > 0.009 ? Math.max(0, l.desconto) / dt : (vt ? l.liquido / vt : 1 / ls.length)) * 100) / 100;
       const c = Math.max(0, Math.min(parte, Math.max(0, l.desconto))); l.cupom = c; l.cupomCod = cod; l.desconto = Math.round((l.desconto - c) * 100) / 100; resta = Math.round((resta - parte) * 100) / 100; });
@@ -311,6 +312,53 @@ function descontos() {
   const tv = $('ds-vend');
   tv.innerHTML = '<tr>' + cols.map(([k, t, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${t}${ordemDs.k === k ? (ordemDs.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' + vs.map((v) => `<tr><td>${esc(v.nome)}</td><td>${esc(v.loja)}</td><td class="num">${brl(v.liquido)}</td><td class="num">${brl(v.desconto)}</td><td class="num">${pct(v.pd)}</td><td class="num">${v.cupom ? brl(v.cupom) : '–'}</td><td class="num">${pct(v.margem)}</td></tr>`).join('');
   tv.querySelectorAll('th').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemDs = ordemDs.k === k ? { k, d: -ordemDs.d } : { k, d: (k === 'nome' || k === 'loja') ? 1 : -1 }; descontos(); }; });
+}
+
+// Cupons de desconto: uma linha por venda com cupom. Confere se o cupom é do cliente: algum nome do cliente
+// (palavra de 3+ letras, fora "de", "da", "dos"...) precisa aparecer no código ou na descrição do cupom.
+const SEM_NOME = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'LTDA', 'ME', 'EPP', 'SA', 'S/A', 'CIA']);
+const palavras = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter((w) => w.length >= 3 && !SEM_NOME.has(w));
+function confereCupom(cli, cod, desc) {
+  if (!cli) return { ok: null, t: 'sem cliente na venda' };
+  const nome = palavras(cli), cup = new Set([...palavras(cod), ...palavras(desc)]);
+  const achou = nome.filter((w) => cup.has(w) || [...cup].some((c) => c.length >= 4 && (c.startsWith(w) || w.startsWith(c))));
+  return achou.length ? { ok: true, t: 'confere (' + achou.join(', ').toLowerCase() + ')' } : { ok: false, t: 'nome do cliente não aparece no cupom' };
+}
+let stCp = { so: false };
+function cupons() {
+  const box = $('cp-root'); if (!box) return;
+  const g = new Map();
+  porLojaFiltro(D.linhas).filter((l) => l.cupom > 0 || l.cupomId).forEach((l) => { const k = l.loja_cod + '|' + l.ident; if (!g.has(k)) g.set(k, []); g.get(k).push(l); });
+  const S = (a) => a.reduce((x, v) => x + v, 0);
+  const vs = [...g.values()].map((ls) => { const l = ls[0], cf = confereCupom(l.cupomCli, l.cupomCod, l.cupomDesc);
+    return { l, ls, dia: l.dia, loja: l.loja, vend: l.vendedor, nota: l.doc.split('-').slice(1).join('/'), cli: l.cupomCli, cliCod: l.cupomCliCod, cod: l.cupomCod, desc: l.cupomDesc,
+      prods: [...new Set(ls.map((x) => x.produto))].join(' + '), tab: S(ls.map((x) => x.tabela)), vendido: S(ls.map((x) => x.liquido)), cupom: S(ls.map((x) => x.cupom || 0)),
+      extra: S(ls.map((x) => Math.max(0, x.desconto))), cf }; }).sort((a, b) => a.dia.localeCompare(b.dia) || a.loja.localeCompare(b.loja));
+  const vis = stCp.so ? vs.filter((v) => v.cf.ok === false) : vs;
+  const nao = vs.filter((v) => v.cf.ok === false).length, lojas = new Set(vs.map((v) => v.loja)).size;
+  $('cp-kpis').innerHTML = kpiHtml([['Vendas com cupom', n0(vs.length), lojas + ' loja' + (lojas === 1 ? '' : 's')], ['Valor dos cupons', brl(S(vs.map((v) => v.cupom))), 'fora do relatório de desconto'],
+    ['Valor original (tabela)', brl0(S(vs.map((v) => v.tab))), 'vendido ' + brl0(S(vs.map((v) => v.vendido)))], ['Desconto além do cupom', brl(S(vs.map((v) => v.extra))), 'dado pelo vendedor'],
+    ['Cupom × cliente', nao ? nao + ' não conferem' : 'todos conferem', vs.filter((v) => v.cf.ok === null).length + ' sem cliente']]);
+  const cor = (cf) => cf.ok === true ? 'var(--s3, #2e7d32)' : cf.ok === false ? '#e05252' : 'var(--muted, #888)';
+  box.innerHTML = `<div class="filtros" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button type="button" class="chip" id="cp-so" aria-pressed="${stCp.so}">Só os que não conferem <b>${nao}</b></button>
+      <button type="button" class="excel-btn" id="cp-excel" style="margin-left:auto">⤓ Excel</button></div>
+    <div class="tabela" style="max-height:none"><table id="cp-tab" data-excel="nao" style="min-width:1250px">
+    <tr><th>Dia</th><th>Loja</th><th>Vendedor</th><th>Nota</th><th>Cliente</th><th>Cupom</th><th>Produtos</th><th class="num">Valor original</th><th class="num">Vendido</th><th class="num">Cupom</th><th class="num">Desconto além do cupom</th><th>Cupom × cliente</th></tr>
+    ${vis.map((v) => `<tr><td class="nw">${dm(v.dia)}</td><td>${esc(v.loja)}</td><td>${esc(v.vend)}</td><td class="nw">${esc(v.nota)}</td>
+      <td>${esc(v.cli || '—')}${v.cliCod ? `<br><span class="mu">cód. ${esc(v.cliCod)}</span>` : ''}</td>
+      <td><b>${esc(v.cod || '—')}</b>${v.desc ? `<br><span class="mu">${esc(v.desc)}</span>` : ''}</td>
+      <td style="max-width:260px">${esc(v.prods)}</td><td class="num">${brl(v.tab)}</td><td class="num">${brl(v.vendido)}</td><td class="num"><b>${brl(v.cupom)}</b></td>
+      <td class="num">${v.extra > 0.009 ? brl(v.extra) + `<br><span class="mu">${pct(v.tab ? v.extra / v.tab : 0)}</span>` : '–'}</td>
+      <td style="color:${cor(v.cf)};font-weight:600">${v.cf.ok === true ? '✓ ' : v.cf.ok === false ? '⚠ ' : ''}${esc(v.cf.t)}</td></tr>`).join('') || '<tr><td colspan="12" class="mu">Nenhuma venda com cupom no período e loja escolhidos.</td></tr>'}
+    </table></div>`;
+  $('cp-so').onclick = () => { stCp.so = !stCp.so; cupons(); };
+  $('cp-excel').onclick = async () => {
+    if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
+    const colunas = [{ t: 'Dia', f: 'data' }, { t: 'Loja' }, { t: 'Vendedor' }, { t: 'Nota' }, { t: 'Cliente' }, { t: 'Código do cliente' }, { t: 'Cupom' }, { t: 'Descrição do cupom' }, { t: 'Produtos' },
+      { t: 'Valor original (tabela)', f: 'brl' }, { t: 'Vendido', f: 'brl' }, { t: 'Valor do cupom', f: 'brl' }, { t: 'Desconto além do cupom (R$)', f: 'brl' }, { t: 'Desconto além do cupom (%)', f: 'pct' }, { t: 'Cupom × cliente' }];
+    await window.excel.baixar('cupons-de-desconto-' + (rotulo || 'periodo'), [{ nome: 'Cupons de desconto', colunas, linhas: vis.map((v) => [v.dia, v.loja, v.vend, v.nota, v.cli, v.cliCod, v.cod, v.desc, v.prods, v.tab, v.vendido, v.cupom, v.extra, v.tab ? v.extra / v.tab : null, v.cf.t]) }]);
+  };
 }
 
 // Markup por loja (para os gerentes controlarem desconto): markup praticado × markup de tabela, pelo custo médio.
@@ -524,7 +572,7 @@ function evolucao() {
   $('dash-tempo-eixo').innerHTML = varios ? `<span>${dm(chaves[0])}</span><span>${dm(chaves[chaves.length - 1])}</span>` : '<span>8h</span><span>15h</span><span>22h</span>';
 }
 const VISTAS = { painel: 'Painel', lojas: 'Vendas por loja', vendedores: 'Vendas por vendedor', produtos: 'Produtos: marcas e modelos', oferta: 'Oferta junto com o aparelho',
-  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna' };
+  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna' };
 function vista() {
   const v = (location.hash.replace('#', '') || 'painel'), at = VISTAS[v] ? v : 'painel';
   document.querySelectorAll('#fat [data-v]').forEach((s) => { s.hidden = s.dataset.v !== at; });
@@ -538,7 +586,7 @@ function vista() {
 function ajustar() { document.querySelectorAll('#fat .kpi .v').forEach((v) => { v.style.fontSize = ''; let f = 24; while (v.scrollWidth > v.clientWidth && f > 14) { f--; v.style.fontSize = f + 'px'; } }); }
 function tudo() {
   setTimeout(() => dispatchEvent(new Event('fat-mostrou')), 0);
-  visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); ajustar();
+  visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); cupons(); ajustar();
   const quando = D.atualizado ? D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '–';
   $('rodape').textContent = `Fonte: Microvix (API de Saída), atualizado automaticamente de hora em hora, das 9h às 22h. Última atualização: ${quando}. ` +
     'Inclui vendas de outros sistemas enviadas por CSV em Atualizar dados. Faturamento = notas de venda (mercadoria e serviço) menos devoluções, como no relatório Faturamento Vendedor. Setores conforme o cadastro de produtos do Microvix.';

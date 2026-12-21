@@ -30,7 +30,7 @@ try {
     rodape(mv, comp, dias);
   }
   import('./caixa.js?v=16').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
-  import('./devolucoes.js?v=3').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
+  import('./devolucoes.js?v=4').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
 } catch (e) {
   console.error(e);
   aviso('Não foi possível carregar os dados: ' + (e.code === 'permission-denied' ? 'sem permissão para esta área.' : (e.message || e)));

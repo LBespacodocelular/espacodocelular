@@ -154,6 +154,7 @@
   <a href="#pagamentos"><b>Pagamentos e financeiras</b><span>Formas de pagamento e financeiras por loja</span></a>
   <a href="#descontos"><b>Descontos e margem</b><span>Desconto e margem por loja, setor e vendedor</span></a>
   <a href="#alerta"><b>⚠ Alerta de descontos</b><span>Aparelhos com desconto acima do limite, para auditoria</span></a>
+  <a href="#cupons"><b>Cupons de desconto</b><span>Vendas com cupom: loja, cliente, valor original, cupom e se o cupom é do cliente</span></a>
   <a href="#usados"><b>Usados e vale troca</b><span>Vales por motivo, Renov e venda de usados</span></a>
   <a href="#payjoy"><b>PayJoy: NF-e × venda interna</b><span>Confere se cada venda PayJoy tem a NF-e da PayJoy e a venda interna do cliente</span></a>
   <a href="curva-telefonia.html"><b>Curva de produto – Telefonia</b><span>Histórico 2022 a 2026: anos, lojas, modelos e curva ABC</span></a>
@@ -235,6 +236,12 @@
   </section>
 </div>
 
+<div data-v="cupons" hidden>
+  <p class="sub">Cupons usados no pagamento (Venda Fácil › Cupom). O cupom entra no Microvix como desconto, mas aqui fica separado: "desconto além do cupom" é só o que o vendedor deu a mais. <b>Cupom × cliente</b>: confere se o nome do cliente da venda aparece no código ou na descrição do cupom.</p>
+  <section class="kpis" id="cp-kpis"></section>
+  <section class="cartao"><h2>Vendas com cupom</h2><div id="cp-root"></div></section>
+</div>
+
 <div data-v="usados" hidden>
   <p class="sub">Vale troca = aparelho do cliente aceito como parte do pagamento. Renov = financeira dos usados. Venda de usados = produtos USADO e SWAP/americano.</p>
   <section class="kpis" id="us-kpis"></section>
@@ -258,7 +265,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=21"></script>
+<script src="faturamento-painel.js?v=22"></script>
 <script type="module" src="faturamento.js?v=28"></script>
 <script type="module" src="payjoy.js?v=16"></script>
 </body>

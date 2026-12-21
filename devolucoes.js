@@ -66,56 +66,68 @@ export async function iniciarDevolucoes() {
     const valAb = abertasVis.reduce((a, [, f]) => a + f[4], 0);
     const gerado = docs.filter(Boolean).map((d) => d.gerado).sort().pop();
     const copia = [...new Set(abertasVis.map(([, f]) => f[0]))].join(', ');
-    const fatHtml = (r) => !r.fat.length ? `<span class="mu">${r.orig && r.orig.id ? 'nenhuma fatura a receber (venda à vista?)' : '—'}</span>` :
+    const _fatHtmlAntigo = (r) => !r.fat.length ? `<span class="mu">${r.orig && r.orig.id ? 'nenhuma fatura a receber (venda à vista?)' : '—'}</span>` :
       r.fat.map((f) => `<div style="white-space:nowrap${aberta(f) ? '' : ';opacity:.55'}"><b>${esc(f[0])}</b> · parc. ${f[1]}${f[2] ? '/' + f[2] : ''} · venc. ${dm(f[3])} · ${brl(f[4])} · ${aberta(f) ? '<span style="color:#c62828">em aberto</span>' : f[6] ? 'cancelada' : 'baixada ' + dm(f[5])}${f[7] ? ` <span class="mu">${esc(f[7])}</span>` : ''}${f[8] ? ` <span class="mu">· pagador ${esc(f[8])}</span>` : ''}</div>`).join('');
-    const origHtml = (r) => !r.orig ? '<span style="color:#c62828">não informada na devolução — conferir</span>' :
+    const _origHtmlAntigo = (r) => !r.orig ? '<span style="color:#c62828">não informada na devolução — conferir</span>' :
       `${esc(r.orig.doc)}/${esc(r.orig.s)}${r.orig.d ? ' · ' + dm(r.orig.d) : ''}<br><span class="mu">${esc(COMO[r.orig.como] || '')}${r.orig.id ? '' : ' · venda não encontrada'}</span>`;
+    const curta = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s*/i, '').trim() || n;
+    const fatHtml2 = (r) => !r.fat.length ? `<span class="dv-mu">${r.orig && r.orig.id ? 'sem fatura a receber' : '—'}</span>` :
+      r.fat.map((f) => `<div class="dv-fat ${aberta(f) ? 'ab' : 'ok'}"><b>${esc(f[0])}</b> <span>${f[1]}${f[2] ? '/' + f[2] : ''} · venc. ${dm(f[3])}</span> <b class="dv-v">${brl(f[4])}</b> <span class="dv-st">${aberta(f) ? 'em aberto' : f[6] ? 'cancelada' : 'baixada ' + dm(f[5])}</span>${f[8] ? `<div class="dv-mu">pagador: ${esc(f[8])}${f[7] ? ' · ' + esc(f[7]) : ''}</div>` : (f[7] ? `<div class="dv-mu">${esc(f[7])}</div>` : '')}</div>`).join('');
+    const origHtml2 = (r) => !r.orig ? '<span class="dv-bad">não informada — conferir</span>' :
+      `<b>${esc(r.orig.doc)}/${esc(r.orig.s)}</b>${r.orig.d ? ' · ' + dm(r.orig.d) : ''}<div class="dv-mu">${esc(COMO[r.orig.como] || '')}${r.orig.id ? '' : ' · venda não encontrada'}</div>`;
     root.innerHTML = `
       <style>
-        #dv-tab{width:100%;border-collapse:collapse;font-size:13px;min-width:1100px}
-        #dv-tab th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line, #ddd);white-space:nowrap;position:sticky;top:0;background:var(--panel, #fff)}
-        #dv-tab td{padding:8px 10px;border-bottom:1px solid var(--line, #eee);vertical-align:top}
-        #dv-tab tr.exc td{opacity:.5}
-        #dv-root .mu{color:var(--muted, #777);font-size:12px}
-        #dv-copia{width:100%;min-height:64px;font:14px/1.4 ui-monospace,Consolas,monospace;padding:10px;border-radius:10px;border:2px solid #c62828;background:var(--panel, #fff);color:inherit}
+        #dv-root .dv-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+        #dv-root .dv-chip{font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg);cursor:pointer}
+        #dv-root .dv-chip[aria-pressed="true"]{background:var(--color-fg);color:var(--color-panel);border-color:var(--color-fg)}
+        #dv-root .dv-kpis{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 4px}
+        #dv-root .dv-kpi{border:1px solid var(--color-border-line);border-radius:10px;padding:8px 12px;min-width:150px}
+        #dv-root .dv-kpi span{display:block;font-size:12px;color:var(--color-fg-muted)} #dv-root .dv-kpi b{font-size:18px}
+        #dv-root .dv-mu{color:var(--color-fg-muted);font-size:12px;line-height:1.35}
+        #dv-root .dv-bad{color:var(--color-bad, #e05252);font-weight:600}
+        #dv-root .ec-table td{line-height:1.4}
+        #dv-root .ec-table tr.exc td{opacity:.45}
+        #dv-root .dv-fat{white-space:nowrap;padding:2px 0} #dv-root .dv-fat.ok{opacity:.55}
+        #dv-root .dv-fat.ab .dv-st{color:var(--color-bad, #e05252);font-weight:600} #dv-root .dv-v{margin:0 4px}
+        #dv-root .dv-obs{max-width:340px;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+        #dv-copia{width:100%;min-height:70px;font:14px/1.5 ui-monospace,Consolas,monospace;padding:10px;border-radius:10px;border:2px solid var(--color-bad, #e05252);background:var(--color-bg, transparent);color:var(--color-fg);box-sizing:border-box}
       </style>
       <div class="ec-card">
         <h2 style="margin:0 0 4px">Devoluções com faturas a cancelar</h2>
-        <p class="ec-sub" style="margin:0 0 10px">A nota de devolução não cancela as faturas a receber da nota de origem. Aqui estão as devoluções do período, a nota de origem e as faturas dela; cancele no Microvix e marque <b>Faturas excluídas</b> (vale para todos os usuários).</p>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
-          <select class="dash-select" id="dv-per" aria-label="Período das devoluções">
+        <p class="dv-mu" style="margin:0">A nota de devolução não cancela as faturas a receber da nota de origem. Cancele no Microvix e marque <b>Excluídas</b> (vale para todos os usuários).</p>
+        <div class="dv-top">
+          <select class="dash-select" id="dv-per" aria-label="Período das devoluções" style="width:auto;min-width:170px">
             ${[['ontem', 'Ontem'], ['hoje', 'Hoje'], ['7', 'Últimos 7 dias'], ['mes', 'Mês atual'], ['datas', 'Escolher datas…']].map(([k, t]) => `<option value="${k}" ${st.per === k ? 'selected' : ''}>${t}</option>`).join('')}
           </select>
-          <span id="dv-datas" ${st.per === 'datas' ? '' : 'hidden'}><input type="date" id="dv-ini" class="dash-select" aria-label="Data inicial" value="${st.ini}"> até <input type="date" id="dv-fim" class="dash-select" aria-label="Data final" value="${st.fim}"></span>
-          <button type="button" class="chip" data-f="pend" aria-pressed="${st.filtro === 'pend'}">Pendentes <b>${pend.length}</b></button>
-          <button type="button" class="chip" data-f="todas" aria-pressed="${st.filtro === 'todas'}">Todas <b>${todas.length}</b></button>
+          <span id="dv-datas" ${st.per === 'datas' ? '' : 'hidden'}><input type="date" id="dv-ini" class="dash-select" style="width:auto" aria-label="Data inicial" value="${st.ini}"> até <input type="date" id="dv-fim" class="dash-select" style="width:auto" aria-label="Data final" value="${st.fim}"></span>
+          <button type="button" class="dv-chip" data-f="pend" aria-pressed="${st.filtro === 'pend'}">Pendentes ${pend.length}</button>
+          <button type="button" class="dv-chip" data-f="todas" aria-pressed="${st.filtro === 'todas'}">Todas ${todas.length}</button>
           <button type="button" class="excel-btn" id="dv-excel" style="margin-left:auto">⤓ Excel</button>
         </div>
-        <div class="ec-kpis" style="display:flex;flex-wrap:wrap;gap:18px;margin:4px 0 12px;font-size:14px">
-          <span>Período: <b>${dmy(ini)}${ini !== fim ? ' a ' + dmy(fim) : ''}</b></span>
-          <span>Devoluções: <b>${todas.length}</b> · ${brl(todas.reduce((a, r) => a + r.v, 0))}</span>
-          <span>Pendentes: <b style="color:${pend.length ? '#c62828' : 'inherit'}">${pend.length}</b></span>
-          <span>Faturas em aberto a cancelar: <b>${abertasVis.length}</b> · ${brl(valAb)}</span>
+        <div class="dv-kpis">
+          <div class="dv-kpi"><span>Período</span><b style="font-size:15px">${dmy(ini)}${ini !== fim ? ' a ' + dmy(fim) : ''}</b></div>
+          <div class="dv-kpi"><span>Devoluções</span><b>${todas.length}</b> <span style="display:inline">${brl(todas.reduce((a, r) => a + r.v, 0))}</span></div>
+          <div class="dv-kpi"><span>Pendentes</span><b class="${pend.length ? 'dv-bad' : ''}">${pend.length}</b></div>
+          <div class="dv-kpi"><span>Faturas em aberto a cancelar</span><b>${abertasVis.length}</b> <span style="display:inline">${brl(valAb)}</span></div>
         </div>
-        <div style="overflow:auto;max-height:65vh"><table id="dv-tab" data-excel="nao">
-          <thead><tr><th>Faturas excluídas</th><th>Dia</th><th>Loja</th><th>Nota de devolução</th><th>Cliente</th><th style="text-align:right">Valor devolvido</th><th>Nota de origem</th><th>Faturas da nota de origem</th><th>Observação da devolução</th></tr></thead>
+        <div class="ec-tablewrap"><table class="ec-table" id="dv-tab" data-excel="nao">
+          <thead><tr><th>Excluídas</th><th>Dia</th><th>Loja</th><th>Devolução</th><th>Cliente</th><th class="ec-num">Valor</th><th>Nota de origem</th><th>Faturas da nota de origem</th></tr></thead>
           <tbody>${vis.map((r) => `<tr class="${exc(r) ? 'exc' : ''}">
-            <td style="white-space:nowrap"><label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-k="${esc(r.k)}" ${exc(r) ? 'checked' : ''}> excluídas</label>${exc(r) ? `<br><span class="mu">${esc(exc(r).q)} · ${new Date(exc(r).em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>` : ''}</td>
+            <td><label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" data-k="${esc(r.k)}" ${exc(r) ? 'checked' : ''}> ${exc(r) ? 'excluídas' : 'marcar'}</label>${exc(r) ? `<div class="dv-mu">${esc(String(exc(r).q).split('@')[0])} · ${new Date(exc(r).em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div>` : ''}</td>
             <td style="white-space:nowrap">${dm(r.d)}</td>
-            <td>${esc(r.ln || 'Loja ' + r.e)}</td>
-            <td style="white-space:nowrap">${esc(r.doc)}/${esc(r.s)}</td>
-            <td>${esc(r.nome || '—')}${r.cli ? `<br><span class="mu">cód. ${esc(r.cli)}</span>` : ''}</td>
-            <td style="text-align:right;white-space:nowrap">${brl(r.v)}</td>
-            <td>${origHtml(r)}</td>
-            <td>${fatHtml(r)}</td>
-            <td class="mu" style="max-width:260px">${esc(r.obs)}</td></tr>`).join('') || `<tr><td colspan="9" class="mu">${st.filtro === 'pend' ? 'Nenhuma devolução pendente neste período.' : 'Nenhuma devolução neste período.'}</td></tr>`}</tbody>
+            <td style="min-width:120px">${esc(curta(r.ln) || 'Loja ' + r.e)}</td>
+            <td style="white-space:nowrap"><b>${esc(r.doc)}/${esc(r.s)}</b>${r.obs ? `<div class="dv-mu dv-obs" title="${esc(r.obs)}">${esc(r.obs)}</div>` : ''}</td>
+            <td style="min-width:150px">${esc(r.nome || '—')}${r.cli ? `<div class="dv-mu">cód. ${esc(r.cli)}</div>` : ''}</td>
+            <td class="ec-num">${brl(r.v)}</td>
+            <td style="min-width:150px">${origHtml2(r)}</td>
+            <td>${fatHtml2(r)}</td></tr>`).join('') || `<tr><td colspan="8" class="dv-mu">${st.filtro === 'pend' ? 'Nenhuma devolução pendente neste período.' : 'Nenhuma devolução neste período.'}</td></tr>`}</tbody>
         </table></div>
-        <div style="margin-top:16px">
+        <div style="margin-top:18px">
           <label for="dv-copia" style="font-weight:700;display:block;margin-bottom:6px">Faturas em aberto para cancelar no Microvix (${abertasVis.length}) — copie e cole:</label>
           <textarea id="dv-copia" readonly>${esc(copia)}</textarea>
-          <div style="display:flex;gap:8px;margin-top:6px;align-items:center"><button type="button" class="btn" id="dv-copiar" ${copia ? '' : 'disabled'}>Copiar faturas</button><span class="mu" id="dv-ok"></span></div>
+          <div style="display:flex;gap:8px;margin-top:6px;align-items:center"><button type="button" class="dv-chip" id="dv-copiar" ${copia ? '' : 'disabled'}>Copiar faturas</button><span class="dv-mu" id="dv-ok"></span></div>
         </div>
-        <p class="mu" style="margin-top:10px">Atualizado de hora em hora (8h às 22h). Última leitura: ${gerado ? new Date(gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}. Origem achada pela observação da devolução, pela chave da nota referenciada no XML ou, sem referência, pela venda anterior do mesmo cliente com o mesmo produto e valor (provável: conferir). Pendente = tem fatura em aberto ou a origem não foi encontrada.</p>
+        <p class="dv-mu" style="margin-top:10px">Atualizado de hora em hora (8h às 22h). Última leitura: ${gerado ? new Date(gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}. Origem achada pela observação da devolução, pela chave da nota referenciada no XML ou, sem referência, pela venda anterior do mesmo cliente com o mesmo produto e valor (provável: conferir). Pendente = tem fatura em aberto ou a origem não foi encontrada. Passe o mouse na observação para ler inteira.</p>
       </div>`;
     const per = document.getElementById('dv-per'); per.onchange = () => { st.per = per.value; desenhar(); };
     const di = document.getElementById('dv-ini'), df = document.getElementById('dv-fim');
