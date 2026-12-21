@@ -52,6 +52,7 @@ export function montarBarra(s, ativa) {
   vigiarInatividade();
   medirTopo(el);
   if (s.ve.includes('faturamento')) { avisarDescontos(el, nav, s.user.uid); avisarPayjoy(el, s.user.uid); }
+  if (s.ve.includes('financeiro')) avisarDevolucoes(el);
   // Exportar para Excel em todas as páginas de relatório
   if (!['admin', 'atualizar', 'inicio'].includes(ativa) && !document.querySelector('script[data-excel]')) {
     const sc = document.createElement('script'); sc.src = 'excel.js?v=4'; sc.dataset.excel = '1'; document.head.append(sc);
@@ -224,6 +225,38 @@ async function avisarPayjoy(barra, uid) {
     };
     addEventListener('auditoria-payjoy', atualizar);
     atualizar();
+  } catch (e) { /* sem aviso */ }
+}
+
+// Aviso Financeiro: devoluções de ONTEM com faturas a receber ainda em aberto (ou sem a nota de origem achada),
+// que ninguém marcou como "faturas excluídas" (marcação compartilhada em relatorio/devolucoes/baixas/{mes}).
+async function avisarDevolucoes(barra) {
+  try {
+    const ontem = new Date(Date.parse(hojeSP() + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10), m = ontem.slice(0, 7);
+    const [d, b] = await Promise.all([getDoc(doc(db, 'relatorio', 'devolucoes', 'meses', m)), getDoc(doc(db, 'relatorio', 'devolucoes', 'baixas', m)).catch(() => null)]);
+    if (!d.exists()) return;
+    const v = JSON.parse(d.data().json).v || {};
+    let B = b && b.exists() ? (b.data().v || {}) : {};
+    const aberta = (f) => !f[5] && !f[6];
+    const lista = Object.entries(v).filter(([k, r]) => r.d === ontem && (r.fat.some(aberta) || !r.orig || !r.orig.id));
+    if (!lista.length) return;
+    const el = document.createElement('div'); el.id = 'aviso-devolucoes'; el.setAttribute('role', 'status');
+    el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:9px 16px;background:#eef4ff;color:#173a7a;border-bottom:1px solid #b9cdf3;font-size:14px';
+    const t = document.createElement('span');
+    const ver = document.createElement('a'); ver.href = 'financeiro.html#devolucoes'; ver.textContent = 'Ver devoluções'; ver.style.cssText = 'color:#173a7a;font-weight:600';
+    ver.onclick = () => { if (location.pathname.endsWith('financeiro.html')) { location.hash = 'devolucoes'; return false; } };
+    el.append(t, ver);
+    const brl = (x) => x.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const atualizar = async (reler) => {
+      if (reler) { try { const n = await getDoc(doc(db, 'relatorio', 'devolucoes', 'baixas', m)); B = n.exists() ? (n.data().v || {}) : {}; } catch (e) { /* mantém */ } }
+      const pend = lista.filter(([k]) => !B[k]);
+      if (!pend.length) { el.remove(); return; }
+      const fats = []; pend.forEach(([, r]) => r.fat.filter(aberta).forEach((f) => fats.push(f)));
+      t.textContent = `⚠ ${pend.length} ${pend.length > 1 ? 'devoluções' : 'devolução'} de ontem com faturas a cancelar: ${fats.length} ${fats.length === 1 ? 'fatura' : 'faturas'} em aberto (${brl(fats.reduce((a, f) => a + f[4], 0))})${pend.some(([, r]) => !r.orig || !r.orig.id) ? ', e nota de origem a conferir' : ''}.`;
+      if (!el.isConnected) { const ref = document.getElementById('aviso-payjoy') || document.getElementById('aviso-descontos') || barra; ref.insertAdjacentElement('afterend', el); }
+    };
+    addEventListener('devolucoes-baixas', () => atualizar(true));
+    atualizar(false);
   } catch (e) { /* sem aviso */ }
 }
 

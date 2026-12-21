@@ -1,5 +1,5 @@
 // Página Faturamento: confere o acesso, lê os dados do coletor (Microvix) no Firestore e desenha o painel.
-import { exigir, db } from "./sessao.js?v=24";
+import { exigir, db } from "./sessao.js?v=25";
 import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:faturamento', 'faturamento');
@@ -34,8 +34,8 @@ async function lerImportado(dia) {
 let cad = null;
 async function cadastros() {
   if (cad) return cad;
-  const [p, v, l] = await Promise.all(['_produtos', '_vendedores', '_lojas'].map(lerDoc));
-  cad = { p: p ? p.d.p : {}, v: v ? v.d.v : {}, l: l ? l.d.l : {} };
+  const [p, v, l, cu] = await Promise.all(['_produtos', '_vendedores', '_lojas', '_cupons'].map((k) => lerDoc(k).catch(() => null)));
+  cad = { p: p ? p.d.p : {}, v: v ? v.d.v : {}, l: l ? l.d.l : {}, cu: cu ? cu.d : { v: {}, c: {} } };
   return cad;
 }
 

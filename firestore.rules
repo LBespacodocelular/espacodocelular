@@ -105,6 +105,12 @@ service cloud.firestore {
       allow write: if edita('financeiro');
     }
 
+    // Devoluções (18/12): quem vê o Financeiro marca "faturas excluídas" (vale para todos). Só o mapa "v".
+    match /relatorio/devolucoes/baixas/{mes} {
+      allow read: if ve('financeiro');
+      allow write: if ve('financeiro') && request.resource.data.keys().hasOnly(['v']);
+    }
+
     // Faturamento (e dados do coletor)
     match /faturamento/{doc=**} {
       allow read: if ve('faturamento');

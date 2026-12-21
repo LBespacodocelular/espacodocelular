@@ -344,6 +344,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
       <button type="button" role="tab" data-aba-btn="pagar">A pagar</button>
       <button type="button" role="tab" data-aba-btn="saldos">Saldos</button>
       <button type="button" role="tab" data-aba-btn="caixa">Caixa</button>
+      <button type="button" role="tab" data-aba-btn="devolucoes">Devoluções</button>
     </nav>
     <button type="button" class="db-ftoggle" aria-expanded="false">Filtros<span class="db-fn" data-draw="fcount"></span></button>
     <div class="db-filtros">
@@ -439,6 +440,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
       <a href="#pagar"><b>Contas a pagar</b><span>Pagamentos por categoria, centro de custo e empresa, com detalhamento</span></a>
       <a href="#saldos"><b>Saldos bancários</b><span>Saldo Santander por conta</span></a>
       <a href="#caixa"><b>Caixa loja, trânsito e caixa ADM</b><span>Dinheiro das lojas, malotes em trânsito e conta central, loja a loja</span></a>
+      <a href="#devolucoes"><b>Devoluções com faturas a cancelar</b><span>Notas devolvidas, nota de origem e as faturas a receber que ainda estão em aberto</span></a>
     </div>
   </section>
 
@@ -575,6 +577,10 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 
   <section class="db-aba" data-aba="caixa" role="tabpanel" hidden>
     <div id="cx-root"><div class="ec-card"><p class="ec-sub">Carregando caixa…</p></div></div>
+  </section>
+
+  <section class="db-aba" data-aba="devolucoes" role="tabpanel" hidden>
+    <div id="dv-root"><div class="ec-card"><p class="ec-sub">Carregando devoluções…</p></div></div>
   </section>
 
   <details class="ec-notes" id="notas">
@@ -1275,11 +1281,11 @@ window.dbAba = function (nome, rolar) {
   const abas = Array.from(document.querySelectorAll('[data-aba]'));
   if (!abas.some((a) => a.dataset.aba === nome)) nome = 'geral';
   abas.forEach((a) => { a.hidden = a.dataset.aba !== nome; });
-  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa'; });
+  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes'; });
   document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
   document.querySelectorAll('[data-abas]').forEach((f) => { f.hidden = !f.dataset.abas.split(' ').includes(nome); });
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
-  const NOMES = { receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM' };
+  const NOMES = { receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar' };
   const tr = document.getElementById('trilha');
   if (tr) tr.innerHTML = nome === 'geral' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : '<a href="#geral">← Painel</a> · <b>' + NOMES[nome] + '</b>';
   dash._render();
@@ -1294,6 +1300,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=28"></script>
+<script type="module" src="financeiro.js?v=29"></script>
 </body>
 </html>

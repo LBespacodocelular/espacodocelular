@@ -202,12 +202,13 @@
 </div>
 
 <div data-v="descontos" hidden>
-  <p class="sub">Desconto = diferença entre o preço de tabela e o valor vendido. Margem estimada pelo custo do produto no Microvix.</p>
+  <p class="sub">Desconto = diferença entre o preço de tabela e o valor vendido, <b>sem os cupons de desconto</b> (Venda Fácil › Cupom), que aparecem separados. Margem e markup pelo custo médio do Microvix.</p>
   <section class="kpis" id="ds-kpis"></section>
   <div class="grade">
     <section class="cartao"><h2>Desconto por loja</h2><p class="ajuda">% de desconto sobre o preço de tabela. Ordenado do maior para o menor.</p><div id="ds-lojas"></div></section>
     <section class="cartao"><h2>Margem por setor</h2><p class="ajuda">Estimada: (vendido − custo) ÷ vendido.</p><div id="ds-setor"></div></section>
   </div>
+  <section class="cartao"><h2>Markup por loja</h2><p class="ajuda">Markup = (vendido − custo médio) ÷ custo médio. Markup de tabela = o que a loja teria vendendo pelo preço de tabela; a diferença entre os dois é o quanto o desconto consumiu. Só entram itens com custo informado; respeita período, loja e setores escolhidos. Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-mk"></table></div></section>
   <section class="cartao"><h2>Desconto por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-vend"></table></div></section>
 </div>
 
@@ -257,8 +258,8 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=19"></script>
-<script type="module" src="faturamento.js?v=27"></script>
-<script type="module" src="payjoy.js?v=15"></script>
+<script src="faturamento-painel.js?v=20"></script>
+<script type="module" src="faturamento.js?v=28"></script>
+<script type="module" src="payjoy.js?v=16"></script>
 </body>
 </html>

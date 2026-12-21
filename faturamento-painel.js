@@ -106,6 +106,16 @@ function montar(docs, cad) {
         emitido: t[8] > 0, usado: t[8] < 0, vendedor: t[8] < 0 ? (vendaPorDoc[t[0] + '|' + t[7] + '|' + t[6]] || '') : '' });
     }
   }
+  // Cupom de desconto (Venda Fácil > Cupom) entra no Microvix como desconto da venda. Não é desconto do vendedor:
+  // o valor do cupom sai do desconto de cada item da venda (na proporção do desconto) e fica em l.cupom, separado.
+  const CU = (cad.cu && cad.cu.v) || {}, CC = (cad.cu && cad.cu.c) || {}, porVenda = {};
+  linhas.forEach((l) => { if (l.ident && !l.devolucao && CU[l.loja_cod + '|' + l.ident]) (porVenda[l.loja_cod + '|' + l.ident] = porVenda[l.loja_cod + '|' + l.ident] || []).push(l); });
+  Object.entries(porVenda).forEach(([k, ls]) => {
+    const [id, valor] = CU[k], cod = (CC[id] || [])[0] || ('cupom ' + id), dt = ls.reduce((a, l) => a + Math.max(0, l.desconto), 0), vt = ls.reduce((a, l) => a + l.liquido, 0);
+    let resta = valor;
+    ls.forEach((l, i) => { const parte = i === ls.length - 1 ? resta : Math.round(valor * (dt > 0.009 ? Math.max(0, l.desconto) / dt : (vt ? l.liquido / vt : 1 / ls.length)) * 100) / 100;
+      const c = Math.max(0, Math.min(parte, Math.max(0, l.desconto))); l.cupom = c; l.cupomCod = cod; l.desconto = Math.round((l.desconto - c) * 100) / 100; resta = Math.round((resta - parte) * 100) / 100; });
+  });
   const lojas = Object.keys(L).map((k) => [/^\d+$/.test(k) ? Number(k) : k, L[k]])
     .sort((a, b) => (typeof a[0] === 'number' ? 0 : 1) - (typeof b[0] === 'number' ? 0 : 1) || (typeof a[0] === 'number' ? a[0] - b[0] : String(a[1]).localeCompare(b[1])));
   return { linhas, planos, vales, lojas, atualizado, dias: docs.map((x) => x.dia), pagto };
@@ -284,21 +294,40 @@ function descontos() {
   const tel = cc.filter((l) => l.setor === 'Telefonia'), ta = S(tel.map((l) => l.liquido)), tc = S(tel.map((l) => l.custo));
   $('ds-kpis').innerHTML = kpiHtml([['Desconto concedido', brl(des), 'sobre preço de tabela de ' + brl0(tab)], ['% de desconto', pct(tab ? des / tab : 0), 'desconto ÷ preço de tabela'],
     ['Vendas com desconto', `${comDesc} de ${notas}`, pct(notas ? comDesc / notas : 0) + ' das notas'], ['Margem bruta estimada', pct(liqC ? (liqC - cus) / liqC : 0), brl0(liqC - cus) + ' de lucro bruto'],
-    ['Margem em Telefonia', ta ? pct((ta - tc) / ta) : '–', 'aparelhos']]);
+    ['Margem em Telefonia', ta ? pct((ta - tc) / ta) : '–', 'aparelhos'],
+    ['Cupons de desconto', brl(S(base.map((l) => l.cupom || 0))), new Set(base.filter((l) => l.cupom > 0).map((l) => l.venda)).size + ' vendas · fora do desconto']]);
   const dl = D.lojas.map(([c, n]) => { const ls = base.filter((l) => l.loja_cod === c); return { c, n, d: S(ls.map((l) => l.desconto)), t: S(ls.map((l) => l.tabela)) }; }).filter((x) => x.t > 0).sort((a, b) => b.d / b.t - a.d / a.t);
   const maxP = Math.max(...dl.map((x) => x.d / x.t), 0.0001), ed = $('ds-lojas');
   ed.innerHTML = dl.map((x) => `<div class="lin2"><div class="n">${rot(x.c, esc(x.n))}</div><div class="barras"><div class="pista"><span style="width:${x.d / x.t / maxP * 100}%;background:var(--s2)"></span></div></div><div class="val"><b>${pct(x.d / x.t)}</b> · ${brl0(x.d)}</div></div>`).join('');
   ed.querySelectorAll('.lin2').forEach((e, i) => dica(e, `<b>${esc(dl[i].n)}</b>Desconto ${brl(dl[i].d)}<br>sobre tabela de ${brl(dl[i].t)}`));
   const st = SETORES.map(([s, c]) => { const ls = cc.filter((l) => l.setor === s); const a = S(ls.map((l) => l.liquido)), b = S(ls.map((l) => l.custo)); return { s, c, a, m: a ? (a - b) / a : 0, d: S(ls.map((l) => l.desconto)) }; }).filter((x) => x.a > 0);
   $('ds-setor').innerHTML = st.map((x) => `<div class="lin2"><div class="n">${x.s}</div><div class="barras"><div class="pista"><span style="width:${Math.max(0, x.m) * 100}%;background:var(${x.c})"></span></div></div><div class="val"><b>${pct(x.m)}</b> · desc. ${brl0(x.d)}</div></div>`).join('');
+  markupLojas(cc);
   alerta();
   const vm = new Map(); for (const l of base) { const k = l.loja_cod + '|' + l.vend_cod; if (!vm.has(k)) vm.set(k, { nome: l.vendedor, loja: l.loja, ls: [] }); vm.get(k).ls.push(l); }
-  const vs = [...vm.values()].map((v) => { const a = S(v.ls.map((l) => l.liquido)), d = S(v.ls.map((l) => l.desconto)), t = S(v.ls.map((l) => l.tabela)), k = v.ls.filter((l) => !l.semCusto), ak = S(k.map((l) => l.liquido)), c = S(k.map((l) => l.custo)); return { nome: v.nome, loja: v.loja, liquido: a, desconto: d, pd: t ? d / t : 0, margem: ak ? (ak - c) / ak : 0 }; });
+  const vs = [...vm.values()].map((v) => { const a = S(v.ls.map((l) => l.liquido)), d = S(v.ls.map((l) => l.desconto)), t = S(v.ls.map((l) => l.tabela)), k = v.ls.filter((l) => !l.semCusto), ak = S(k.map((l) => l.liquido)), c = S(k.map((l) => l.custo)); return { nome: v.nome, loja: v.loja, liquido: a, desconto: d, pd: t ? d / t : 0, cupom: S(v.ls.map((l) => l.cupom || 0)), margem: ak ? (ak - c) / ak : 0 }; });
   vs.sort((a, b) => { const x = a[ordemDs.k], y = b[ordemDs.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ordemDs.d; });
-  const cols = [['nome', 'Vendedor'], ['loja', 'Loja'], ['liquido', 'Vendido', 1], ['desconto', 'Desconto (R$)', 1], ['pd', '% desconto', 1], ['margem', 'Margem estimada', 1]];
+  const cols = [['nome', 'Vendedor'], ['loja', 'Loja'], ['liquido', 'Vendido', 1], ['desconto', 'Desconto (R$)', 1], ['pd', '% desconto', 1], ['cupom', 'Cupom (R$)', 1], ['margem', 'Margem estimada', 1]];
   const tv = $('ds-vend');
-  tv.innerHTML = '<tr>' + cols.map(([k, t, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${t}${ordemDs.k === k ? (ordemDs.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' + vs.map((v) => `<tr><td>${esc(v.nome)}</td><td>${esc(v.loja)}</td><td class="num">${brl(v.liquido)}</td><td class="num">${brl(v.desconto)}</td><td class="num">${pct(v.pd)}</td><td class="num">${pct(v.margem)}</td></tr>`).join('');
+  tv.innerHTML = '<tr>' + cols.map(([k, t, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${t}${ordemDs.k === k ? (ordemDs.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' + vs.map((v) => `<tr><td>${esc(v.nome)}</td><td>${esc(v.loja)}</td><td class="num">${brl(v.liquido)}</td><td class="num">${brl(v.desconto)}</td><td class="num">${pct(v.pd)}</td><td class="num">${v.cupom ? brl(v.cupom) : '–'}</td><td class="num">${pct(v.margem)}</td></tr>`).join('');
   tv.querySelectorAll('th').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemDs = ordemDs.k === k ? { k, d: -ordemDs.d } : { k, d: (k === 'nome' || k === 'loja') ? 1 : -1 }; descontos(); }; });
+}
+
+// Markup por loja (para os gerentes controlarem desconto): markup praticado × markup de tabela, pelo custo médio.
+let ordemMk = { k: 'mk', d: 1 };
+function markupLojas(cc) {
+  const S = (a) => a.reduce((x, v) => x + v, 0);
+  const linha = (n, ls) => { const v = S(ls.map((l) => l.liquido)), c = S(ls.map((l) => l.custo)), t = S(ls.map((l) => l.tabela)), d = S(ls.map((l) => l.desconto));
+    return { n, v, c, t, d, cu: S(ls.map((l) => l.cupom || 0)), mk: c ? (v - c) / c : 0, mt: c ? (t - c) / c : 0, pd: t ? d / t : 0, mg: v ? (v - c) / v : 0 }; };
+  const rs = D.lojas.map(([cod, n]) => linha(n, cc.filter((l) => l.loja_cod === cod))).filter((x) => x.c > 0);
+  rs.sort((a, b) => { const x = a[ordemMk.k], y = b[ordemMk.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ordemMk.d; });
+  const tot = linha('Total', cc);
+  const cols = [['n', 'Loja'], ['v', 'Vendido', 1], ['c', 'Custo médio', 1], ['mk', 'Markup', 1], ['mt', 'Markup de tabela', 1], ['pd', '% desconto', 1], ['cu', 'Cupom (R$)', 1], ['mg', 'Margem', 1]];
+  const td = (r) => `<td>${esc(r.n)}</td><td class="num">${brl(r.v)}</td><td class="num">${brl(r.c)}</td><td class="num"><b>${pct(r.mk)}</b></td><td class="num">${pct(r.mt)}</td><td class="num">${pct(r.pd)}</td><td class="num">${r.cu ? brl(r.cu) : '–'}</td><td class="num">${pct(r.mg)}</td>`;
+  const t = $('ds-mk'); if (!t) return;
+  t.innerHTML = '<tr>' + cols.map(([k, x, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${x}${ordemMk.k === k ? (ordemMk.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' +
+    rs.map((r) => `<tr>${td(r)}</tr>`).join('') + (rs.length > 1 ? `<tr style="font-weight:700">${td(tot)}</tr>` : '');
+  t.querySelectorAll('th').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemMk = ordemMk.k === k ? { k, d: -ordemMk.d } : { k, d: 1 }; markupLojas(cc); }; });
 }
 
 // Exceções de alerta (promoções com desconto manual), cadastradas em Faturamento > Alerta de descontos.
@@ -311,7 +340,7 @@ let ordemAl = { k: 'pd', d: -1 };
 // Colunas do alerta (clique no título para classificar)
 const COLS_AL = [
   ['produto', 'Produto'], ['dia', 'Data'], ['loja', 'Loja'], ['vendedor', 'Vendedor'], ['fp', 'Pagamento'],
-  ['liquido', 'Vendido', 1], ['pd', 'Desconto', 1], ['custo', 'Custo', 1], ['mp', 'Margem', 1], ['ino', 'Inovare junto', 1], ['aud', 'Auditoria', 1]
+  ['liquido', 'Vendido', 1], ['pd', 'Desconto', 1], ['custo', 'Custo médio', 1], ['mp', 'Margem', 1], ['ino', 'Inovare junto', 1], ['aud', 'Auditoria', 1]
 ];
 function alerta() {
   const base = porLojaFiltro(D.linhas).filter((l) => l.setor === 'Telefonia');
@@ -355,7 +384,7 @@ function alerta() {
     <td class="al-prod">${esc(l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 48))}<br><span class="mu">nota ${esc(l.doc.split('-').slice(1).join('/'))}</span>${l._exc && !comExc ? `<br><span class="mu">acima até do limite da exceção "${esc(l._exc.motivo)}" (${l._exc.limPct}%)</span>` : ''}${comExc ? `<br><span class="selo-promo">${esc(l._exc ? l._exc.motivo : 'troca')}</span>` : ''}</td>
     <td class="nw">${dm(l.dia)}</td><td>${esc(l.loja)}</td><td>${esc(l.vendedor)}</td><td class="al-fp">${fp(l)}</td>
     <td class="num">${brl0(l.liquido)}<br><span class="mu">tab. ${brl0(l.tabela)}</span></td>
-    <td class="num"><b>${pct(l.desconto / l.tabela)}</b><br><span class="mu">${brl0(l.desconto)}</span></td>
+    <td class="num"><b>${pct(l.desconto / l.tabela)}</b><br><span class="mu">${brl0(l.desconto)}</span>${l.cupom ? `<br><span class="mu" title="Cupom de desconto: não entra no desconto">+ cupom ${brl0(l.cupom)}</span>` : ''}</td>
     <td class="num">${l.semCusto ? '<span class="mu">—</span>' : brl0(l.custo)}</td>
     ${(() => { const m = valor(l, 'mg'), p = valor(l, 'mp'); return Number.isFinite(m) ? `<td class="num ${m < 0 ? 'baixo' : ''}"><b>${pct(p)}</b><br><span class="mu">${brl0(m)}</span></td>` : '<td class="num mu">—</td>'; })()}
     <td class="num">${ino(l) ? `<b class="ino-sim">Sim · ${brl0(ino(l).v)}</b>${ino(l).v >= l.desconto ? '<br><span class="selo-promo" title="O valor do Inovare cobre o desconto dado">cobre o desconto</span>' : ''}<br><span class="mu">${esc([...new Set(ino(l).n)].join(', ').slice(0, 40))}</span>` : '<span class="mu">Não</span>'}</td>
@@ -365,13 +394,31 @@ function alerta() {
     return `<tr class="tot"><td colspan="5"><b>Total (${arr.length})</b></td><td class="num">${brl0(S((l) => l.liquido))}<br><span class="mu">tab. ${brl0(tb)}</span></td><td class="num"><b>${tb ? pct(ds / tb) : '—'}</b><br><span class="mu">${brl0(ds)}</span></td><td class="num">${cc.length ? brl0(c) : '—'}</td><td class="num"><b>${vc ? pct((vc - c) / vc) : '—'}</b><br><span class="mu">${cc.length ? brl0(vc - c) : ''}</span></td><td class="num">${arr.filter(ino).length} com Inovare<br><span class="mu">${brl0(S((l) => ino(l) ? ino(l).v : 0))}</span></td>${comExc ? '' : '<td></td>'}</tr>`; };
   const pend = top.filter((l) => !aud(l));
   const LIM = 1000;
-  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${pend.length} ${pend.length === 1 ? 'item' : 'itens'} para você auditar</b>${top.length > pend.length ? ` · ${top.length - pend.length} já auditado(s) por você` : ''} · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto · <b>${top.filter(ino).length} de ${top.length}</b> levaram Inovare junto · clique no título de uma coluna para classificar</span>${pend.length && AUD ? '<button type="button" class="btn" id="aud-todos">Marcar todos como auditados</button>' : ''}${$('f-periodo') && $('f-periodo').value !== 'mes' ? '<button type="button" class="chip" id="al-mes">Ver o mês inteiro</button>' : ''}</p>` : `<div class="vazio">Nenhum desconto acima do limite.${$('f-periodo') && $('f-periodo').value !== 'mes' ? ' <button type="button" class="chip" id="al-mes">Ver o mês inteiro</button>' : ''}</div>`) +
-    (top.length ? '<table id="ds-alerta" class="al">' + cab(false) + top.slice(0, LIM).map((l) => linha(l, false)).join('') + tot(top, false) + '</table>' + (top.length > LIM ? `<p class="mu" style="font-size:12px">Mostrando ${LIM} de ${top.length}. O Excel "dados do período" no topo traz todas.</p>` : '') : '') +
-    (promo.length ? `<details class="promo"><summary>${promo.length} ${promo.length > 1 ? 'itens' : 'item'} acima do limite dentro de exceção (promoção), sem alerta · ${brl(promo.reduce((a, l) => a + l.desconto, 0))} em desconto</summary><table class="al">${cab(true)}${promo.slice(0, LIM).map((l) => linha(l, true)).join('')}${tot(promo, true)}</table></details>` : '') +
-    (trocas.length ? `<details class="promo"><summary>${trocas.length} ${trocas.length > 1 ? 'trocas' : 'troca'} fora do alerta (aparelho a preço simbólico ou cliente que devolveu um aparelho na mesma loja e dia)</summary><table class="al">${cab(true)}${trocas.slice(0, LIM).map((l) => linha(l, true)).join('')}</table></details>` : '');
+  $('ds-top').innerHTML = (top.length ? `<p style="margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><span><b class="baixo">${pend.length} ${pend.length === 1 ? 'item' : 'itens'} para você auditar</b>${top.length > pend.length ? ` · ${top.length - pend.length} já auditado(s) por você` : ''} · ${brl(top.reduce((a, l) => a + l.desconto, 0))} em desconto · <b>${top.filter(ino).length} de ${top.length}</b> levaram Inovare junto · clique no título de uma coluna para classificar</span>${pend.length && AUD ? '<button type="button" class="btn" id="aud-todos">Marcar todos como auditados</button>' : ''}<button type="button" class="excel-btn" id="al-excel" title="Uma informação por coluna: desconto, margem, custo e Inovare separados">⤓ Excel</button>${$('f-periodo') && $('f-periodo').value !== 'mes' ? '<button type="button" class="chip" id="al-mes">Ver o mês inteiro</button>' : ''}</p>` : `<div class="vazio">Nenhum desconto acima do limite.${$('f-periodo') && $('f-periodo').value !== 'mes' ? ' <button type="button" class="chip" id="al-mes">Ver o mês inteiro</button>' : ''}</div>`) +
+    (top.length ? '<table id="ds-alerta" class="al" data-excel="nao">' + cab(false) + top.slice(0, LIM).map((l) => linha(l, false)).join('') + tot(top, false) + '</table>' + (top.length > LIM ? `<p class="mu" style="font-size:12px">Mostrando ${LIM} de ${top.length}. O Excel "dados do período" no topo traz todas.</p>` : '') : '') +
+    (promo.length ? `<details class="promo" data-excel="nao"><summary>${promo.length} ${promo.length > 1 ? 'itens' : 'item'} acima do limite dentro de exceção (promoção), sem alerta · ${brl(promo.reduce((a, l) => a + l.desconto, 0))} em desconto</summary><table class="al">${cab(true)}${promo.slice(0, LIM).map((l) => linha(l, true)).join('')}${tot(promo, true)}</table></details>` : '') +
+    (trocas.length ? `<details class="promo" data-excel="nao"><summary>${trocas.length} ${trocas.length > 1 ? 'trocas' : 'troca'} fora do alerta (aparelho a preço simbólico ou cliente que devolveu um aparelho na mesma loja e dia)</summary><table class="al">${cab(true)}${trocas.slice(0, LIM).map((l) => linha(l, true)).join('')}</table></details>` : '');
   $('ds-top').querySelectorAll('th[data-k]').forEach((th) => { th.onclick = () => { const k = th.dataset.k; ordemAl = ordemAl.k === k ? { k, d: -ordemAl.d } : { k, d: ['produto', 'loja', 'vendedor', 'fp'].includes(k) ? 1 : -1 }; alerta(); }; });
   $('ds-top').querySelectorAll('input[data-aud]').forEach((cb) => { cb.onchange = () => { cb.disabled = true; AUD.marcar([cb.dataset.aud], cb.checked); }; });
   const bt = $('aud-todos'); if (bt) bt.onclick = () => { bt.disabled = true; AUD.marcar(pend.filter((l) => l.ident).map(chave)); };
+  // Excel do alerta: uma informação por coluna (para filtrar e cobrar cada vendedor), nas mesmas linhas e ordem da tela
+  const bx = $('al-excel'); if (bx) bx.onclick = async () => {
+    if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
+    const colunas = [{ t: 'Data', f: 'data' }, { t: 'Hora' }, { t: 'Loja' }, { t: 'Vendedor' }, { t: 'Nota' }, { t: 'Código' }, { t: 'Produto' }, { t: 'Pagamento' },
+      { t: 'Preço de tabela', f: 'brl' }, { t: 'Vendido', f: 'brl' }, { t: 'Desconto (R$)', f: 'brl' }, { t: 'Desconto (%)', f: 'pct' }, { t: 'Cupom de desconto (R$)', f: 'brl' }, { t: 'Código do cupom' },
+      { t: 'Custo médio', f: 'brl' }, { t: 'Margem (R$)', f: 'brl' }, { t: 'Margem (%)', f: 'pct' },
+      { t: 'Inovare junto' }, { t: 'Valor Inovare', f: 'brl' }, { t: 'Inovare cobre o desconto' }, { t: 'Itens Inovare' }, { t: 'Exceção / motivo' }, { t: 'Auditado' }];
+    const lin = (arr, comExc) => arr.map((l) => { const m = valor(l, 'mg'), p = valor(l, 'mp'), io = ino(l);
+      return [l.dia, l.hora || '', l.loja, l.vendedor, l.doc.split('-').slice(1).join('/'), String(l.cod || ''), l.produto, fpTexto(l),
+        l.tabela, l.liquido, l.desconto, l.tabela ? l.desconto / l.tabela : null, l.cupom || null, l.cupomCod || '',
+        l.semCusto ? null : l.custo, Number.isFinite(m) ? m : null, Number.isFinite(p) ? p : null,
+        io ? 'Sim' : 'Não', io ? io.v : null, io ? (io.v >= l.desconto ? 'Sim' : 'Não') : '', io ? [...new Set(io.n)].join(', ') : '',
+        comExc ? (l._exc ? l._exc.motivo : 'troca') : (l._exc ? 'acima até do limite da exceção "' + l._exc.motivo + '"' : ''), comExc ? '' : (aud(l) ? 'sim' : 'não')]; });
+    const abas = [{ nome: 'Alerta de descontos', colunas, linhas: lin(top, false) }];
+    if (promo.length) abas.push({ nome: 'Dentro de exceção', colunas, linhas: lin(promo, true) });
+    if (trocas.length) abas.push({ nome: 'Trocas', colunas, linhas: lin(trocas, true) });
+    await window.excel.baixar('alerta-descontos-' + (rotulo || 'periodo'), abas);
+  };
   const bm = $('al-mes'); if (bm) bm.onclick = () => { const f = $('f-periodo'); f.value = 'mes'; f.dispatchEvent(new Event('change')); };
 }
 addEventListener('auditoria-alertas', () => { if (D && document.getElementById('ds-top')) alerta(); });

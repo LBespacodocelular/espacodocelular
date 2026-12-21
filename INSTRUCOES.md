@@ -227,3 +227,21 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Decisão do usuário (18/12): NF-e sem nome do cliente mas com venda interna achada pelo mesmo valor conta como OK ("Com as duas notas"), com observação na linha; a situação "NF-e sem nome do cliente" deixou de existir. Sem par continua erro ("NF-e sem nome e sem venda interna").
 - Janela NF-e × venda interna ampliada de 3 para 7 dias (18/12, a pedido): payjoy-cruzar.js JANELA = 7; aviso do topo lê 14 dias; coletor lê vizinhos ±7 dias e, de hora em hora, as lojas com PayJoy nos últimos 7 dias. Recarga feita desde 12/12.
 - NFC-e da PayJoy (erro) agora é ligada à venda interna do mesmo cliente ou valor (mesma loja, até 7 dias), para a mesma venda não aparecer duas vezes (NFC-e + "Falta a NF-e"). Ex.: loja 27, NFC-e 30/4 (14/12) × 220/D1 Ana Paula Guimarães, R$ 1.400 / financiado R$ 1.120.
+
+## Financeiro › Devoluções com faturas a cancelar (18/12)
+- Nota de devolução (operação DS) não cancela as faturas a receber da nota de origem. Coletor `devolucoesColetar` (de hora em hora, 8h–22h, ontem e hoje; carga `devolucoesHistorico` desde 01/12) grava `relatorio/devolucoes/meses/{AAAA-MM}`.
+- Origem: 1) observação da devolução ("NFC-e: 253/4"); 2) chave da nota referenciada no XML (`<refNFe>`); 3) sem referência: venda anterior do mesmo cliente, mesmo produto e valor, mesma loja, até 45 dias (marcada "provável"). Faturas: `LinxFaturas` pelo identificador da venda de origem.
+- Aba Financeiro › Devoluções (devolucoes.js): período próprio (padrão Ontem), Pendentes/Todas, faturas por devolução (número, parcela, vencimento, valor, situação), campo para copiar as faturas em aberto, Excel com uma fatura por linha, checkbox "Faturas excluídas" compartilhado (`relatorio/devolucoes/baixas/{mes}`; regra nova no Firestore).
+- Aviso do topo (azul) para quem vê o Financeiro: devoluções de ontem com fatura em aberto ou origem não achada, ainda não marcadas.
+
+## Custo médio e Excel do alerta de descontos (18/12)
+- Coletor do faturamento grava o custo pelo `custo_medio_epoca` do LinxMovimento (sem ele, preço de custo); estoque usa `custo_medio` do LinxProdutosDetalhes quando houver. Recarga de dezembro feita em 18/12.
+- Alerta de descontos: Excel próprio com uma informação por coluna (tabela, vendido, desconto R$ e %, custo médio, margem R$ e %, Inovare, exceção, auditado); exceções e trocas em abas separadas.
+
+## Markup por loja (21/12)
+- Faturamento › Descontos e margem › "Markup por loja": vendido, custo médio, markup = (vendido − custo) ÷ custo, markup de tabela = (tabela − custo) ÷ custo, % desconto e margem; só itens com custo; segue período, loja e setores; ordenável; Excel pelo botão da tabela.
+
+## Cupons de desconto (21/12)
+- Cupom informado no pagamento (Venda Fácil › Cupom) entra no Microvix como desconto do item, com o valor do cupom (conferido em 21/12: cupom R$ 100 = desconto R$ 100).
+- Coletor `cuponsColetar` (de hora em hora, 7h–23h): `LinxCupomDescontoVendas` (venda × cupom × valor) e `LinxCupomDesconto` (código e descrição) em `faturamento/microvix/dias/_cupons`.
+- Site: o valor do cupom sai do desconto de cada item da venda (na proporção do desconto) e fica em `l.cupom`. Desconto, % de desconto, alerta e aviso do topo não contam cupom. Aparece separado: KPI "Cupons de desconto", coluna "Cupom (R$)" no desconto por vendedor e no markup por loja, "+ cupom" na linha do alerta e colunas "Cupom de desconto (R$)" e "Código do cupom" no Excel do alerta.
