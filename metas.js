@@ -107,7 +107,7 @@ async function carregar(mes) {
 
 // ---------- cálculo ----------
 // Calendário da loja: dias da semana em que ela costuma vender (vendeu em pelo menos metade das vezes), pelos dados disponíveis até ontem.
-function calendario(lj, inicioDados) {
+function calendario(lj, inicioDados, comDado) {
   const ontem = fmtD(new Date(new Date(HOJE + 'T12:00:00-03:00').getTime() - 86400000));
   const vendeu = new Set();
   [lj.real.dias, lj.realAnt.dias].forEach((ds) => Object.keys(ds || {}).forEach((d) => {
@@ -119,6 +119,7 @@ function calendario(lj, inicioDados) {
   if (primeira && (!inicioDados || primeira > inicioDados)) inicioDados = primeira;
   const tot = [0, 0, 0, 0, 0, 0, 0], sim = [0, 0, 0, 0, 0, 0, 0];
   if (inicioDados) for (let d = inicioDados; d <= ontem; d = fmtD(new Date(new Date(d + 'T12:00:00-03:00').getTime() + 86400000))) {
+    if (comDado && !comDado.has(d)) continue;   // dia sem dado em nenhuma loja (histórico ainda não carregado ou feriado geral): não conta
     const w = semana(d); tot[w]++; if (vendeu.has(d)) sim[w]++;
   }
   const cal = tot.map((t, w) => !t || sim[w] / t >= 0.5);
@@ -196,9 +197,10 @@ const perTxt = (n) => D.mes < MES_ATUAL && n >= 28 ? 'mês inteiro' : 'dias 1 a 
 function calcular() {
   const { mes, L } = D;
   let inicio = null;
-  Object.values(L).forEach((lj) => [lj.real.dias, lj.realAnt.dias].forEach((ds) => Object.keys(ds || {}).forEach((d) => { if (!inicio || d < inicio) inicio = d; })));
+  const comDado = new Set();
+  Object.values(L).forEach((lj) => [lj.real.dias, lj.realAnt.dias].forEach((ds) => Object.keys(ds || {}).forEach((d) => { comDado.add(d); if (!inicio || d < inicio) inicio = d; })));
   Object.values(L).forEach((lj) => {
-    lj.cal = calendario(lj, inicio);
+    lj.cal = calendario(lj, inicio, comDado);
     lj.rt = ritmo(mes, lj.cal);
     lj.res = variacoes(linha(lj.meta || {}, somaReal(lj), lj.rt), comparar(lj, null));
     // vendedores: os da lista + quem vendeu e não está na lista
