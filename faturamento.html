@@ -49,6 +49,14 @@
 #fat td{padding:7px 8px;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums}
 #fat td.num,#fat th.num{text-align:right}
 #fat .tabela{max-height:calc(100vh - var(--topo-h,110px) - 24px)!important;min-height:200px;overflow:auto}
+#fat .dd-filtros{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;background:var(--grid);border-radius:8px;padding:8px 12px;margin:0 0 10px}
+#fat table.dia{width:auto}#fat table.dia td,#fat table.dia th{padding:5px 7px;font-size:12px;white-space:nowrap}
+#fat table.dia th.g,#fat table.dia td.g{border-left:1px solid var(--line)}
+#fat table.dia thead tr.cols th{top:27px}
+#fat table.dia .fixa{position:sticky;left:0;z-index:2;background:var(--panel);min-width:170px;max-width:220px;overflow:hidden;text-overflow:ellipsis;border-right:1px solid var(--line)}
+#fat table.dia thead .fixa{z-index:3}
+#fat table.dia tr.total td{font-weight:700;border-top:2px solid var(--line);background:var(--panel);position:sticky;bottom:0}#fat table.dia tr.total td.fixa{z-index:3}
+#fat .mu{color:var(--muted)}
 #fat .vazio{color:var(--muted);font-size:14px;padding:10px 0}
 #fat .nota{color:var(--muted);font-size:12px;margin-top:8px}
 #fat .oferta-topo{display:flex;gap:22px;flex-wrap:wrap;margin:4px 0 12px}
@@ -147,6 +155,7 @@
 <h2 class="secao" id="relatorios">Relatórios detalhados</h2>
 <p class="sub">Os relatórios usam o mesmo período e a mesma loja escolhidos no topo.</p>
 <div class="rel-cards">
+  <a href="#diaadia"><b>Dia a dia por loja</b><span>Quantidade e valor vendidos por loja em cada dia do período</span></a>
   <a href="#lojas"><b>Vendas por loja</b><span>Faturamento, notas, ticket, setores e financeiras de cada loja</span></a>
   <a href="#vendedores"><b>Vendas por vendedor</b><span>Faturamento, ticket, aparelhos e Inovare por vendedor</span></a>
   <a href="#produtos"><b>Produtos</b><span>Aparelhos por marca e modelos mais vendidos</span></a>
@@ -163,6 +172,13 @@
 </div>
 
 <!-- ===== RELATÓRIOS ===== -->
+<div data-v="diaadia" hidden>
+  <section class="cartao"><h2>Dia a dia por loja</h2>
+    <p class="ajuda">Quantidade (unidades) e valor vendido (líquido: já com descontos e devoluções) de cada loja em cada dia. Muda junto com os filtros do topo: <b>período</b>, <b>loja ou regional</b> e <b>setores</b>.</p>
+    <div class="dd-filtros" id="dd-filtros"></div>
+    <div class="tabela" id="dd-box"></div></section>
+</div>
+
 <div data-v="lojas" hidden>
   <section class="cartao"><h2>Vendas por loja</h2><p class="ajuda">Respeita o filtro de setores do topo. Financeiras = Aiva, Acreditacred, PayJoy e Renov.</p>
     <div class="tabela" style="max-height:none"><table id="lojas-tab"></table></div></section>
@@ -210,7 +226,7 @@
     <section class="cartao"><h2>Desconto por loja</h2><p class="ajuda">% de desconto sobre o preço de tabela. Ordenado do maior para o menor.</p><div id="ds-lojas"></div></section>
     <section class="cartao"><h2>Margem por setor</h2><p class="ajuda">Estimada: (vendido − custo) ÷ vendido.</p><div id="ds-setor"></div></section>
   </div>
-  <section class="cartao"><h2>Markup por loja</h2><p class="ajuda">Markup = (vendido − custo) ÷ custo, com o <b>preço de custo</b> do produto, como no relatório "Faturamento por Item" do Microvix. Para comparar com o markup de aparelhos, deixe só Telefonia marcado nos setores. Markup de tabela = o que a loja teria vendendo pelo preço de tabela; a diferença entre os dois é o quanto o desconto consumiu. Só entram itens com custo informado; respeita período, loja e setores escolhidos. Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-mk"></table></div></section>
+  <section class="cartao"><h2>Markup por loja</h2><p class="ajuda">Markup = (vendido − custo) ÷ custo, com o <b>preço de custo</b> do produto, como no relatório "Faturamento por Item" do Microvix. Para comparar com o markup de aparelhos, deixe só Telefonia marcado nos setores. Markup de tabela = o que a loja teria vendendo pelo preço de tabela; a diferença entre os dois é o quanto o desconto consumiu. Devoluções descontam o valor <b>e</b> o custo do aparelho devolvido (ele volta para o estoque). Só entram itens com custo informado; respeita período, loja e setores escolhidos. Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-mk"></table></div></section>
   <section class="cartao"><h2>Desconto por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar.</p><div class="tabela"><table id="ds-vend"></table></div></section>
 </div>
 
@@ -273,7 +289,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=31"></script>
+<script src="faturamento-painel.js?v=32"></script>
 <script type="module" src="faturamento.js?v=34"></script>
 <script type="module" src="payjoy.js?v=18"></script>
 </body>

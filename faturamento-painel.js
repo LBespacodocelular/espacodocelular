@@ -693,8 +693,31 @@ function evolucao() {
   el.querySelectorAll('span').forEach((e, i) => { const c = chaves[i]; dica(e, `<b>${varios ? dm(c) : c + 'h'}</b>${brl(v[c])}`); });
   $('dash-tempo-eixo').innerHTML = varios ? `<span>${dm(chaves[0])}</span><span>${dm(chaves[chaves.length - 1])}</span>` : '<span>8h</span><span>15h</span><span>22h</span>';
 }
+// Dia a dia por loja (22/12): quantidade e valor vendidos em cada dia do período, no formato da aba "Dia a dia" das Metas.
+// Respeita período, lojas/regional e setores do topo. Valor = líquido (descontos e devoluções já abatidos); Qtd = unidades.
+function diaADia() {
+  const box = $('dd-box'); if (!box) return;
+  const ls = porLojaFiltro(D.linhas).filter((l) => fSetor.has(l.setor)), dias = D.dias.slice().sort();
+  const sem = (d) => ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(d + 'T12:00:00').getDay()];
+  const m = {}; ls.forEach((l) => { const r = m[l.loja_cod] = m[l.loja_cod] || { q: 0, v: 0, d: {} }; const c = r.d[l.dia] = r.d[l.dia] || { q: 0, v: 0 }; c.q += l.qtd; c.v += l.liquido; r.q += l.qtd; r.v += l.liquido; });
+  const rows = D.lojas.filter(([c]) => m[c]).map(([c, n]) => ({ c, n, r: m[c] })).sort((a, b) => b.r.v - a.r.v);
+  const tot = { q: 0, v: 0, d: {} }; rows.forEach(({ r }) => { tot.q += r.q; tot.v += r.v; Object.keys(r.d).forEach((d) => { const t = tot.d[d] = tot.d[d] || { q: 0, v: 0 }; t.q += r.d[d].q; t.v += r.d[d].v; }); });
+  const nomeReg = window.regionais && window.regionais.nome(fLoja);
+  const lojaTxt = fLoja === 'todas' ? 'todas as lojas' : nomeReg ? nomeReg : ((D.lojas.find((x) => String(x[0]) === fLoja) || [0, ''])[1]);
+  const setTxt = fSetor.size >= SETORES.length || SETORES.every(([s]) => fSetor.has(s) || !D.linhas.some((l) => l.setor === s)) ? 'todos os setores' : [...fSetor].filter((s) => D.linhas.some((l) => l.setor === s)).join(', ');
+  const perTxt = dias.length ? (dias.length === 1 ? dm(dias[0]) + '/' + dias[0].slice(0, 4) : `${dm(dias[0])} a ${dm(dias[dias.length - 1])}/${dias[dias.length - 1].slice(0, 4)} (${dias.length} dias)`) : '–';
+  $('dd-filtros').innerHTML = `<span><b>Período:</b> ${perTxt}</span><span><b>Lojas:</b> ${esc(lojaTxt)} (${rows.length} com venda)</span><span><b>Setores:</b> ${esc(setTxt)}</span>`;
+  if (!rows.length) { box.innerHTML = '<div class="vazio">Sem vendas neste filtro.</div>'; return; }
+  const cel = (c) => c && (c.q || c.v) ? `<td class="num g">${n0(c.q)}</td><td class="num">${n0(c.v)}</td>` : '<td class="num g mu">—</td><td class="num"></td>';
+  box.innerHTML = `<table class="dia">
+    <thead><tr class="grupos"><th class="fixa" rowspan="2">Loja</th>${dias.map((d) => `<th class="num g" colspan="2">${Number(d.slice(8))}/${d.slice(5, 7)} <span class="mu" style="font-weight:400">${sem(d)}</span></th>`).join('')}<th class="num g" colspan="2">Total do período</th></tr>
+    <tr class="cols">${dias.map(() => '<th class="num g">Qtd</th><th class="num">Valor R$</th>').join('')}<th class="num g">Qtd</th><th class="num">Valor R$</th></tr></thead>
+    <tbody>${rows.map(({ c, n, r }) => `<tr><td class="fixa" title="${esc(n)}">${rot(c, esc(n))}</td>${dias.map((d) => cel(r.d[d])).join('')}<td class="num g"><b>${n0(r.q)}</b></td><td class="num"><b>${n0(r.v)}</b></td></tr>`).join('')}</tbody>
+    <tfoot><tr class="total"><td class="fixa">Total</td>${dias.map((d) => cel(tot.d[d])).join('')}<td class="num g">${n0(tot.q)}</td><td class="num">${n0(tot.v)}</td></tr></tfoot></table>`;
+  box.querySelector('table').dataset.excelNome = 'Dia a dia ' + (rotulo || '');
+}
 const VISTAS = { painel: 'Painel', lojas: 'Vendas por loja', vendedores: 'Vendas por vendedor', produtos: 'Produtos: marcas e modelos', oferta: 'Oferta junto com o aparelho',
-  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', canceladas: 'Vendas canceladas', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna' };
+  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', canceladas: 'Vendas canceladas', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna', diaadia: 'Dia a dia por loja' };
 function vista() {
   const v = (location.hash.replace('#', '') || 'painel'), at = VISTAS[v] ? v : 'painel';
   document.querySelectorAll('#fat [data-v]').forEach((s) => { s.hidden = s.dataset.v !== at; });
@@ -708,7 +731,7 @@ function vista() {
 function ajustar() { document.querySelectorAll('#fat .kpi .v').forEach((v) => { v.style.fontSize = ''; let f = 24; while (v.scrollWidth > v.clientWidth && f > 14) { f--; v.style.fontSize = f + 'px'; } }); }
 function tudo() {
   setTimeout(() => dispatchEvent(new Event('fat-mostrou')), 0);
-  visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); cupons(); canceladas(); ajustar();
+  visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); cupons(); canceladas(); diaADia(); ajustar();
   const quando = D.atualizado ? D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '–';
   $('rodape').textContent = `Fonte: Microvix (API de Saída), atualizado automaticamente de hora em hora, das 9h às 22h. Última atualização: ${quando}. ` +
     'Inclui vendas de outros sistemas enviadas por CSV em Atualizar dados. Faturamento = notas de venda (mercadoria e serviço) menos devoluções, como no relatório Faturamento Vendedor. Setores conforme o cadastro de produtos do Microvix.';
