@@ -7,7 +7,7 @@ import {
 import {
   getFirestore, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=27";
+import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=28";
 import { AREAS } from "./perfis.js?v=10";
 import { lerMeta as lerMetaArea } from "./dados.js?v=5";
 import { faltas, conferirNoLogin, precisaTrocar, trocarSenha, diasRestantes, PRAZO_DIAS, HISTORICO, LISTA_ESPECIAIS } from "./senha.js?v=1";

@@ -4,7 +4,7 @@
 //   - LinxSangriaSuprimentos: retiradas da gaveta com o motivo ("Transferência EDC" = dinheiro que segue para o ADM);
 //   - faturas pagas com a conta 199 (CAIXA ADM).
 // Saldo inicial e saldo informado no Microvix ficam em relatorio/caixa_config (editável por quem edita o Financeiro).
-import { db } from "./sessao.js?v=27";
+import { db } from "./sessao.js?v=28";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -103,6 +103,18 @@ export async function iniciarCaixa(ses) {
     const cats = Object.keys(cat).sort((a, b) => cat[b] - cat[a]);
     const totCat = cats.reduce((a, k) => a + cat[k], 0);
 
+    // Alerta conta corrente CAIXA LOJA (22/12): no dia, entradas (dinheiro dos fechamentos + suprimento) − saídas
+    // (despesas + transferência EDC + suprimento que sai) acima de R$ 1,00. Confere com Tesouraria > Relatórios > Conta corrente,
+    // conta 25 – CAIXA LOJA, agrupado por data de lançamento (Itajaí 19/12: 2.130,50 − 2.129,45 = 1,05). Hoje fica de fora (caixa aberto).
+    const hojeCx = window.dash && window.dash.hoje ? window.dash.hoje() : new Date().toISOString().slice(0, 10);
+    const difs = [];
+    Object.keys(R.lojas || {}).forEach((k) => {
+      if (!noFiltroCx(k) || (RESTR && (k.split('|')[0] !== '25227' || !window.lojasDoUsuario.ok(k.split('|')[1])))) return;
+      const L = R.lojas[k];
+      Object.keys(L.d).forEach((d) => { if (d < ini || d > fim || d >= hojeCx) return; const [din, sup, desp, edc, nf, nc] = L.d[d];
+        const dif = Math.round((din - desp - edc) * 100) / 100; if (Math.abs(dif) > 1) difs.push({ nome: L.nome, d, ent: din + sup, sai: desp + edc + sup, dif, nf, nc }); });
+    });
+    difs.sort((a, b) => (b.d > a.d ? 1 : b.d < a.d ? -1 : Math.abs(b.dif) - Math.abs(a.dif)));
     root.innerHTML = `
     <div class="ec-card" style="border-color:#e0b100;background:color-mix(in srgb,#f5c518 10%,var(--color-panel))">
       <p class="ec-sub" style="margin:0"><b>Atenção:</b> ${AVISO} ${RESTR ? 'Saldos das suas lojas reconstruídos a partir de 01/07/2026 (fechamentos no Microvix).' : temSI ? `Saldo inicial em 30/06/2026 aplicado: loja ${brl(si.loja)}, ADM ${brl(si.adm)}.` : '<b>Saldo inicial em 30/06/2026 ainda não informado</b>: os fechamentos de caixa só existem no Microvix desde 01/07/2026 (antes era usado o uCase). Até ele ser preenchido, os saldos abaixo mostram só a movimentação desde 01/07.'}</p>
@@ -117,6 +129,15 @@ export async function iniciarCaixa(ses) {
       ${st.loja === 'todas' && !RESTR ? card('Total em dinheiro', brl(saldoLoja + transito + saldoAdm), 'Caixa loja + trânsito + caixa ADM') : ''}
     </div>
     ${mv.data ? `<p class="ec-kpi-note">Saldos informados do Microvix em ${dataBR(mv.data)}. Dados do coletor até ${dataBR(D.ultimoDia)}, gerados em ${new Date(R.gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>` : `<p class="ec-kpi-note">Dados do coletor até ${dataBR(D.ultimoDia)}.</p>`}
+
+    <div class="ec-card"${difs.length ? ' style="border-color:#c0392b"' : ''}>
+      <h3 class="ec-h2">${difs.length ? '⚠ ' : ''}Conta corrente CAIXA LOJA: diferença entre entradas e saídas do dia</h3>
+      <p class="ec-sub">Por loja e por dia (${txtPer}, sem o dia de hoje): entradas = dinheiro dos fechamentos + suprimento; saídas = despesas pagas na gaveta + transferência EDC + suprimento. Alerta quando a diferença passa de <b>R$ 1,00</b>. É o mesmo saldo do dia em Tesouraria › Relatórios › Conta corrente, conta 25 – CAIXA LOJA, agrupado por data de lançamento.</p>
+      ${difs.length ? `<div class="ec-tablewrap"><table class="ec-table" data-excel-nome="Conta corrente caixa loja ${ini} a ${fim}">
+        <thead><tr><th>Dia</th><th>Loja</th><th class="ec-num">Entradas</th><th class="ec-num">Saídas</th><th class="ec-num">Diferença</th><th class="ec-num">Fechamentos (conferidos)</th></tr></thead>
+        <tbody>${difs.map((x) => `<tr><td>${dataBR(x.d)}</td><td>${esc(x.nome)}</td><td class="ec-num">${brl(x.ent)}</td><td class="ec-num">${brl(x.sai)}</td><td class="ec-num" style="color:#c0392b"><b>${brl(x.dif)}</b></td><td class="ec-num">${x.nf ? x.nc + '/' + x.nf : 'nenhum fechamento'}</td></tr>`).join('')}</tbody>
+      </table></div><p class="ec-kpi-note">Diferença positiva: entrou mais do que saiu (dinheiro ficou na gaveta). Negativa: saiu mais do que entrou (despesa ou malote sem o fechamento correspondente no dia).</p>` : '<p class="ec-sub" style="margin:0">✓ Nenhuma loja com diferença acima de R$ 1,00 no período.</p>'}
+    </div>
 
     <div class="ec-card">
       <h3 class="ec-h2">CAIXA LOJA por loja</h3>

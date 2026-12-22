@@ -4,7 +4,7 @@
 // (devolucoesColetar, de hora em hora). rec = { e, ln, d, id, doc, s, cli, nome (cliente da devolução), v, obs, nat,
 //   orig: { doc, s, d, id, como: 'obs'|'chave'|'cliente' } | null, fat: [[codigo, parcela, parcelas, vencimento, valor, baixa, cancelada, plano, pagador]] }
 // "Faturas excluídas" é compartilhado por todos: relatorio/devolucoes/baixas/{AAAA-MM} = { v: { chave: { q: e-mail, em: data } } }.
-import { db, auth } from "./sessao.js?v=27";
+import { db, auth } from "./sessao.js?v=28";
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

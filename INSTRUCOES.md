@@ -262,3 +262,9 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Novo relatório em Faturamento > Relatórios detalhados: **Dia a dia por loja** (`#diaadia`). Linhas = lojas, colunas = dias do período (Qtd e Valor R$ líquido), total do período e total geral. Segue período, loja/regional e setores do topo; o quadro "Período / Lojas / Setores" mostra os filtros ativos. Exporta para Excel pelo botão do topo.
 - Markup: confirmado o método 3 (devolução tira valor **e** custo). Texto de ajuda do "Markup por loja" atualizado.
 - Coletor (Apps Script, 22/12): `alteracoesColetar` a cada 6 h pega vendas de dias anteriores alteradas no Microvix (cancelamento, exclusão, conversão D1 → NFC-e) pelo timestamp; `releituraIniciar/releituraPasso` relê dezembro loja-dia por loja-dia (de madrugada) trocando os itens da loja no dia.
+
+## 22/12/2026 — Alerta conta corrente CAIXA LOJA (Financeiro)
+- Regra: por loja e por dia, entradas (dinheiro dos fechamentos + suprimento) − saídas (despesas na gaveta + transferência EDC + suprimento) acima de R$ 1,00 = alerta. Mesmo saldo do dia de Tesouraria › Relatórios › Conta corrente, conta 25 – CAIXA LOJA, agrupado por data de lançamento (conferido: Itajaí 19/12 = 2.130,50 − 2.129,45 = 1,05).
+- Aba Caixa (caixa.js): novo quadro "Conta corrente CAIXA LOJA" com os dias/lojas com diferença no período escolhido (sem o dia de hoje), filtro de loja/regional e lojas liberadas.
+- Aviso no topo (sessao.js, quem vê o Financeiro): lojas com diferença ONTEM, com link para financeiro.html#caixa.
+- Fonte: relatorio/microvix/dias/caixa_resumo (coletor caixaColetar). Versões em cascata (sessao.js v28).
