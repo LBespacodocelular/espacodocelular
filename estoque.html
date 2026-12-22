@@ -60,7 +60,10 @@
 #es table.matriz tr.marca td{background:var(--grid);font-weight:700;border-top:2px solid var(--line)}
 #es table.matriz tr.marca td.fixa{background:var(--grid)}
 #es table.matriz tr.total td.fixa{z-index:3}
-#es .tabela{color-scheme:light dark}   /* barras de rolagem escuras no tema escuro */
+#es .tabela{color-scheme:light dark}
+#es table.matriz td[data-ed]{cursor:text}#es table.matriz td[data-ed]:hover{outline:1px dashed var(--marca);outline-offset:-2px}
+#es table.matriz td[data-ed]:focus{outline:2px solid var(--marca);outline-offset:-2px;background:var(--panel)!important;color:var(--fg)}
+#es table.matriz td.ed{box-shadow:inset 0 0 0 2px var(--marca);color:var(--marca)!important;font-style:italic}#es .ed-ex{color:var(--marca);font-style:italic;font-weight:600}   /* barras de rolagem escuras no tema escuro */
 #es table.matriz td.c-rup{color:#9c0006;font-weight:600}#es table.matriz td.c-baixo{color:#7a4f00;font-weight:600}#es table.matriz td.c-venda{color:#006100;font-weight:600}
 @media (prefers-color-scheme:dark){#es table.matriz td.c-rup{background:rgba(239,107,91,.30)!important;color:#ffc2ba}#es table.matriz td.c-baixo{background:rgba(224,166,74,.30)!important;color:#f6d48f}#es table.matriz td.c-venda{background:rgba(60,196,107,.22)!important;color:#a8e6bd}}
 #es .g{border-left:1px solid var(--line)}
@@ -101,6 +104,6 @@
 </div>
 </div>
 </div>
-<script type="module" src="estoque.js?v=23"></script>
+<script type="module" src="estoque.js?v=24"></script>
 </body>
 </html>

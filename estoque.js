@@ -477,6 +477,16 @@ function balanco() {
 const EDITA = (ses.edita || []).includes('estoque');
 const VENDA_DIA = {};                                   // cache de _est_{dia}
 let IDEAL = null, idealMudou = {};
+// Edições livres na tabela Estoque × venda (22/12): como no Excel antigo, qualquer número da linha do produto pode ser digitado.
+// Ficam só neste navegador (localStorage) e valem até a próxima foto do estoque: quando o coletor traz dados novos, somem.
+// Chaves: cod|e|loja (estoque), cod|v|loja (venda), cod|dep, cod|rep (repor), cod|cmp (comprar), cod|c (custo), cod|pv (preço de venda).
+const ED_CHAVE = 'estoque-edicoes';
+let ED = { foto: '', ov: {} };
+try { ED = JSON.parse(localStorage.getItem(ED_CHAVE) || 'null') || ED; } catch (e) { /* sem armazenamento */ }
+const edSalvar = () => { try { localStorage.setItem(ED_CHAVE, JSON.stringify(ED)); } catch (e) { /* sem armazenamento */ } };
+const ov = (k, padrao) => (k in ED.ov ? ED.ov[k] : padrao);
+const edAttr = (k) => ` contenteditable="true" data-ed="${esc(k)}" title="Clique para editar${k in ED.ov ? ' (editado por você; volta ao valor do sistema na próxima atualização)' : ''}"`;
+const edCls = (k) => (k in ED.ov ? ' ed' : '');
 const ABREV = [[/ITAJA/, 'ITJ'], [/NAVEGANTES/, 'NAV'], [/QUALITY/, 'QUAL'], [/CAMBORI/, 'CAMB'], [/AVENTUREIRO/, 'AVT'], [/JOINVILLE\s*2|JOINVILLE II/, 'JVL 2'], [/JOINVILLE/, 'JVL 1'],
   [/JARAGU/, 'JGS'], [/BRUSQUE/, 'BRQ'], [/BLUMENAU.*SHOP|SHOP.*BLUMENAU/, 'BNU SHOP'], [/BLUMENAU/, 'BNU CENTRO'], [/PALHO/, 'PLH'], [/FLORIPA.*SHOP|FLORIANOPOLIS.*SHOP/, 'FLN SHOP'],
   [/FLORIAN/, 'FLN'], [/SAO JOSE/, 'SJ'], [/CRICI/, 'CRI'], [/TUBAR/, 'TUB'], [/ESTACAO|CURITIBA/, 'CTBA'], [/COLOMBO/, 'CLB'], [/SAO LEOPOLDO/, 'SL'], [/NOVO HAMBURGO/, 'NH'],
@@ -528,12 +538,13 @@ async function matriz() {
   let rows = [...cods].map((c) => {
     const i = inf(c); if (!passa(i)) return null;
     const est = {}, ven = {}; let te = 0, tv = 0, dep = 0, repor = 0, rup = 0;
-    lojas.forEach((e) => { const q = ((D.EST[e] || {})[c] || {}).q || 0, v = (V[e] || {})[c] || 0; est[e] = q; ven[e] = v; te += Math.max(q, 0); tv += v;
+    lojas.forEach((e) => { const q = ov(c + '|e|' + e, ((D.EST[e] || {})[c] || {}).q || 0), v = ov(c + '|v|' + e, (V[e] || {})[c] || 0); est[e] = q; ven[e] = v; te += Math.max(q, 0); tv += v;
       const id = ideal(c); if (id > 0 && q < id) repor += id - Math.max(q, 0); if ((id > 0 || v > 0) && q <= 0) rup++; });
     deps.forEach((e) => { const q = ((D.EST[e] || {})[c] || {}).q || 0; dep += Math.max(q, 0); tv += (V[e] || {})[c] || 0; });
+    dep = ov(c + '|dep', dep); repor = ov(c + '|rep', repor);
     const px = Object.values(D.EST).map((o) => o[c]).find((x) => x && x.c) || {};
-    return { cod: c, nome: curto(i.nome), nomeTodo: i.nome, marca: marcaDe(c), setor: i.setor, est, ven, te, tv, dep, repor, comprar: Math.max(0, repor - dep), rup,
-      cob: tv > 0 ? (te + dep) / (tv / nDias) : (te + dep > 0 ? Infinity : NaN), c: px.c, v: px.v, ideal: ideal(c) };
+    return { cod: c, nome: curto(i.nome), nomeTodo: i.nome, marca: marcaDe(c), setor: i.setor, est, ven, te, tv, dep, repor, comprar: ov(c + '|cmp', Math.max(0, repor - dep)), rup,
+      cob: tv > 0 ? (te + dep) / (tv / nDias) : (te + dep > 0 ? Infinity : NaN), c: ov(c + '|c', px.c), v: ov(c + '|pv', px.v), ideal: ideal(c) };
   }).filter(Boolean);
   if (st.soAtivos) rows = rows.filter((r) => r.te + r.dep > 0 || r.tv > 0 || r.ideal > 0);
   // ranking: geral e dentro da marca, pela venda no período
@@ -555,11 +566,12 @@ async function matriz() {
     const q = r.est[e], v = r.ven[e], id = r.ideal;
     const corE = (id > 0 || v > 0) && q <= 0 ? COR_RUP : (id > 0 && q < id ? COR_BAIXO : '');
     const clE = corE === COR_RUP ? ' c-rup' : corE === COR_BAIXO ? ' c-baixo' : '';   // cor no tema escuro e texto legível: classes no estoque.html (a cor inline fica para o Excel)
-    return (mE ? `<td class="g${clE}" style="${corE ? 'background:' + corE : ''}">${q ? num0(q) : ''}</td>` : '') + (mV ? `<td class="${v > 0 ? 'c-venda' : ''}" style="${v > 0 ? 'background:' + COR_VENDA : ''}">${v ? num0(v) : ''}</td>` : '');
+    const kE = r.cod + '|e|' + e, kV = r.cod + '|v|' + e;
+    return (mE ? `<td class="g${clE}${edCls(kE)}" style="${corE ? 'background:' + corE : ''}"${edAttr(kE)}>${q ? num0(q) : ''}</td>` : '') + (mV ? `<td class="${v > 0 ? 'c-venda' : ''}${edCls(kV)}" style="${v > 0 ? 'background:' + COR_VENDA : ''}"${edAttr(kV)}>${v ? num0(v) : ''}</td>` : '');
   };
   const idealCel = (r) => EDITA && !IDEAL._semPermissao ? `<td class="g"><input class="ideal" type="number" min="0" step="1" data-c="${esc(r.cod)}" value="${r.ideal || ''}"></td>` : `<td class="g">${r.ideal || ''}</td>`;
   const fim = (r) => `<td class="g">${num0(r.te + r.dep)}</td><td>${num0(r.tv)}</td><td>${Number.isFinite(r.cob) ? num0(r.cob) : (r.cob === Infinity ? '<span class="mu">sem venda</span>' : '')}</td>
-    <td class="mu">${r.rankM || ''}</td><td class="mu">${r.rank || ''}</td><td class="g">${r.repor ? num0(r.repor) : ''}</td><td class="${r.comprar ? 'ruim' : ''}">${r.comprar ? num0(r.comprar) : ''}</td><td>${brl0(r.c)}</td><td>${brl0(r.v)}</td>`;
+    <td class="mu">${r.rankM || ''}</td><td class="mu">${r.rank || ''}</td><td class="g${edCls(r.cod + '|rep')}"${edAttr(r.cod + '|rep')}>${r.repor ? num0(r.repor) : ''}</td><td class="${r.comprar ? 'ruim' : ''}${edCls(r.cod + '|cmp')}"${edAttr(r.cod + '|cmp')}>${r.comprar ? num0(r.comprar) : ''}</td><td class="${edCls(r.cod + '|c')}"${edAttr(r.cod + '|c')}>${brl0(r.c)}</td><td class="${edCls(r.cod + '|pv')}"${edAttr(r.cod + '|pv')}>${brl0(r.v)}</td>`;
   const somaM = (ls) => { const o = { est: {}, ven: {}, te: 0, tv: 0, dep: 0, repor: 0, comprar: 0 }; ls.forEach((r) => { lojas.forEach((e) => { o.est[e] = (o.est[e] || 0) + Math.max(r.est[e], 0); o.ven[e] = (o.ven[e] || 0) + r.ven[e]; }); ['te', 'tv', 'dep', 'repor', 'comprar'].forEach((k) => { o[k] += r[k]; }); }); return o; };
   const linhaM = (m, o, cls) => `<tr class="${cls}"><td class="txt fixa"><b>${esc(m)}</b></td><td class="g"></td>${deps.length ? `<td class="g">${num0(o.dep)}</td>` : ''}${lojas.map((e) => (mE ? `<td class="g">${o.est[e] ? num0(o.est[e]) : ''}</td>` : '') + (mV ? `<td>${o.ven[e] ? num0(o.ven[e]) : ''}</td>` : '')).join('')}
     <td class="g">${num0(o.te + o.dep)}</td><td>${num0(o.tv)}</td><td>${o.tv ? num0((o.te + o.dep) / (o.tv / nDias)) : ''}</td><td></td><td></td><td class="g">${o.repor ? num0(o.repor) : ''}</td><td>${o.comprar ? num0(o.comprar) : ''}</td><td></td><td></td></tr>`;
@@ -567,7 +579,7 @@ async function matriz() {
   ordM.forEach((m) => {
     const ls = marcas[m].sort((a, b) => b.tv - a.tv || b.te - a.te || a.nome.localeCompare(b.nome, 'pt-BR'));
     corpo += linhaM(String(m).replace(/[\s\-–·]+$/, '') + ` · ${ls.length} ${ls.length === 1 ? 'produto' : 'produtos'}`, somaM(ls), 'marca');
-    ls.forEach((r) => { corpo += `<tr><td class="txt fixa nome" title="${esc(r.nomeTodo)} · cód. ${esc(r.cod)}">${esc(r.nome)}</td>${idealCel(r)}${deps.length ? `<td class="g">${r.dep ? num0(r.dep) : ''}</td>` : ''}${lojas.map((e) => celLoja(r, e)).join('')}${fim(r)}</tr>`; });
+    ls.forEach((r) => { corpo += `<tr><td class="txt fixa nome" title="${esc(r.nomeTodo)} · cód. ${esc(r.cod)}">${esc(r.nome)}</td>${idealCel(r)}${deps.length ? `<td class="g${edCls(r.cod + '|dep')}"${edAttr(r.cod + '|dep')}>${r.dep ? num0(r.dep) : ''}</td>` : ''}${lojas.map((e) => celLoja(r, e)).join('')}${fim(r)}</tr>`; });
   });
   const cabLojas = lojas.map((e) => `<th class="g" colspan="${porLoja}" title="${esc(lojaNome(e))}">${esc(abrev(e))}</th>`).join('');
   const sub2 = lojas.map(() => (mE ? '<th class="g">Est.</th>' : '') + (mV ? '<th>Venda</th>' : '')).join('');
@@ -583,7 +595,9 @@ async function matriz() {
       ${[['ev', 'Estoque e venda'], ['e', 'Só estoque'], ['v', 'Só venda']].map(([k, n]) => `<button type="button" data-mostra="${k}" aria-pressed="${st.mostra === k}">${n}</button>`).join('')}
       <label class="mu" style="font-size:13px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="m-ativos" ${st.soAtivos ? 'checked' : ''}> só com estoque ou venda</label>
       ${EDITA && !IDEAL._semPermissao ? '<button type="button" class="excel-btn" id="m-salvar" style="border-color:var(--marca);color:var(--marca)" hidden>Salvar estoque ideal</button>' : ''}
+      ${Object.keys(ED.ov).length ? `<button type="button" class="excel-btn" id="m-desfazer" style="border-color:var(--atencao);color:var(--atencao)" title="Volta todos os números editados aos valores do sistema">Desfazer minhas edições (${Object.keys(ED.ov).length})</button>` : ''}
     </div></div>
+    <p class="ajuda" style="margin-top:-4px">Os números das linhas de produto podem ser editados: clique, digite e tecle Enter. As contas da linha (rede, cobertura, repor, comprar) refazem com o valor digitado. A edição fica só neste navegador, em <span class="ed-ex">azul</span>, e volta ao valor do sistema na próxima atualização do estoque.</p>
     ${IDEAL._semPermissao ? '<p class="nota" style="margin:0 0 8px">O estoque ideal por loja ainda não está liberado: publique as regras novas do Firestore.</p>' : ''}
     ${rows.length ? `<div class="tabela matriz"><table class="matriz" data-excel-nome="Estoque x venda por loja">
       <thead><tr><th class="txt fixa" rowspan="2">Produto</th><th class="g" rowspan="2" title="Estoque ideal em cada loja">Ideal / loja</th>${deps.length ? '<th class="g" rowspan="2" title="' + esc(deps.map(lojaNome).join(', ')) + '">Depósito</th>' : ''}${cabLojas}<th class="g" colspan="3">Rede</th><th class="g" colspan="2">Ranking</th><th class="g" colspan="2">Sugestão</th><th class="g" colspan="2">Preço</th></tr>
@@ -599,6 +613,21 @@ async function matriz() {
   if ($('m-ini')) { const dt = () => { st.mIni = $('m-ini').value; st.mFim = $('m-fim').value; desenhar(); }; $('m-ini').onchange = dt; $('m-fim').onchange = dt; }
   box.querySelectorAll('[data-mostra]').forEach((b) => { b.onclick = () => { st.mostra = b.dataset.mostra; desenhar(); }; });
   $('m-ativos').onchange = () => { st.soAtivos = $('m-ativos').checked; desenhar(); };
+  const redesenhar = () => { const t = box.querySelector('.tabela.matriz'), sl = t ? t.scrollLeft : 0, stp = t ? t.scrollTop : 0; desenhar();
+    const n = box.querySelector('.tabela.matriz'); if (n) { n.scrollLeft = sl; n.scrollTop = stp; } };
+  if ($('m-desfazer')) $('m-desfazer').onclick = () => { if (!confirm('Voltar todos os números editados aos valores do sistema?')) return; ED.ov = {}; edSalvar(); redesenhar(); };
+  box.querySelectorAll('[data-ed]').forEach((td) => {
+    const orig = td.textContent;
+    td.onfocus = () => { const r = document.createRange(); r.selectNodeContents(td); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); };
+    td.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); td.blur(); } else if (ev.key === 'Escape') { td.textContent = orig; td.blur(); } };
+    td.onblur = () => {
+      const txt = td.textContent.trim(); if (txt === orig.trim()) return;
+      const k = td.dataset.ed;
+      if (txt === '') delete ED.ov[k];                               // apagar tudo = volta ao valor do sistema
+      else { const n = Number(txt.replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); if (!Number.isFinite(n)) { td.textContent = orig; return; } ED.ov[k] = n; }
+      ED.foto = D.fotoDia; edSalvar(); redesenhar();
+    };
+  });
   const bs = $('m-salvar');
   if (bs) {
     if (Object.keys(idealMudou).length) bs.hidden = false;
@@ -654,6 +683,7 @@ function desenhar() {
 
 try {
   await carregar();
+  if (ED.foto && ED.foto !== D.fotoDia) { ED = { foto: D.fotoDia, ov: {} }; edSalvar(); }   // dados novos do coletor: edições antigas saem
   if (!D.fotoDia && !D.dias.length) {
     $('es-aviso').hidden = false; $('es-conteudo').hidden = true;
     $('es-aviso').textContent = 'Os dados de estoque ainda não foram gerados pelo coletor do Microvix.';
