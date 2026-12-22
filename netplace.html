@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>PayJoy – vendas para pagamento (Netplace) – Espaço do Celular</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="auth.css?v=5">
+<style>
+#np{--fg:#1f1e1d;--muted:#6b6a66;--panel:#fff;--line:#e4e1d8;--grid:#ebe8e0;--marca:#2f6f9f;
+ max-width:1400px;margin:0 auto;padding:20px 16px 48px;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){#np{--fg:#efefef;--muted:#a3a19b;--panel:#242321;--line:#3a3936;--grid:#2f2e2b;--marca:#6aa6d6}}
+#np *{box-sizing:border-box}
+#np h1{font-size:28px;margin:0 0 2px}#np .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+#np .filtros{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:14px;position:sticky;top:var(--barra-h,0px);z-index:4;background:var(--color-bg);padding:8px 0}
+#np select,#np input[type=date]{font:inherit;font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+#np label{font-size:13px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+#np .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+#np .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+#np .kpi .r{color:var(--muted);font-size:13px}#np .kpi .v{font-size:24px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#np .kpi .d{color:var(--muted);font-size:12px;margin-top:2px}
+#np .cartao{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+#np .cartao h2{font-size:17px;margin:0 0 4px}#np .ajuda{color:var(--muted);font-size:13px;margin:0 0 12px;max-width:110ch}
+#np .tabela{max-height:72vh;overflow:auto}
+#np table{min-width:1200px;width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#np th{position:sticky;top:0;background:var(--panel);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;color:var(--muted);font-size:12px}
+#np td{padding:7px 10px;border-bottom:1px solid var(--grid);vertical-align:top}
+#np td.nw{white-space:nowrap}#np td.num,#np th.num{text-align:right;white-space:nowrap}#np td.prod{min-width:200px;max-width:280px;font-size:12px}
+#np tfoot td{font-weight:700;border-top:2px solid var(--line);position:sticky;bottom:0;background:var(--panel)}
+#np .excel-btn{font:inherit;font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+#np-aviso{padding:40px 0;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="tela-carregando" role="status"><div class="spinner"></div><div id="carregando-texto">Verificando acesso…</div></div>
+
+<div id="app-pagina">
+<header class="barra" id="barra"></header>
+<div id="np">
+<h1>PayJoy: vendas para pagamento (Netplace)</h1>
+<p class="sub" id="sub">Uma linha por venda PayJoy, com cliente, celular, loja e hora da compra</p>
+<div class="filtros">
+  <label>Período <select id="f-per"><option value="mes">Mês atual</option><option value="ant">Mês anterior</option><option value="periodo">Escolher datas…</option></select></label>
+  <span id="f-datas" hidden><input type="date" id="f-ini"> a <input type="date" id="f-fim"></span>
+  <label>Loja <select id="f-loja"><option value="todas">Todas as lojas</option></select></label>
+  <button type="button" class="excel-btn" id="np-excel">⤓ Excel</button>
+</div>
+<div id="np-aviso">Carregando…</div>
+<div id="np-conteudo" hidden>
+  <section class="kpis" id="kpis"></section>
+  <section class="cartao">
+    <h2>Vendas PayJoy</h2>
+    <p class="ajuda" id="ajuda"></p>
+    <div class="tabela"><table data-excel="nao"><thead><tr><th>Dia</th><th>Hora</th><th>Loja</th><th>Cliente</th><th>Celular</th><th class="num">Valor da venda</th><th class="num">Financiado PayJoy</th><th>Vendedor</th><th>Produto</th><th>NF-e PayJoy</th><th>Venda interna</th></tr></thead>
+      <tbody id="linhas"></tbody><tfoot id="total"></tfoot></table></div>
+  </section>
+</div>
+</div>
+</div>
+
+<script type="module" src="netplace.js?v=1"></script>
+</body>
+</html>

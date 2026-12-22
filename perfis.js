@@ -13,7 +13,8 @@ export const AREAS = {
   metas: { nome: 'Metas', pagina: 'metas.html', descricao: 'Meta x realizado por loja e vendedor', porLoja: true,
     editar: 'Metas das lojas e dos vendedores (com lojas restritas: só os vendedores das lojas marcadas)' },
   estoque: { nome: 'Estoque', pagina: 'estoque.html', descricao: 'Estoque × venda por loja, giro e cobertura, D1 e CF, balanço',
-    editar: 'Estoque ideal por loja (planejamento de reposição e compra)' }
+    editar: 'Estoque ideal por loja (planejamento de reposição e compra)' },
+  netplace: { nome: 'PayJoy Netplace', pagina: 'netplace.html', descricao: 'Vendas PayJoy para pagamento: cliente, celular, loja e hora da compra', soLeitura: true }
 };
 
 // Modelos prontos: o administrador escolhe um e ajusta tela por tela, se quiser.

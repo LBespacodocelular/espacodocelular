@@ -278,3 +278,10 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Faturamento › Relatórios detalhados › **PayJoy: vendas para pagamento (Netplace)** (`#netplace`, em payjoy.js): uma linha por venda PayJoy (mesmo cruzamento da conferência; NF-e PayJoy + D1 do cliente contam uma vez), com dia, hora do lançamento, loja, cliente, celular, valor, financiado, vendedor, produto, notas e situação das notas. Filtros: período/loja do topo e Todas / Só com notas certas / Só com divergência. Excel.
 - Coletor PayJoy (`pjLoja_`): grava também `h` (hora do lançamento) e `tel` (cel_cliente → fone_cliente → fone_2 do cadastro do cliente). Histórico relido de madrugada (`payjoyRefazer`; `payjoyHistorico` pelo acionador só roda 23h–7h).
 - `firestore.rules` = cópia fiel do que está publicado no console (conferida em 22/12) + correções: bloco Devoluções fora do PayJoy e bloco Regionais (que não está publicado).
+
+## v39 (22/12/2026) – PayJoy Netplace em página própria
+- Nova permissão "PayJoy Netplace" (perfis.js AREAS.netplace, só leitura) e página netplace.html/netplace.js: só as vendas PayJoy (dia, hora, loja, cliente, celular, valor, financiado, vendedor, produto, NF-e e venda interna). Sem conferência, sem situação das notas, sem erros.
+- O cruzamento da conferência (payjoy-cruzar.js) continua por trás: NF-e PayJoy + venda interna = 1 linha. Canceladas não entram.
+- Quem vê o Faturamento também abre a página (exigir('ver:netplace|faturamento')); o link no Faturamento aponta para netplace.html. A vista #netplace saiu do Faturamento.
+- Vendedor: _vendedores tem chave "empresa|código"; corrigido em payjoy.js (conferência) e na página nova.
+- Regras Firestore: bloco "PayJoy Netplace" logo após a Auditoria PayJoy (leitura de faturamento/payjoy/meses e de _lojas/_vendedores/_produtos).

@@ -3,7 +3,7 @@
 import { app, ADMIN_EMAIL } from "./firebase-config.js?v=5";
 import { getAuth, initializeAuth, browserSessionPersistence, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteField, FieldPath, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { AREAS, acessoDe } from "./perfis.js?v=10";
+import { AREAS, acessoDe } from "./perfis.js?v=11";
 import { precisaTrocar } from "./senha.js?v=1";
 
 // Login só vale enquanto a aba/janela estiver aberta: fechou o navegador, precisa entrar de novo.
@@ -339,7 +339,7 @@ export function exigir(permissao, ativa) {
       try { s = await lerSessao(user); } catch (e) { console.error(e); }
       const [tipo, area] = permissao.split(':');
       const ok = s && (
-        (tipo === 'ver' && s.ve.includes(area)) ||
+        (tipo === 'ver' && area.split('|').some((x) => s.ve.includes(x))) ||   // 'ver:a|b' = qualquer uma das áreas
         (tipo === 'editar' && (area ? s.edita.includes(area) : s.edita.some((k) => AREAS[k].envio))) ||
         (tipo === 'admin' && s.admin));
       if (!ok) { location.replace('./'); return; }

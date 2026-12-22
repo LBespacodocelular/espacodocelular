@@ -105,6 +105,24 @@ service cloud.firestore {
       allow write: if edita('financeiro');
     }
 
+    // Faturamento (e dados do coletor)
+    match /faturamento/{doc=**} {
+      allow read: if ve('faturamento');
+      allow write: if edita('faturamento');
+    }
+    // Auditoria PayJoy (18/12): compartilhada; quem vê o Faturamento pode marcar uma venda como auditada (= corrigida para todos). Só o mapa "v".
+    match /faturamento/payjoy/auditoria/{mes} {
+      allow read: if ve('faturamento');
+      allow write: if ve('faturamento') && request.resource.data.keys().hasOnly(['v']);
+    }
+    // PayJoy Netplace (22/12): quem tem a permissão "PayJoy Netplace" lê só as vendas PayJoy e os nomes (lojas, vendedores, produtos).
+    match /faturamento/payjoy/meses/{mes} {
+      allow read: if ve('netplace');
+    }
+    match /faturamento/microvix/dias/{id} {
+      allow read: if ve('netplace') && id in ['_lojas', '_vendedores', '_produtos'];
+    }
+
     // Devoluções (18/12): quem vê o Financeiro marca "faturas excluídas" (vale para todos). Só o mapa "v".
     match /relatorio/devolucoes/baixas/{mes} {
       allow read: if ve('financeiro');
@@ -116,20 +134,6 @@ service cloud.firestore {
       allow read: if ve('financeiro');
       allow write: if ve('financeiro') && request.resource.data.keys().hasOnly(['v']);
     }
-
-    // Faturamento (e dados do coletor)
-    match /faturamento/{doc=**} {
-      allow read: if ve('faturamento');
-      allow write: if edita('faturamento');
-    }
-
-    // Auditoria PayJoy (18/12): compartilhada; quem vê o Faturamento pode marcar uma venda como auditada (= corrigida para todos).
-    // Só o mapa "v" (chave da venda -> { q: e-mail, em: data }).
-    match /faturamento/payjoy/auditoria/{mes} {
-      allow read: if ve('faturamento');
-      allow write: if ve('faturamento') && request.resource.data.keys().hasOnly(['v']);
-    }
-
     // Estoque: só os documentos de estoque e os cadastros que a página usa.
     match /faturamento/microvix/dias/{id} {
       allow read: if ve('estoque') && (id.matches('_est.*') || id in ['_produtos', '_lojas']);
@@ -162,13 +166,11 @@ service cloud.firestore {
         && request.resource.data.quem == request.auth.token.email;
       allow update, delete: if false;
     }
-
     // Regionais (21/12): grupos de lojas usados nos filtros e nas permissões. Todos os aprovados leem; só o admin altera.
     match /config/regionais {
       allow read: if admin() || aprovado();
       allow write: if admin();
     }
-
     // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;
