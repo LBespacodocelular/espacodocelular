@@ -285,3 +285,9 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Quem vê o Faturamento também abre a página (exigir('ver:netplace|faturamento')); o link no Faturamento aponta para netplace.html. A vista #netplace saiu do Faturamento.
 - Vendedor: _vendedores tem chave "empresa|código"; corrigido em payjoy.js (conferência) e na página nova.
 - Regras Firestore: bloco "PayJoy Netplace" logo após a Auditoria PayJoy (leitura de faturamento/payjoy/meses e de _lojas/_vendedores/_produtos).
+
+## v41 (22/12/2026) – Perguntar aos gerentes o motivo do desconto (WhatsApp)
+- Faturamento > Alerta de descontos ganha o quadro "Perguntar aos gerentes" (gerentes-descontos.js): por loja, os itens acima do limite que VOCÊ ainda não auditou, no dia escolhido (padrão: ontem). "Abrir no WhatsApp" abre wa.me com a mensagem pronta; quem envia é o usuário. "Cadastro de gerentes": nome + WhatsApp por loja (faturamento/descontos_gerentes, só quem edita o Faturamento salva).
+- Ao abrir o WhatsApp o site grava faturamento/descontos_gerentes/envios/{dia_loja} (token aleatório; o mesmo link continua valendo e vendas novas do dia entram).
+- Resposta: app da web separado "Painel Espaço do Celular - Motivo dos descontos" (Apps Script, conta luisobalestrin87@gmail.com, código em apps-script/motivo-descontos.gs), executa como o dono, acesso "qualquer pessoa". Link ?t=dia_loja_token, vale 15 dias; grava faturamento/descontos_gerentes/motivos/{dia_loja}. Projeto separado do coletor de propósito (app da web expõe as funções públicas do projeto).
+- Regra Firestore nova: envios (ve faturamento, só json/em), logo depois do bloco PayJoy Netplace.

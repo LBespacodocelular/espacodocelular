@@ -122,6 +122,11 @@ service cloud.firestore {
     match /faturamento/microvix/dias/{id} {
       allow read: if ve('netplace') && id in ['_lojas', '_vendedores', '_produtos'];
     }
+    // Motivo dos descontos (22/12): quem vê o Faturamento registra o envio da pergunta ao gerente (link do WhatsApp). Só "json" e "em".
+    match /faturamento/descontos_gerentes/envios/{id} {
+      allow read: if ve('faturamento');
+      allow write: if ve('faturamento') && request.resource.data.keys().hasOnly(['json', 'em']);
+    }
 
     // Devoluções (18/12): quem vê o Financeiro marca "faturas excluídas" (vale para todos). Só o mapa "v".
     match /relatorio/devolucoes/baixas/{mes} {

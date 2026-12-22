@@ -238,6 +238,9 @@
       <input id="lim-pct" aria-label="Limite de desconto (%)" class="lim" type="number" min="0" max="100" step="1" value="15"> % ou de R$ <input id="lim-val" aria-label="Limite de desconto (R$)" class="lim" type="number" min="0" step="10" value="250"> <span class="mu" style="font-size:12px">(R$ 0 = só pelo percentual)</span>
       <button type="button" class="chip" id="lim-salvar" hidden>Salvar como limite do aviso</button><span class="mu" id="lim-msg" style="font-size:13px"></span></div>
     <div id="ds-top" class="tabela" style="max-height:none"></div></section>
+  <section class="cartao" id="gd-box"><h2>Perguntar aos gerentes o motivo do desconto (WhatsApp)</h2>
+    <p class="ajuda">Uma linha por loja com desconto acima do limite que você ainda não auditou, no dia escolhido. "Abrir no WhatsApp" abre a conversa com o gerente já com a mensagem pronta (notas e link para responder); é só enviar. O motivo respondido aparece aqui.</p>
+    <div id="gd-root"><span class="mu">Carregando…</span></div></section>
   <section class="cartao" id="exc-box"><h2>Exceções de alerta (promoções)</h2>
     <p class="ajuda">Produto em promoção com desconto dado manualmente: dentro do período e das lojas escolhidos, a venda não gera alerta e aparece como "promoção". Com um limite próprio, só alerta se passar desse limite.</p>
     <div id="exc-lista"></div>
@@ -290,8 +293,9 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=34"></script>
+<script src="faturamento-painel.js?v=35"></script>
 <script type="module" src="faturamento.js?v=37"></script>
 <script type="module" src="payjoy.js?v=21"></script>
+<script type="module" src="gerentes-descontos.js?v=1"></script>
 </body>
 </html>
