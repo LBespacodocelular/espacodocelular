@@ -717,7 +717,7 @@ function diaADia() {
   box.querySelector('table').dataset.excelNome = 'Dia a dia ' + (rotulo || '');
 }
 const VISTAS = { painel: 'Painel', lojas: 'Vendas por loja', vendedores: 'Vendas por vendedor', produtos: 'Produtos: marcas e modelos', oferta: 'Oferta junto com o aparelho',
-  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', canceladas: 'Vendas canceladas', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna', diaadia: 'Dia a dia por loja' };
+  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', canceladas: 'Vendas canceladas', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna', netplace: 'PayJoy: vendas para pagamento (Netplace)', diaadia: 'Dia a dia por loja' };
 function vista() {
   const v = (location.hash.replace('#', '') || 'painel'), at = VISTAS[v] ? v : 'painel';
   document.querySelectorAll('#fat [data-v]').forEach((s) => { s.hidden = s.dataset.v !== at; });

@@ -273,3 +273,8 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Aba Caixa: cada alerta da conta corrente CAIXA LOJA tem os botões **Auditado** ou **Vale gerado** (um ou outro, com "desfazer"). A marcação vale para todos os usuários e tira o alerta do aviso do topo. Grava em `relatorio/caixa_auditoria/meses/{AAAA-MM}` = { v: { "dia|portal|empresa": { s: 'aud'|'vale', q: e-mail, em } } }.
 - **Regra nova no Firestore** (publicar): bloco `match /relatorio/caixa_auditoria/meses/{mes}` (leitura e gravação para quem vê o Financeiro; só o campo "v"), logo antes de "Faturamento (e dados do coletor)".
 - Coletor: `ucEstoqueColetar` (todo dia às 6h) lê `/estoque?loja_id=X&saldo=positivo` (paginado) de todas as lojas do uCase: custo e grupo vão para `_ucase_custos`; posição de estoque em `_ucase_estoque`.
+
+## 22/12/2026 — PayJoy: vendas para pagamento (Netplace)
+- Faturamento › Relatórios detalhados › **PayJoy: vendas para pagamento (Netplace)** (`#netplace`, em payjoy.js): uma linha por venda PayJoy (mesmo cruzamento da conferência; NF-e PayJoy + D1 do cliente contam uma vez), com dia, hora do lançamento, loja, cliente, celular, valor, financiado, vendedor, produto, notas e situação das notas. Filtros: período/loja do topo e Todas / Só com notas certas / Só com divergência. Excel.
+- Coletor PayJoy (`pjLoja_`): grava também `h` (hora do lançamento) e `tel` (cel_cliente → fone_cliente → fone_2 do cadastro do cliente). Histórico relido de madrugada (`payjoyRefazer`; `payjoyHistorico` pelo acionador só roda 23h–7h).
+- `firestore.rules` = cópia fiel do que está publicado no console (conferida em 22/12) + correções: bloco Devoluções fora do PayJoy e bloco Regionais (que não está publicado).

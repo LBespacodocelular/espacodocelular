@@ -143,3 +143,76 @@ addEventListener('hashchange', () => { if (location.hash === '#payjoy') render()
 addEventListener('fat-mostrou', () => { if (location.hash === '#payjoy') render(); });
 addEventListener('auditoria-payjoy', () => { if (location.hash === '#payjoy' && !document.activeElement?.matches?.('input[data-k]')) render(); });
 if (location.hash === '#payjoy') setTimeout(render, 0);
+
+// ---------- PayJoy › vendas para pagamento do setor Netplace (22/12) ----------
+// Uma linha por venda PayJoy (o mesmo cruzamento da conferência: NF-e da PayJoy + venda interna D1 do cliente contam uma vez só),
+// com cliente, celular (cadastro do cliente no Microvix), loja e hora da compra. A situação das notas fica em uma coluna:
+// vendas com divergência continuam na lista, marcadas, para quem paga decidir. Período e loja vêm do topo.
+const stN = { f: 'todas' };
+async function renderNet() {
+  const root = $('pjn-root'); if (!root || root.closest('[data-v]').hidden) return;
+  const f = window.painelFat && window.painelFat.filtro ? window.painelFat.filtro() : { dias: [], loja: 'todas' };
+  if (!f.dias.length) { root.innerHTML = '<p class="ajuda">Escolha um período no topo.</p>'; return; }
+  root.innerHTML = '<p class="ajuda">Carregando…</p>';
+  const ini = f.dias[0], fim = f.dias[f.dias.length - 1];
+  const ext = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const meses = new Set([ini.slice(0, 7), fim.slice(0, 7), ext(ini, -JANELA).slice(0, 7), ext(fim, JANELA).slice(0, 7)]);
+  const [c, ...docs] = await Promise.all([cadastros(), ...[...meses].map(mes)]);
+  const regs = []; docs.forEach((d) => { if (d && d.v) Object.values(d.v).forEach((r) => regs.push(r)); });
+  const LOK = (e) => !window.lojasDoUsuario || window.lojasDoUsuario.ok(e);
+  const linhas = cruzar(regs.filter((r) => LOK(r.e) && r.d >= ext(ini, -JANELA) && r.d <= ext(fim, JANELA)))
+    .filter((l) => l.d >= ini && l.d <= fim && (window.regionais ? window.regionais.noFiltro(l.e, f.loja) : (f.loja === 'todas' || String(l.e) === String(f.loja))));
+  const AP = window.auditoriaPayjoy;
+  if (AP) await AP.carregar([...new Set(linhas.map((l) => l.k.slice(0, 7)))]);
+  linhas.forEach((l) => { const a = AP && AP.info(l.k); if (a && l.sit !== 'ok') { l.orig = l.sit; l.aud = a; l.sit = 'ok'; } });
+  const loja = (e) => nomeLoja(c.l[e] || ('Loja ' + e));
+  const vendN = (r) => r ? (c.v[r.vend] || r.vend || '') : '';
+  const prodN = (r) => r ? (r.prod || []).map((p) => (c.p[p[0]] ? c.p[p[0]][0] : p[0]) + (p[1] > 1 ? ' ×' + p[1] : '')).join(', ') : '';
+  const nota = (r) => r ? r.doc + '/' + r.s : '';
+  const fone = (t) => { t = String(t || '').replace(/\D/g, ''); if (t.length > 11 && t.startsWith('55')) t = t.slice(2); return t.length === 11 ? `(${t.slice(0, 2)}) ${t.slice(2, 7)}-${t.slice(7)}` : t.length === 10 ? `(${t.slice(0, 2)}) ${t.slice(2, 6)}-${t.slice(6)}` : t; };
+  // cliente: o da venda interna; sem ela, o nome escrito na NF-e da PayJoy
+  const L = linhas.map((l) => { const i = l.int && !l.int.pj ? l.int : null, n = l.nf, r = i || n || l.int;
+    return { l, d: l.d, h: (i && i.h) || (n && n.h) || (l.int && l.int.h) || '', e: l.e, cli: i ? i.cli : (n ? n.obs : (l.int && l.int.cli) || ''), cliNf: !i, tel: i ? fone(i.tel) : '',
+      v: (l.int || l.nf).v || 0, pl: r.pl || (l.nf && l.nf.pl) || (l.int && l.int.pl) || 0, vend: vendN(l.int || l.nf), prod: prodN(l.int || l.nf),
+      nf: l.nf ? nota(l.nf) : '', int: l.int ? nota(l.int) : '', ok: l.sit === 'ok', sitT: l.aud ? 'OK · auditado (era: ' + SIT[l.orig].t + ')' : SIT[l.sit].t, cor: SIT[l.sit].c }; })
+    .sort((a, b) => a.d.localeCompare(b.d) || String(a.h).localeCompare(String(b.h)) || a.e - b.e);
+  const vis = L.filter((x) => stN.f === 'todas' || (stN.f === 'ok' ? x.ok : !x.ok));
+  const soma = (arr, k) => arr.reduce((a, x) => a + (x[k] || 0), 0);
+  const ok = L.filter((x) => x.ok), div = L.filter((x) => !x.ok), semTel = L.filter((x) => !x.tel).length;
+  const chip = (k, t, n) => `<button type="button" class="chip" aria-pressed="${stN.f === k}" data-nf="${k}">${t} <b>${n}</b></button>`;
+  root.innerHTML = `
+    <style>#pjn-tab{min-width:1300px;border-collapse:collapse;font-size:13px}#pjn-tab th{position:sticky;top:0;background:var(--panel);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+    #pjn-tab td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}#pjn-tab td.nw{white-space:nowrap}#pjn-tab td.num{text-align:right;white-space:nowrap}#pjn-tab td.prod{min-width:200px;max-width:260px;font-size:12px}
+    .pj-sit{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid currentColor}</style>
+    <section class="kpis">
+      <div class="kpi"><div class="r">Vendas PayJoy no período</div><div class="v">${L.length}</div><div class="d">${brl(soma(L, 'v'))} vendidos · ${brl(soma(L, 'pl'))} financiados</div></div>
+      <div class="kpi"><div class="r">Com as duas notas certas</div><div class="v" style="color:#2e7d32">${ok.length}</div><div class="d">${brl(soma(ok, 'pl'))} financiados (inclui as corrigidas e auditadas)</div></div>
+      <div class="kpi"><div class="r">Com divergência nas notas</div><div class="v" style="color:${div.length ? '#c62828' : 'inherit'}">${div.length}</div><div class="d">${brl(soma(div, 'pl'))} financiados · detalhe em "PayJoy: NF-e × venda interna"</div></div>
+    </section>
+    <section class="cartao">
+      <h2>PayJoy: vendas para pagamento (Netplace)</h2>
+      <p class="ajuda">Uma linha por venda PayJoy de ${dm(ini)} a ${dm(fim)}, na loja ou regional escolhida no topo. A NF-e da PayJoy e a venda interna D1 do cliente são a <b>mesma venda</b> e contam uma vez só. <b>Cliente e celular</b> vêm do cadastro do cliente da venda interna no Microvix; sem a venda interna, o nome é o escrito na NF-e (sem celular). <b>Hora</b> = hora do lançamento da venda. Vendas com divergência nas notas continuam na lista, com a situação na última coluna; quando forem corrigidas e auditadas na conferência PayJoy, passam a contar como certas. Notas canceladas não entram.${semTel ? ` <b>${semTel} venda${semTel > 1 ? 's' : ''} sem celular</b> (cadastro do cliente sem celular, venda sem a D1 ou venda gravada antes de 22/12, que é recarregada de madrugada).` : ''}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin:8px 0">
+        <div class="filtros">${chip('todas', 'Todas', L.length)}${chip('ok', 'Só com as notas certas', ok.length)}${chip('div', 'Só com divergência', div.length)}</div>
+        <button type="button" class="excel-btn" id="pjn-excel">⤓ Excel</button></div>
+      <div class="tabela" style="max-height:70vh;overflow:auto"><table id="pjn-tab" data-excel="nao">
+        <thead><tr><th>Dia</th><th>Hora</th><th>Loja</th><th>Cliente</th><th>Celular</th><th class="num">Valor da venda</th><th class="num">Financiado PayJoy</th><th>Vendedor</th><th>Produto</th><th>NF-e PayJoy</th><th>Venda interna</th><th>Situação das notas</th></tr></thead>
+        <tbody>${vis.map((x) => `<tr><td class="nw">${dm(x.d)}</td><td class="nw">${esc(x.h) || '—'}</td><td class="nw">${esc(loja(x.e))}</td>
+          <td>${esc(x.cli) || '<i style="color:#c62828">sem nome</i>'}${x.cliNf && x.cli ? ' <span title="Nome escrito na NF-e (não há venda interna do cliente)" style="color:var(--muted)">(NF-e)</span>' : ''}</td>
+          <td class="nw">${esc(x.tel) || '<span style="color:var(--muted)">—</span>'}</td><td class="num">${brl(x.v)}</td><td class="num">${brl(x.pl)}</td>
+          <td class="nw">${esc(x.vend)}</td><td class="prod">${esc(x.prod)}</td><td class="nw">${esc(x.nf) || '<span style="color:#c62828">—</span>'}</td><td class="nw">${esc(x.int) || '<span style="color:#c62828">—</span>'}</td>
+          <td class="nw"><span class="pj-sit" style="color:${x.ok ? SIT.ok.c : x.cor}">${esc(x.sitT)}</span></td></tr>`).join('') || '<tr><td colspan="12">Nenhuma venda PayJoy neste filtro.</td></tr>'}</tbody>
+        ${vis.length ? `<tfoot><tr><td colspan="5"><b>Total (${vis.length} venda${vis.length > 1 ? 's' : ''})</b></td><td class="num"><b>${brl(soma(vis, 'v'))}</b></td><td class="num"><b>${brl(soma(vis, 'pl'))}</b></td><td colspan="5"></td></tr></tfoot>` : ''}
+      </table></div>
+    </section>`;
+  root.querySelectorAll('[data-nf]').forEach((b) => { b.onclick = () => { stN.f = b.dataset.nf; renderNet(); }; });
+  $('pjn-excel').onclick = async () => {
+    if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
+    const colunas = [{ t: 'Dia', f: 'data' }, { t: 'Hora' }, { t: 'Loja' }, { t: 'Cliente' }, { t: 'Celular' }, { t: 'Valor da venda', f: 'brl' }, { t: 'Financiado PayJoy', f: 'brl' }, { t: 'Vendedor' }, { t: 'Produto' }, { t: 'NF-e PayJoy' }, { t: 'Venda interna' }, { t: 'Situação das notas' }];
+    await window.excel.baixar('PayJoy Netplace ' + ini + ' a ' + fim, [{ nome: 'Vendas PayJoy', colunas, linhas: vis.map((x) => [x.d, x.h, loja(x.e), x.cli + (x.cliNf && x.cli ? ' (nome da NF-e)' : ''), x.tel, x.v, x.pl, x.vend, x.prod, x.nf, x.int, x.sitT]) }]);
+  };
+}
+addEventListener('hashchange', () => { if (location.hash === '#netplace') renderNet(); });
+addEventListener('fat-mostrou', () => { if (location.hash === '#netplace') renderNet(); });
+addEventListener('auditoria-payjoy', () => { if (location.hash === '#netplace') renderNet(); });
+if (location.hash === '#netplace') setTimeout(renderNet, 0);
