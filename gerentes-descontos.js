@@ -52,7 +52,7 @@ function mensagem(g, loja, dia, itens, link) {
     `Produto: ${i.produto}\nTabela ${brl(i.tabela)} · Vendido ${brl(i.vendido)} · Desconto ${brl(i.desconto)} (${String(i.pct).replace('.', ',')}%)` +
     (i.fp ? `\nPagamento: ${i.fp}` : ''));
   return `${ola}\n\nNo dia ${dm(dia)}, a loja ${nomeLoja(loja)} teve ${n} ${n > 1 ? 'vendas' : 'venda'} de aparelho com desconto acima do limite:\n\n${linhas.join('\n\n')}\n\n` +
-    `Pode me informar o motivo de ${n > 1 ? 'cada desconto' : 'desconto'} por este link?\n${link}\n\nObrigado!`;
+    `Informe o motivo ${n > 1 ? 'de cada desconto' : 'do desconto'} no link abaixo:\n${link}\n\n*A falta de preenchimento até o final do dia gerará vale para a loja.*\n\nObrigado!`;
 }
 
 async function render() {
