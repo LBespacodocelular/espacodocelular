@@ -15,7 +15,7 @@ const talvez = (p) => p.catch((e) => { console.warn(e); return null; });
 const SO_LOJAS = s.restrito;
 window.soLojas = SO_LOJAS;
 if (SO_LOJAS) {
-  ['geral', 'receber', 'pagar', 'saldos'].forEach((k) => {
+  ['geral', 'receber', 'pagar', 'saldos', 'fluxo'].forEach((k) => {
     document.querySelectorAll(`[data-aba-btn="${k}"], a[href="#${k}"]`).forEach((e) => e.remove());
   });
 }
@@ -42,6 +42,7 @@ try {
     window.dash.carregar(dados);
     rodape(mv, comp, dias);
   }
+  if (!SO_LOJAS) import('./fluxo.js?v=1').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
   import('./caixa.js?v=22').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
   import('./devolucoes.js?v=9').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
 } catch (e) {

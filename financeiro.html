@@ -110,6 +110,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     document.querySelectorAll('[data-draw="' + n + '"]').forEach((el) => { try { draws[n](el); } catch (e) { console.error(n, e); } });
   }
   window.dash = {
+    nomeEmpresa,   // usado pelo Fluxo de caixa (fluxo.js)
     colors: ['var(--ec-bar)', '#c9733a', '#5a9e6f', '#8a6bb8'],
     data(id) {
       if (SRC[id]) return { status: 'ok', data: SRC[id], columns: Object.keys(SRC[id][0] || {}) };
@@ -208,6 +209,27 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 .ec-nav a { font-size: var(--cds-font-size-caption); color: var(--color-fg); text-decoration: none; border: 1px solid var(--color-border-line); border-radius: 999px; padding: var(--cds-pad-xs) var(--cds-pad-md); background-color: var(--color-panel); }
 .ec-nav a:hover { border-color: var(--color-fg-muted); }
 .ec-cols { min-height: 220px; }
+/* Fluxo de caixa (fluxo.js) */
+.fx-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.fx-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: 999px; overflow: hidden; }
+.fx-seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--color-fg); padding: 7px 14px; cursor: pointer; }
+.fx-seg button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-panel); }
+.fx-mu { color: var(--color-fg-muted); font-size: 12px; }
+.fx-tab tr.fx-l { cursor: pointer; }
+.fx-tab tr.fx-l:hover td { background: color-mix(in srgb, var(--color-fg) 5%, transparent); }
+.fx-tab tr.fx-proj td { font-style: italic; }
+.fx-tab tr.fx-hoje td { border-top: 2px solid var(--color-warn); }
+.fx-tab .fx-pos { color: var(--color-ok); } .fx-tab .fx-neg { color: var(--color-bad); }
+.fx-tab tr.fx-det td { background: color-mix(in srgb, var(--color-fg) 4%, transparent); font-style: normal; }
+.fx-det-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 24px; padding: 4px 0; }
+.fx-det-g h4 { margin: 0 0 4px; font-size: 12px; color: var(--color-fg-muted); font-weight: 600; }
+.fx-det-g ul { list-style: none; margin: 0; padding: 0; } .fx-det-g li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border-bottom: 1px dotted var(--color-border-line); }
+.fx-graf { width: 100%; height: auto; display: block; }
+.fx-graf text { fill: var(--color-fg-muted); font-size: 11px; }
+.fx-graf .fx-gl { stroke: var(--color-border-line); stroke-width: 1; } .fx-graf .fx-zero { stroke: var(--color-bad); stroke-width: 1; stroke-dasharray: 3 3; }
+.fx-graf polyline { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.fx-graf .fx-real { stroke: var(--ec-bar, #2f6f9f); } .fx-graf .fx-projl { stroke: var(--ec-bar, #2f6f9f); stroke-dasharray: 6 5; opacity: .85; }
+.fx-graf circle { vector-effect: non-scaling-stroke; } .fx-graf .fx-pr { fill: var(--ec-bar, #2f6f9f); } .fx-graf .fx-pp { fill: var(--color-panel); stroke: var(--ec-bar, #2f6f9f); stroke-width: 1.5; }
 #fluxo-caixa { scroll-margin-top: calc(var(--topo-h, 0px) + 12px); }
 .ec-wrap { container-type: inline-size; }
 @container (max-width: 640px) {
@@ -343,6 +365,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
       <button type="button" role="tab" data-aba-btn="receber">A receber</button>
       <button type="button" role="tab" data-aba-btn="pagar">A pagar</button>
       <button type="button" role="tab" data-aba-btn="saldos">Saldos</button>
+      <button type="button" role="tab" data-aba-btn="fluxo">Fluxo de caixa</button>
       <button type="button" role="tab" data-aba-btn="caixa">Caixa</button>
       <button type="button" role="tab" data-aba-btn="devolucoes">Devoluções</button>
     </nav>
@@ -436,6 +459,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     <h3 class="ec-h2" id="relatorios" style="margin-top:8px">Relatórios detalhados</h3>
     <p class="ec-sub">Os relatórios usam os mesmos dados e filtros do painel.</p>
     <div class="rel-cards">
+      <a href="#fluxo"><b>Fluxo de caixa</b><span>Saldo dia a dia, por semana ou por mês: entradas, saídas, realizado e projetado</span></a>
       <a href="#receber"><b>Contas a receber</b><span>Por financeira e adquirente, por empresa, recebido e em aberto</span></a>
       <a href="#pagar"><b>Contas a pagar</b><span>Pagamentos por categoria, centro de custo e empresa, com detalhamento</span></a>
       <a href="#saldos"><b>Saldos bancários</b><span>Saldo Santander por conta</span></a>
@@ -573,6 +597,10 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
         </table>
       </div>
     </div>
+  </section>
+
+  <section class="db-aba" data-aba="fluxo" role="tabpanel" hidden>
+    <div id="fx-root"><div class="ec-card"><p class="ec-sub">Carregando fluxo de caixa…</p></div></div>
   </section>
 
   <section class="db-aba" data-aba="caixa" role="tabpanel" hidden>
@@ -1282,11 +1310,11 @@ window.dbAba = function (nome, rolar) {
   if (!abas.some((a) => a.dataset.aba === nome)) nome = 'geral';
   if (window.soLojas && !['caixa', 'devolucoes'].includes(nome)) nome = 'caixa';   // lojas restritas: só Caixa e Devoluções
   abas.forEach((a) => { a.hidden = a.dataset.aba !== nome; });
-  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes'; });
+  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes' || nome === 'fluxo'; });
   document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
   document.querySelectorAll('[data-abas]').forEach((f) => { f.hidden = !f.dataset.abas.split(' ').includes(nome); });
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
-  const NOMES = { receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar' };
+  const NOMES = { fluxo: 'Fluxo de caixa', receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar' };
   const tr = document.getElementById('trilha');
   if (tr && window.soLojas) tr.innerHTML = '<b>' + NOMES[nome] + '</b> · só as suas lojas';
   else if (tr) tr.innerHTML = nome === 'geral' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : '<a href="#geral">← Painel</a> · <b>' + NOMES[nome] + '</b>';
@@ -1302,6 +1330,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=37"></script>
+<script type="module" src="financeiro.js?v=38"></script>
 </body>
 </html>

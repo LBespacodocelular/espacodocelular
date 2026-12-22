@@ -291,3 +291,9 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Ao abrir o WhatsApp o site grava faturamento/descontos_gerentes/envios/{dia_loja} (token aleatório; o mesmo link continua valendo e vendas novas do dia entram).
 - Resposta: app da web separado "Painel Espaço do Celular - Motivo dos descontos" (Apps Script, conta luisobalestrin87@gmail.com, código em apps-script/motivo-descontos.gs), executa como o dono, acesso "qualquer pessoa". Link ?t=dia_loja_token, vale 15 dias; grava faturamento/descontos_gerentes/motivos/{dia_loja}. Projeto separado do coletor de propósito (app da web expõe as funções públicas do projeto).
 - Regra Firestore nova: envios (ve faturamento, só json/em), logo depois do bloco PayJoy Netplace.
+
+## v46 (22/12/2026) – Fluxo de caixa (etapa 1)
+- Financeiro > Fluxo de caixa (fluxo.js, aba #fluxo): visões Dia a dia (padrão), Por semana e Por mês; período padrão "este mês e o próximo"; filtro de empresa.
+- Lê direto os documentos do coletor em relatorio/microvix/dias: pagas_{mês} (saídas pagas, pela baixa), receber_{mês}_{1|2} (entradas pelo vencimento, líquidas de taxa: R = recebida, A = prevista; vencidas em aberto ficam fora e viram aviso) e _cad (nomes).
+- Saldo ancorado no último saldo bancário informado (window.__RAW.saldosDias), levado para frente e para trás pelo resultado do dia; coluna com o saldo informado e a diferença.
+- Etapa 2 pendente: coletor trazer contas a pagar em aberto (saídas previstas). Dinheiro das lojas e uCase fora.
