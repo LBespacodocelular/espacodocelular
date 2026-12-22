@@ -24,7 +24,7 @@ const soDig = (t) => String(t || '').replace(/\D/g, '');
 const foneWa = (t) => { let d = soDig(t); if (d.length === 10 || d.length === 11) d = '55' + d; return d.length >= 12 ? d : ''; };
 const foneTxt = (t) => { let d = soDig(t); if (d.startsWith('55') && d.length > 11) d = d.slice(2); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d; };
 const nomeLoja = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, '');
-const token = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, (b) => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
+const token = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, (b) => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
 const lerJson = async (...c) => { const s = await getDoc(doc(db, ...c)); return s.exists() && s.data().json ? JSON.parse(s.data().json) : null; };
 
 let CAD = null, LOJAS = {}, diaSel = null, editando = false;

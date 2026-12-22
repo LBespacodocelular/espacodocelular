@@ -353,7 +353,7 @@ function cupons() {
   porLojaFiltro(D.linhas).filter((l) => l.cupom > 0 || l.cupomId).forEach((l) => { const k = l.loja_cod + '|' + l.ident; if (!g.has(k)) g.set(k, []); g.get(k).push(l); });
   const S = (a) => a.reduce((x, v) => x + v, 0);
   const vs = [...g.values()].map((ls) => { const l = ls[0], cf = confereCupom(l.cupomCli, l.cupomCod, l.cupomDesc);
-    return { l, ls, dia: l.dia, loja: l.loja, vend: l.vendedor, nota: l.doc.split('-').slice(1).join('/'), cli: l.cupomCli, cliCod: l.cupomCliCod, cod: l.cupomCod, desc: l.cupomDesc,
+    return { l, ls, dia: l.dia, loja: l.loja, vend: l.vendedor, nota: l.doc.split('-').slice(1).reverse().join('/'), cli: l.cupomCli, cliCod: l.cupomCliCod, cod: l.cupomCod, desc: l.cupomDesc,
       prods: [...new Set(ls.map((x) => x.produto))].join(' + '), tab: S(ls.map((x) => x.tabela)), vendido: S(ls.map((x) => x.liquido)), cupom: S(ls.map((x) => x.cupom || 0)),
       extra: S(ls.map((x) => Math.max(0, x.desconto))), cf }; }).sort((a, b) => a.dia.localeCompare(b.dia) || a.loja.localeCompare(b.loja));
   const vis = stCp.so ? vs.filter((v) => v.cf.ok === false) : vs;
@@ -564,7 +564,7 @@ function alerta() {
     return `<tr class="tot"><td colspan="5"><b>Total (${arr.length})</b></td><td class="num">${brl0(S((l) => l.liquido))}<br><span class="mu">tab. ${brl0(tb)}</span></td><td class="num"><b>${tb ? pct(ds / tb) : '—'}</b><br><span class="mu">${brl0(ds)}</span></td><td class="num">${cc.length ? brl0(c) : '—'}</td><td class="num"><b>${vc ? pct((vc - c) / vc) : '—'}</b><br><span class="mu">${cc.length ? brl0(vc - c) : ''}</span></td><td class="num">${arr.filter(ino).length} com Inovare<br><span class="mu">${brl0(S((l) => ino(l) ? ino(l).v : 0))}</span></td>${comExc ? '' : '<td></td>'}</tr>`; };
   const pend = top.filter((l) => !aud(l));
   // Perguntar aos gerentes (22/12): os itens ainda não auditados por você vão para o quadro do WhatsApp (gerentes-descontos.js).
-  window.alertaPend = { dias: D.dias.slice(), itens: pend.filter((l) => l.ident).map((l) => ({ id: chave(l), dia: l.dia, emp: String(l.loja_cod), loja: l.loja, nota: l.doc.split('-').slice(1).join('/'),
+  window.alertaPend = { dias: D.dias.slice(), itens: pend.filter((l) => l.ident).map((l) => ({ id: chave(l), dia: l.dia, emp: String(l.loja_cod), loja: l.loja, nota: l.doc.split('-').slice(1).reverse().join('/'),
     hora: String(l.hora || '').slice(0, 5), vendedor: l.vendedor, produto: l.produto.replace(/^[A-Z] - AP \w+ - /, '').slice(0, 60), tabela: l.tabela, vendido: l.liquido, desconto: l.desconto,
     pct: Math.round(l.desconto / l.tabela * 1000) / 10, fp: pags(l).map((p) => (p.plano || p.forma) + (p.parcelas > 1 && !/\d\s*x/i.test(p.plano || '') ? ' ' + p.parcelas + 'x' : '')).join(' + ') })) };
   dispatchEvent(new Event('alerta-desenhado'));
