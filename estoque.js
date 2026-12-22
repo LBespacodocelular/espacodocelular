@@ -554,7 +554,8 @@ async function matriz() {
   const celLoja = (r, e) => {
     const q = r.est[e], v = r.ven[e], id = r.ideal;
     const corE = (id > 0 || v > 0) && q <= 0 ? COR_RUP : (id > 0 && q < id ? COR_BAIXO : '');
-    return (mE ? `<td class="g" style="${corE ? 'background:' + corE : ''}">${q ? num0(q) : ''}</td>` : '') + (mV ? `<td style="${v > 0 ? 'background:' + COR_VENDA : ''}">${v ? num0(v) : ''}</td>` : '');
+    const clE = corE === COR_RUP ? ' c-rup' : corE === COR_BAIXO ? ' c-baixo' : '';   // cor no tema escuro e texto legível: classes no estoque.html (a cor inline fica para o Excel)
+    return (mE ? `<td class="g${clE}" style="${corE ? 'background:' + corE : ''}">${q ? num0(q) : ''}</td>` : '') + (mV ? `<td class="${v > 0 ? 'c-venda' : ''}" style="${v > 0 ? 'background:' + COR_VENDA : ''}">${v ? num0(v) : ''}</td>` : '');
   };
   const idealCel = (r) => EDITA && !IDEAL._semPermissao ? `<td class="g"><input class="ideal" type="number" min="0" step="1" data-c="${esc(r.cod)}" value="${r.ideal || ''}"></td>` : `<td class="g">${r.ideal || ''}</td>`;
   const fim = (r) => `<td class="g">${num0(r.te + r.dep)}</td><td>${num0(r.tv)}</td><td>${Number.isFinite(r.cob) ? num0(r.cob) : (r.cob === Infinity ? '<span class="mu">sem venda</span>' : '')}</td>
@@ -565,7 +566,7 @@ async function matriz() {
   let corpo = '';
   ordM.forEach((m) => {
     const ls = marcas[m].sort((a, b) => b.tv - a.tv || b.te - a.te || a.nome.localeCompare(b.nome, 'pt-BR'));
-    corpo += linhaM(m + ` · ${ls.length} ${ls.length === 1 ? 'produto' : 'produtos'}`, somaM(ls), 'marca');
+    corpo += linhaM(String(m).replace(/[\s\-–·]+$/, '') + ` · ${ls.length} ${ls.length === 1 ? 'produto' : 'produtos'}`, somaM(ls), 'marca');
     ls.forEach((r) => { corpo += `<tr><td class="txt fixa nome" title="${esc(r.nomeTodo)} · cód. ${esc(r.cod)}">${esc(r.nome)}</td>${idealCel(r)}${deps.length ? `<td class="g">${r.dep ? num0(r.dep) : ''}</td>` : ''}${lojas.map((e) => celLoja(r, e)).join('')}${fim(r)}</tr>`; });
   });
   const cabLojas = lojas.map((e) => `<th class="g" colspan="${porLoja}" title="${esc(lojaNome(e))}">${esc(abrev(e))}</th>`).join('');
