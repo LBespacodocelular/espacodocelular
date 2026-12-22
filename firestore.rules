@@ -111,6 +111,12 @@ service cloud.firestore {
       allow write: if ve('financeiro') && request.resource.data.keys().hasOnly(['v']);
     }
 
+    // Caixa (22/12): alerta da conta corrente CAIXA LOJA tratado como "Auditado" ou "Vale gerado" (vale para todos). Só o mapa "v".
+    match /relatorio/caixa_auditoria/meses/{mes} {
+      allow read: if ve('financeiro');
+      allow write: if ve('financeiro') && request.resource.data.keys().hasOnly(['v']);
+    }
+
     // Faturamento (e dados do coletor)
     match /faturamento/{doc=**} {
       allow read: if ve('faturamento');

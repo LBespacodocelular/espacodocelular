@@ -4,8 +4,8 @@
 //   - LinxSangriaSuprimentos: retiradas da gaveta com o motivo ("Transferência EDC" = dinheiro que segue para o ADM);
 //   - faturas pagas com a conta 199 (CAIXA ADM).
 // Saldo inicial e saldo informado no Microvix ficam em relatorio/caixa_config (editável por quem edita o Financeiro).
-import { db } from "./sessao.js?v=28";
-import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { db, auth } from "./sessao.js?v=29";
+import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const brl = (v) => BRL.format(Math.round((v || 0) * 100) / 100);
@@ -32,6 +32,22 @@ export async function iniciarCaixa(ses) {
   } catch (e) { console.error(e); }
   if (!R) { root.innerHTML = '<div class="ec-card"><p class="ec-sub">O resumo do caixa ainda não foi gerado pelo coletor. Ele roda de madrugada e nos horários do Financeiro.</p></div>'; return; }
   C = C || {};
+  // Alerta da conta corrente: marcação compartilhada por quem vê o Financeiro (vale para todos):
+  // relatorio/caixa_auditoria/meses/{AAAA-MM} = { v: { "dia|portal|empresa": { s: 'aud' | 'vale', q: e-mail, em: data } } }
+  const MARC = {}, mesesLidos = new Set();
+  async function lerMarcas(meses) {
+    await Promise.all(meses.filter((m) => !mesesLidos.has(m)).map(async (m) => { mesesLidos.add(m);
+      try { const s = await getDoc(doc(db, 'relatorio', 'caixa_auditoria', 'meses', m)); if (s.exists()) Object.assign(MARC, s.data().v || {}); } catch (e) { /* sem marcações */ } }));
+  }
+  async function marcar(chave, tipo) {
+    const ref = doc(db, 'relatorio', 'caixa_auditoria', 'meses', chave.slice(0, 7));
+    const quem = (auth.currentUser && auth.currentUser.email) || '', em = new Date().toISOString();
+    try {
+      if (tipo) { await setDoc(ref, { v: { [chave]: { s: tipo, q: quem, em } } }, { merge: true }); MARC[chave] = { s: tipo, q: quem, em }; }
+      else { await updateDoc(ref, new FieldPath('v', chave), deleteField()); delete MARC[chave]; }
+    } catch (e) { console.error(e); alert('Não foi possível gravar. Confira as regras do Firestore (relatorio/caixa_auditoria/meses).'); }
+    dispatchEvent(new Event('caixa-auditoria')); render();
+  }
   if (!C.microvix) C.microvix = { loja: 187071.42, adm: 723229.99, data: '2026-12-17' }; // informados pelo financeiro em 17/12
   const st = { loja: 'todas', ord: 'saldo' };
   const RESTR = !!(window.lojasDoUsuario && window.lojasDoUsuario.restrito);   // lojas restritas: sem o CAIXA ADM (conta central)
@@ -72,6 +88,8 @@ export async function iniciarCaixa(ses) {
   // ---------- tela ----------
   function render() {
     const [ini, fim] = periodo();
+    { const ms = []; for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = m.slice(5) === '12' ? (Number(m.slice(0, 4)) + 1) + '-01' : m.slice(0, 5) + String(Number(m.slice(5)) + 1).padStart(2, '0')) ms.push(m);
+      if (ms.some((m) => !mesesLidos.has(m))) lerMarcas(ms).then(render); }
     const D = calcular(ini, fim);
     const si = C.si || {}, mv = C.microvix || {};
     // filtro: todas, uma loja ("portal|empresa") ou regional ("reg:<id>", lojas do portal principal 25227)
@@ -106,14 +124,18 @@ export async function iniciarCaixa(ses) {
     // Alerta conta corrente CAIXA LOJA (22/12): no dia, entradas (dinheiro dos fechamentos + suprimento) − saídas
     // (despesas + transferência EDC + suprimento que sai) acima de R$ 1,00. Confere com Tesouraria > Relatórios > Conta corrente,
     // conta 25 – CAIXA LOJA, agrupado por data de lançamento (Itajaí 19/12: 2.130,50 − 2.129,45 = 1,05). Hoje fica de fora (caixa aberto).
+    const tratar = (ch) => { const m = MARC[ch];
+      if (m) return `${m.s === 'vale' ? '🧾 Vale gerado' : '✓ Auditado'} <span style="color:var(--color-fg-muted);font-size:12px">${esc(String(m.q || '').split('@')[0])} · ${new Date(m.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span> <button type="button" class="btn" data-cxdes="${esc(ch)}" style="padding:2px 8px;font-size:12px">desfazer</button>`;
+      return `<button type="button" class="btn" data-cxm="aud" data-ch="${esc(ch)}" style="padding:3px 10px;font-size:13px">Auditado</button> <button type="button" class="btn" data-cxm="vale" data-ch="${esc(ch)}" style="padding:3px 10px;font-size:13px">Vale gerado</button>`; };
     const hojeCx = window.dash && window.dash.hoje ? window.dash.hoje() : new Date().toISOString().slice(0, 10);
     const difs = [];
     Object.keys(R.lojas || {}).forEach((k) => {
       if (!noFiltroCx(k) || (RESTR && (k.split('|')[0] !== '25227' || !window.lojasDoUsuario.ok(k.split('|')[1])))) return;
       const L = R.lojas[k];
       Object.keys(L.d).forEach((d) => { if (d < ini || d > fim || d >= hojeCx) return; const [din, sup, desp, edc, nf, nc] = L.d[d];
-        const dif = Math.round((din - desp - edc) * 100) / 100; if (Math.abs(dif) > 1) difs.push({ nome: L.nome, d, ent: din + sup, sai: desp + edc + sup, dif, nf, nc }); });
+        const dif = Math.round((din - desp - edc) * 100) / 100; if (Math.abs(dif) > 1) difs.push({ chave: d + '|' + k, nome: L.nome, d, ent: din + sup, sai: desp + edc + sup, dif, nf, nc }); });
     });
+    const pend = difs.filter((x) => !MARC[x.chave]);
     difs.sort((a, b) => (b.d > a.d ? 1 : b.d < a.d ? -1 : Math.abs(b.dif) - Math.abs(a.dif)));
     root.innerHTML = `
     <div class="ec-card" style="border-color:#e0b100;background:color-mix(in srgb,#f5c518 10%,var(--color-panel))">
@@ -130,12 +152,12 @@ export async function iniciarCaixa(ses) {
     </div>
     ${mv.data ? `<p class="ec-kpi-note">Saldos informados do Microvix em ${dataBR(mv.data)}. Dados do coletor até ${dataBR(D.ultimoDia)}, gerados em ${new Date(R.gerado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>` : `<p class="ec-kpi-note">Dados do coletor até ${dataBR(D.ultimoDia)}.</p>`}
 
-    <div class="ec-card"${difs.length ? ' style="border-color:#c0392b"' : ''}>
-      <h3 class="ec-h2">${difs.length ? '⚠ ' : ''}Conta corrente CAIXA LOJA: diferença entre entradas e saídas do dia</h3>
-      <p class="ec-sub">Por loja e por dia (${txtPer}, sem o dia de hoje): entradas = dinheiro dos fechamentos + suprimento; saídas = despesas pagas na gaveta + transferência EDC + suprimento. Alerta quando a diferença passa de <b>R$ 1,00</b>. É o mesmo saldo do dia em Tesouraria › Relatórios › Conta corrente, conta 25 – CAIXA LOJA, agrupado por data de lançamento.</p>
+    <div class="ec-card"${pend.length ? ' style="border-color:#c0392b"' : ''}>
+      <h3 class="ec-h2">${pend.length ? '⚠ ' : ''}Conta corrente CAIXA LOJA: diferença entre entradas e saídas do dia${difs.length ? ` <span style="font-weight:400;font-size:14px;color:var(--color-fg-muted)">(${pend.length} a tratar de ${difs.length})</span>` : ''}</h3>
+      <p class="ec-sub">Por loja e por dia (${txtPer}, sem o dia de hoje): entradas = dinheiro dos fechamentos + suprimento; saídas = despesas pagas na gaveta + transferência EDC + suprimento. Alerta quando a diferença passa de <b>R$ 1,00</b>. Cada alerta é tratado com <b>Auditado</b> ou <b>Vale gerado</b> (um ou outro; vale para todos os usuários e tira o alerta do aviso do topo). É o mesmo saldo do dia em Tesouraria › Relatórios › Conta corrente, conta 25 – CAIXA LOJA, agrupado por data de lançamento.</p>
       ${difs.length ? `<div class="ec-tablewrap"><table class="ec-table" data-excel-nome="Conta corrente caixa loja ${ini} a ${fim}">
-        <thead><tr><th>Dia</th><th>Loja</th><th class="ec-num">Entradas</th><th class="ec-num">Saídas</th><th class="ec-num">Diferença</th><th class="ec-num">Fechamentos (conferidos)</th></tr></thead>
-        <tbody>${difs.map((x) => `<tr><td>${dataBR(x.d)}</td><td>${esc(x.nome)}</td><td class="ec-num">${brl(x.ent)}</td><td class="ec-num">${brl(x.sai)}</td><td class="ec-num" style="color:#c0392b"><b>${brl(x.dif)}</b></td><td class="ec-num">${x.nf ? x.nc + '/' + x.nf : 'nenhum fechamento'}</td></tr>`).join('')}</tbody>
+        <thead><tr><th>Dia</th><th>Loja</th><th class="ec-num">Entradas</th><th class="ec-num">Saídas</th><th class="ec-num">Diferença</th><th class="ec-num">Fechamentos (conferidos)</th><th>Tratamento</th></tr></thead>
+        <tbody>${difs.map((x) => `<tr${MARC[x.chave] ? ' style="opacity:.6"' : ''}><td>${dataBR(x.d)}</td><td>${esc(x.nome)}</td><td class="ec-num">${brl(x.ent)}</td><td class="ec-num">${brl(x.sai)}</td><td class="ec-num" style="color:#c0392b"><b>${brl(x.dif)}</b></td><td class="ec-num">${x.nf ? x.nc + '/' + x.nf : 'nenhum fechamento'}</td><td>${tratar(x.chave)}</td></tr>`).join('')}</tbody>
       </table></div><p class="ec-kpi-note">Diferença positiva: entrou mais do que saiu (dinheiro ficou na gaveta). Negativa: saiu mais do que entrou (despesa ou malote sem o fechamento correspondente no dia).</p>` : '<p class="ec-sub" style="margin:0">✓ Nenhuma loja com diferença acima de R$ 1,00 no período.</p>'}
     </div>
 
@@ -182,6 +204,8 @@ export async function iniciarCaixa(ses) {
     </div>`}`;
 
     root.querySelector('#cx-loja').onchange = (e) => { st.loja = e.target.value; render(); };
+    root.querySelectorAll('[data-cxm]').forEach((b) => { b.onclick = () => { b.disabled = true; marcar(b.dataset.ch, b.dataset.cxm); }; });
+    root.querySelectorAll('[data-cxdes]').forEach((b) => { b.onclick = () => { if (confirm('Desfazer o tratamento deste alerta?')) { b.disabled = true; marcar(b.dataset.cxdes, null); } }; });
     root.querySelectorAll('[data-ord]').forEach((h) => { h.onclick = () => { st.ord = h.dataset.ord; render(); }; });
     const bt = root.querySelector('#cx-salvar');
     if (bt) bt.onclick = async () => {

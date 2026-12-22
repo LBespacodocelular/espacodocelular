@@ -268,3 +268,8 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Aba Caixa (caixa.js): novo quadro "Conta corrente CAIXA LOJA" com os dias/lojas com diferença no período escolhido (sem o dia de hoje), filtro de loja/regional e lojas liberadas.
 - Aviso no topo (sessao.js, quem vê o Financeiro): lojas com diferença ONTEM, com link para financeiro.html#caixa.
 - Fonte: relatorio/microvix/dias/caixa_resumo (coletor caixaColetar). Versões em cascata (sessao.js v28).
+
+## 22/12/2026 (tarde) — Tratamento do alerta de caixa e custo/estoque do uCase pela API
+- Aba Caixa: cada alerta da conta corrente CAIXA LOJA tem os botões **Auditado** ou **Vale gerado** (um ou outro, com "desfazer"). A marcação vale para todos os usuários e tira o alerta do aviso do topo. Grava em `relatorio/caixa_auditoria/meses/{AAAA-MM}` = { v: { "dia|portal|empresa": { s: 'aud'|'vale', q: e-mail, em } } }.
+- **Regra nova no Firestore** (publicar): bloco `match /relatorio/caixa_auditoria/meses/{mes}` (leitura e gravação para quem vê o Financeiro; só o campo "v"), logo antes de "Faturamento (e dados do coletor)".
+- Coletor: `ucEstoqueColetar` (todo dia às 6h) lê `/estoque?loja_id=X&saldo=positivo` (paginado) de todas as lojas do uCase: custo e grupo vão para `_ucase_custos`; posição de estoque em `_ucase_estoque`.

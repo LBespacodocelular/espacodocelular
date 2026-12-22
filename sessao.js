@@ -267,21 +267,27 @@ async function avisarCaixa(barra) {
     const ontem = new Date(Date.parse(hojeSP() + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
     const s = await getDoc(doc(db, 'relatorio', 'microvix', 'dias', 'caixa_resumo')); if (!s.exists()) return;
     const j = s.data().json, R = j ? (typeof j === 'string' ? JSON.parse(j) : j) : null; if (!R || !R.lojas) return;
-    const lista = [];
+    const todas = [];
     Object.keys(R.lojas).forEach((k) => {
       const [port, emp] = k.split('|'); if (LOJAS && (port !== '25227' || !lojaOk(emp))) return;
       const x = (R.lojas[k].d || {})[ontem]; if (!x) return;
-      const dif = Math.round((x[0] - x[2] - x[3]) * 100) / 100; if (Math.abs(dif) > 1) lista.push([R.lojas[k].nome, dif]);
+      const dif = Math.round((x[0] - x[2] - x[3]) * 100) / 100; if (Math.abs(dif) > 1) todas.push([R.lojas[k].nome, dif, ontem + '|' + k]);
     });
+    if (!todas.length) return;
+    // alertas já tratados (Auditado / Vale gerado) na aba Caixa saem do aviso de todos
+    const lerM = async () => { try { const a = await getDoc(doc(db, 'relatorio', 'caixa_auditoria', 'meses', ontem.slice(0, 7))); return a.exists() ? (a.data().v || {}) : {}; } catch (e) { return {}; } };
+    let M = await lerM(), lista = todas.filter((x) => !M[x[2]]);
     if (!lista.length) return;
     const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const nome = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s*/i, '');
     const el = document.createElement('div'); el.id = 'aviso-caixa'; el.setAttribute('role', 'status');
     el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:9px 16px;background:#fdecea;color:#7a1c12;border-bottom:1px solid #f1b5ad;font-size:14px';
     const t = document.createElement('span');
-    lista.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-    t.textContent = `⚠ Conta corrente CAIXA LOJA de ontem (${ontem.slice(8)}/${ontem.slice(5, 7)}): ${lista.length} ${lista.length > 1 ? 'lojas' : 'loja'} com diferença entre entradas e saídas acima de R$ 1,00 — ` +
-      lista.slice(0, 4).map(([n, d]) => `${nome(n)} ${brl(d)}`).join(', ') + (lista.length > 4 ? ` e mais ${lista.length - 4}` : '') + '.';
+    const texto = () => { lista.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    t.textContent = `⚠ Conta corrente CAIXA LOJA de ontem (${ontem.slice(8)}/${ontem.slice(5, 7)}): ${lista.length} ${lista.length > 1 ? 'lojas' : 'loja'} com diferença entre entradas e saídas acima de R$ 1,00 a tratar — ` +
+      lista.slice(0, 4).map(([n, d]) => `${nome(n)} ${brl(d)}`).join(', ') + (lista.length > 4 ? ` e mais ${lista.length - 4}` : '') + '.'; };
+    texto();
+    addEventListener('caixa-auditoria', async () => { M = await lerM(); lista = todas.filter((x) => !M[x[2]]); if (!lista.length) el.remove(); else texto(); });
     const ver = document.createElement('a'); ver.href = 'financeiro.html#caixa'; ver.textContent = 'Ver caixa'; ver.style.cssText = 'color:#7a1c12;font-weight:600';
     ver.onclick = () => { if (location.pathname.endsWith('financeiro.html')) { location.hash = 'caixa'; return false; } };
     el.append(t, ver);
