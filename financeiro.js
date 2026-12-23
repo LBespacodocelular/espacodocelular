@@ -42,7 +42,7 @@ try {
     window.dash.carregar(dados);
     rodape(mv, comp, dias);
   }
-  if (!SO_LOJAS) import('./fluxo.js?v=1').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
+  if (!SO_LOJAS) import('./fluxo.js?v=2').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
   import('./caixa.js?v=22').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
   import('./devolucoes.js?v=9').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
 } catch (e) {

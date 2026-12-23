@@ -140,7 +140,7 @@ export async function iniciarFluxo() {
     }).join('');
     const grafico = desenharGrafico(grupos, rot);
     const corpo = `
-      <div class="ec-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+      <div class="ec-kpis fx-kpis" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">
         ${card('Saldo no início', brl(grupos.length ? grupos[0].si : 0), 'em ' + dataBR(ini))}
         ${card('Entradas', brl(tot.entR + tot.entP), `${brl(tot.entR)} recebidas · ${brl(tot.entP)} previstas (líquido de taxa)`)}
         ${card('Saídas', brl(tot.sai + tot.saiP), `${brl(tot.sai)} pagas · ${temAp ? brl(tot.saiP) + ' previstas' : 'previstas ainda sem dados'}${ultimaBaixa ? ' · última baixa ' + dm(ultimaBaixa) : ''}`)}
@@ -210,7 +210,7 @@ export async function iniciarFluxo() {
       ${linhasY.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="fx-gl${Math.abs(v) < 0.5 ? ' fx-zero' : ''}"/><text x="${pl - 6}" y="${y(v) + 4}" text-anchor="end">${BRL.format(Math.round(v / 1000)).replace(/\s/g, ' ')} mil</text>`).join('')}
       ${mn < 0 ? `<line x1="${pl}" x2="${W - pr}" y1="${y(0)}" y2="${y(0)}" class="fx-zero"/>` : ''}
       ${real ? `<polyline points="${real}" class="fx-real"/>` : ''}${proj ? `<polyline points="${proj}" class="fx-projl"/>` : ''}
-      ${grupos.map((g, i) => i % passo === 0 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${rot(g).replace(/<[^>]+>/g, '').replace(/\s\w+$/, '')}</text>` : '').join('')}
+      ${grupos.map((g, i) => i % passo === 0 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${rot(g).replace(/<[^>]+>/g, '').replace(/\s\S+$/, '')}</text>` : '').join('')}
       ${grupos.map((g, i) => `<circle cx="${x(i)}" cy="${y(g.sf)}" r="${grupos.length > 40 ? 2 : 3}" class="${g.d1 >= HOJE ? 'fx-pp' : 'fx-pr'}"><title>${rot(g).replace(/<[^>]+>/g, '')}: ${brl(g.sf)}</title></circle>`).join('')}
     </svg>`;
   }

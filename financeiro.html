@@ -215,6 +215,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 .fx-seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--color-fg); padding: 7px 14px; cursor: pointer; }
 .fx-seg button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-panel); }
 .fx-mu { color: var(--color-fg-muted); font-size: 12px; }
+.fx-kpis .ec-kpi-value { font-size: 24px; overflow: visible; text-overflow: clip; }
 .fx-tab tr.fx-l { cursor: pointer; }
 .fx-tab tr.fx-l:hover td { background: color-mix(in srgb, var(--color-fg) 5%, transparent); }
 .fx-tab tr.fx-proj td { font-style: italic; }
@@ -1330,6 +1331,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=38"></script>
+<script type="module" src="financeiro.js?v=39"></script>
 </body>
 </html>
