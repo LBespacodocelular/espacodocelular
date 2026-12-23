@@ -296,4 +296,8 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Financeiro > Fluxo de caixa (fluxo.js, aba #fluxo): visões Dia a dia (padrão), Por semana e Por mês; período padrão "este mês e o próximo"; filtro de empresa.
 - Lê direto os documentos do coletor em relatorio/microvix/dias: pagas_{mês} (saídas pagas, pela baixa), receber_{mês}_{1|2} (entradas pelo vencimento, líquidas de taxa: R = recebida, A = prevista; vencidas em aberto ficam fora e viram aviso) e _cad (nomes).
 - Saldo ancorado no último saldo bancário informado (window.__RAW.saldosDias), levado para frente e para trás pelo resultado do dia; coluna com o saldo informado e a diferença.
-- Etapa 2 pendente: coletor trazer contas a pagar em aberto (saídas previstas). Dinheiro das lojas e uCase fora.
+- Etapa 2 (coletor, 22/12): finLinha_ grava contas a pagar em aberto em apagar_{mês do vencimento} (mesma chave P|, o _idxp move para pagas_ na baixa). Carga das antigas: finAPagarIniciar (544 consultas, emissão desde 01/09/2026) + finAPagarPasso a cada 30 min, só 23h–5h e só depois da releitura de dezembro; desliga sozinho. Dinheiro das lojas e uCase fora.
+
+## v48 (23/12/2026) – Conciliação bancária
+- Financeiro > Conciliação (conciliacao.js, aba #conciliacao): extrato importado no Conciliador Bancário do Microvix × faturas. Por conta (Santander ag. 1242, lista da diretoria em CONTAS), linhas conciliadas/pendentes, sugestão de títulos para os créditos pendentes, recebíveis vencidos sem conciliação. Só acompanha: a conciliação é feita no Linx.
+- Coletor: extColetar (LinxExtratoBancarioLancamentos + LinxExtratoBancarioConciliacoes por timestamp, 5.000 linhas/chamada) grava extrato_{mês}_{1|2} (desde EXT_DESDE = 01/12/2026) e extconc_{id/20000}. Conciliações só depois de o extrato alcançar o fim (EXT_L_OK). extCarregarAgora roda à mão; extAgendar liga de hora em hora (só nos horários do Financeiro e de madrugada).
