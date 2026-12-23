@@ -38,8 +38,9 @@
 #fat .empilhado span{display:block;height:100%}
 #fat .legenda{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}#fat .legenda i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
 #fat .legenda b{font-variant-numeric:tabular-nums}
-#fat .lin{display:grid;grid-template-columns:150px 1fr 96px;gap:10px;align-items:center;padding:4px 0;cursor:default}
+#fat .lin{display:grid;grid-template-columns:190px 1fr 96px;gap:10px;align-items:center;padding:4px 0;cursor:default}
 #fat .lin .n{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fat .lin .n .pos{display:inline-block;min-width:28px;color:var(--muted,#888);font-variant-numeric:tabular-nums}
 #fat .lin .val{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
 #fat .lin .trilho{height:16px;display:flex;gap:2px}
 #fat .lin .trilho span{height:100%;display:block}#fat .lin .trilho span:last-child{border-radius:0 4px 4px 0}
@@ -146,7 +147,7 @@
     <div id="dash-tempo-eixo" style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:4px"></div></section>
 </div>
 <div class="grade">
-  <section class="cartao"><h2>Lojas</h2><p class="ajuda">Ordenadas pelo faturamento, divididas por setor. Clique numa loja para ver só ela.</p><div id="lojas"></div></section>
+  <section class="cartao"><h2 style="display:flex;align-items:center;gap:8px">Lojas<button type="button" class="excel-btn" id="lojas-excel" style="margin-left:auto">⤓ Excel</button></h2><p class="ajuda">Ordenadas pelo faturamento, com a posição no ranking, divididas por setor. Clique numa loja para ver só ela.</p><div id="lojas"></div></section>
   <div>
     <section class="cartao"><h2>Vendas por financeira</h2><p class="ajuda">Aiva, Acreditacred, PayJoy e Renov, pelo plano de pagamento.</p><div id="dash-fin"></div></section>
     <section class="cartao"><h2>Oferta junto com o aparelho</h2><p class="ajuda">Das vendas com celular ou tablet.</p><div class="oferta-topo" id="dash-oferta"></div></section>
@@ -293,7 +294,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=36"></script>
+<script src="faturamento-painel.js?v=37"></script>
 <script type="module" src="faturamento.js?v=37"></script>
 <script type="module" src="payjoy.js?v=21"></script>
 <script type="module" src="gerentes-descontos.js?v=3"></script>

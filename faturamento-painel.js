@@ -151,6 +151,7 @@ const dm = (d) => d.split('-').reverse().slice(0, 2).join('/');
 const rot = (c, nomeEsc) => (typeof c === 'number' ? c + ' · ' : '') + nomeEsc;
 const kpiHtml = (arr) => arr.map(([r, v, d]) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
 
+let RANK_LOJAS = [];
 let D = null, rotulo = '', fLoja = 'todas', fSetor = new Set(SETORES.map((s) => s[0])), fMotivo = null;
 let ordem = { k: 'liquido', d: -1 }, ordemOf = { k: 'vendas', d: -1 }, ordemDs = { k: 'pd', d: -1 };
 let tip;
@@ -217,7 +218,8 @@ function visao() {
   const pl = lojas.map(([c, n]) => ({ c, n, r: somar(ls.filter((l) => l.loja_cod === c)) })).filter((x) => x.r.liquido !== 0).sort((a, b) => b.r.liquido - a.r.liquido);
   const maxL = Math.max(...pl.map((x) => x.r.liquido), 1);
   const el = $('lojas');
-  el.innerHTML = pl.length ? pl.map((x) => `<div class="lin clic"><div class="n">${rot(x.c, esc(x.n))}</div><div class="trilho">${trilho(x.r, maxL)}</div><div class="val">${brl0(x.r.liquido)}</div></div>`).join('') : '<div class="vazio">Sem vendas neste filtro.</div>';
+  RANK_LOJAS = pl;   // exportação para Excel (botão no cartão Lojas)
+  el.innerHTML = pl.length ? pl.map((x, i) => `<div class="lin clic"><div class="n"><b class="pos">${i + 1}º</b> ${rot(x.c, esc(x.n))}</div><div class="trilho">${trilho(x.r, maxL)}</div><div class="val">${brl0(x.r.liquido)}</div></div>`).join('') : '<div class="vazio">Sem vendas neste filtro.</div>';
   el.querySelectorAll('.lin').forEach((e, i) => { const x = pl[i];
     dica(e, `<b>${esc(x.n)}</b>${brl(x.r.liquido)} · ${x.r.docs.size} notas<br>` + SETORES.filter(([s]) => x.r.set[s]).map(([s]) => `${s}: ${brl0(x.r.set[s])}`).join('<br>'));
     e.onclick = () => { fLoja = fLoja === String(x.c) ? 'todas' : String(x.c); $('f-loja').value = fLoja; tip.style.display = 'none'; tudo(); }; });
@@ -753,3 +755,14 @@ function mostrar(dados, texto) {
 
 window.painelFat = { montar, mostrar, definirExcecoes, definirUsuarios, exportarDados, filtro: () => ({ dias: D ? D.dias : [], loja: fLoja }) };
 })();
+
+// Ranking de lojas em Excel (23/12): posição, código, loja, faturamento por setor, notas, ticket e participação.
+document.addEventListener('click', async (ev) => {
+  if (!ev.target.closest('#lojas-excel')) return;
+  if (!window.excel) { alert('O gerador de Excel ainda está carregando. Tente de novo.'); return; }
+  const tot = RANK_LOJAS.reduce((a, x) => a + x.r.liquido, 0);
+  const sets = SETORES.map(([s]) => s).filter((s) => RANK_LOJAS.some((x) => x.r.set[s]));
+  const colunas = [{ t: 'Posição' }, { t: 'Código da loja' }, { t: 'Loja' }, { t: 'Faturamento', f: 'brl' }, ...sets.map((s) => ({ t: s, f: 'brl' })), { t: 'Notas' }, { t: 'Ticket médio', f: 'brl' }, { t: 'Aparelhos' }, { t: '% do total', f: 'pct' }];
+  const linhas = RANK_LOJAS.map((x, i) => [i + 1, typeof x.c === 'number' ? x.c : '', x.n, x.r.liquido, ...sets.map((s) => x.r.set[s] || 0), x.r.docs.size, x.r.docs.size ? x.r.liquido / x.r.docs.size : 0, x.r.aparelhos || 0, tot ? x.r.liquido / tot : 0]);
+  await window.excel.baixar('ranking-de-lojas-' + (rotulo || 'periodo'), [{ nome: 'Ranking de lojas', colunas, linhas }]);
+});
