@@ -754,8 +754,6 @@ function mostrar(dados, texto) {
 }
 
 window.painelFat = { montar, mostrar, definirExcecoes, definirUsuarios, exportarDados, filtro: () => ({ dias: D ? D.dias : [], loja: fLoja }) };
-})();
-
 // Ranking de lojas em Excel (23/12): posição, código, loja, faturamento por setor, notas, ticket e participação.
 document.addEventListener('click', async (ev) => {
   if (!ev.target.closest('#lojas-excel')) return;
@@ -766,3 +764,5 @@ document.addEventListener('click', async (ev) => {
   const linhas = RANK_LOJAS.map((x, i) => [i + 1, typeof x.c === 'number' ? x.c : '', x.n, x.r.liquido, ...sets.map((s) => x.r.set[s] || 0), x.r.docs.size, x.r.docs.size ? x.r.liquido / x.r.docs.size : 0, x.r.aparelhos || 0, tot ? x.r.liquido / tot : 0]);
   await window.excel.baixar('ranking-de-lojas-' + (rotulo || 'periodo'), [{ nome: 'Ranking de lojas', colunas, linhas }]);
 });
+
+})();
