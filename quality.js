@@ -71,7 +71,8 @@ function resumo(q, ini, fim) {
 function pode() {
   const f = window.painelFat && window.painelFat.filtro ? window.painelFat.filtro() : { dias: [], loja: 'todas' };
   const okLoja = !window.lojasDoUsuario || window.lojasDoUsuario.ok(24) || window.lojasDoUsuario.ok(EMP);
-  return { f, ok: okLoja && (!f.loja || f.loja === 'todas' || String(f.loja) === EMP) };
+  const reg = String(f.loja || '').startsWith('reg:') && window.regionais && window.regionais.noFiltro(EMP, f.loja);   // regional que tem a Quality (28/12)
+  return { f, ok: okLoja && (!f.loja || f.loja === 'todas' || String(f.loja) === EMP || reg) };
 }
 const kpi = (r, v, d) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
 
@@ -94,7 +95,7 @@ async function painel() {
 async function relatorio() {
   const root = $('q-root'); if (!root || root.closest('[data-v]').hidden) return;
   const { f, ok } = pode();
-  if (!ok) { root.innerHTML = '<p class="ajuda">Este relatório é só da Quality (loja 24). Escolha "Todas as lojas" ou a Quality no topo.</p>'; return; }
+  if (!ok) { root.innerHTML = '<p class="ajuda">Este relatório é só da Quality (loja 24). Escolha "Todas as lojas", a regional do Fábio ou a Quality no topo.</p>'; return; }
   if (!f.dias.length) { root.innerHTML = '<p class="ajuda">Escolha um período no topo.</p>'; return; }
   root.innerHTML = '<p class="ajuda">Carregando…</p>';
   let q; try { q = await dados(); } catch (e) { root.innerHTML = '<p class="ajuda">Sem permissão para ler os dados da Quality.</p>'; return; }
