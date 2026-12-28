@@ -124,7 +124,7 @@
 <div class="filtros barra-filtros" data-fixo>
   <select id="f-periodo" aria-label="Período">
     <option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7">Últimos 7 dias</option>
-    <option value="mes">Mês atual</option><option value="dia">Escolher um dia…</option><option value="periodo">Escolher período…</option>
+    <option value="mes" selected>Mês atual</option><option value="dia">Escolher um dia…</option><option value="periodo">Escolher período…</option>
   </select>
   <input type="date" id="f-dia" aria-label="Dia" hidden>
   <span id="f-periodo-box" hidden><input type="date" id="f-ini" aria-label="Data de início"> <span class="periodo-sep">até</span> <input type="date" id="f-fim" aria-label="Data de fim"></span>
@@ -139,6 +139,7 @@
 <!-- ===== PAINEL ===== -->
 <div data-v="painel">
 <section class="kpis" id="kpis"></section>
+<section class="cartao" id="q-dash" hidden></section>
 <div class="grade">
   <section class="cartao"><h2>Vendas por setor</h2><p class="ajuda">Valor líquido (já com descontos).</p>
     <div class="empilhado" id="setor-barra"></div><div class="legenda" id="setor-leg"></div></section>
@@ -166,6 +167,7 @@
   <a href="#alerta"><b>⚠ Alerta de descontos</b><span>Aparelhos com desconto acima do limite, para auditoria</span></a>
   <a href="#canceladas"><b>Vendas canceladas</b><span>Por loja: cada venda cancelada, quem lançou e quando foi cancelada</span></a>
   <a href="#cupons"><b>Cupons de desconto</b><span>Vendas com cupom: loja, cliente, valor original, cupom e se o cupom é do cliente</span></a>
+  <a href="#quality"><b>Quality: OS e assistência técnica</b><span>OS em aberto, OS faturadas, RMA e vendas para clientes da Quality</span></a>
   <a href="#usados"><b>Usados e vale troca</b><span>Vales por motivo, Renov e venda de usados</span></a>
   <a href="netplace.html"><b>PayJoy: vendas para pagamento (Netplace)</b><span>Página própria: cada venda PayJoy com cliente, celular, loja e hora (só as vendas, sem a conferência)</span></a>
   <a href="#payjoy"><b>PayJoy: NF-e × venda interna</b><span>Confere se cada venda PayJoy tem a NF-e da PayJoy e a venda interna do cliente</span></a>
@@ -288,15 +290,18 @@
 
 <div data-v="payjoy" hidden><div id="pj-root"></div></div>
 
+<div data-v="quality" hidden><div id="q-root"></div></div>
+
 <p class="nota" id="rodape"></p>
 </div>
 </div>
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=38"></script>
-<script type="module" src="faturamento.js?v=37"></script>
+<script src="faturamento-painel.js?v=39"></script>
+<script type="module" src="faturamento.js?v=38"></script>
 <script type="module" src="payjoy.js?v=21"></script>
 <script type="module" src="gerentes-descontos.js?v=3"></script>
+<script type="module" src="quality.js?v=1"></script>
 </body>
 </html>

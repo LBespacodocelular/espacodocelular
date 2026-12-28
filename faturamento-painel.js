@@ -724,7 +724,7 @@ function diaADia() {
   box.querySelector('table').dataset.excelNome = 'Dia a dia ' + (rotulo || '');
 }
 const VISTAS = { painel: 'Painel', lojas: 'Vendas por loja', vendedores: 'Vendas por vendedor', produtos: 'Produtos: marcas e modelos', oferta: 'Oferta junto com o aparelho',
-  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', canceladas: 'Vendas canceladas', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna', diaadia: 'Dia a dia por loja' };
+  pagamentos: 'Formas de pagamento e financeiras', descontos: 'Descontos e margem', cupons: 'Cupons de desconto', canceladas: 'Vendas canceladas', alerta: 'Alerta de descontos (Telefonia)', usados: 'Usados e vale troca', payjoy: 'PayJoy: NF-e × venda interna', quality: 'Quality: OS e assistência técnica', diaadia: 'Dia a dia por loja' };
 function vista() {
   const v = (location.hash.replace('#', '') || 'painel'), at = VISTAS[v] ? v : 'painel';
   document.querySelectorAll('#fat [data-v]').forEach((s) => { s.hidden = s.dataset.v !== at; });
@@ -740,7 +740,7 @@ function tudo() {
   setTimeout(() => dispatchEvent(new Event('fat-mostrou')), 0);
   visao(); tabelaLojas(); evolucao(); oferta(); const g = pagamentos(); descontos(); usados(g); cupons(); canceladas(); diaADia(); ajustar();
   const quando = D.atualizado ? D.atualizado.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '–';
-  $('rodape').textContent = `Fonte: Microvix (API de Saída), atualizado automaticamente de hora em hora, das 9h às 22h. Última atualização: ${quando}. ` +
+  $('rodape').textContent = `Fonte: Microvix (API de Saída), atualizado automaticamente de hora em hora, nas horas cheias (9h às 22h). Última atualização: ${quando}. ` +
     'Inclui vendas de outros sistemas enviadas por CSV em Atualizar dados. Faturamento = notas de venda (mercadoria e serviço) menos devoluções, como no relatório Faturamento Vendedor. Setores conforme o cadastro de produtos do Microvix.';
 }
 

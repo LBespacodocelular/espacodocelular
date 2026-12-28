@@ -72,12 +72,12 @@ async function carregar() {
     }))]);
     const ok = docs.filter(Boolean);
     const dados = window.painelFat.montar(ok, c);
-    if (!dados.linhas.length) {
-      $('sub').textContent = texto;
-      aviso(ok.length ? 'Ainda não há vendas registradas neste período.' : 'Os dados deste período ainda não foram carregados do Microvix. O histórico desde 01/12 está sendo carregado de madrugada.');
-      return;
-    }
+    // Sem vendas no período: os painéis aparecem mesmo assim, em branco (28/12), com o aviso em cima.
     aviso('');
+    if (!dados.linhas.length) {
+      $('fat-aviso').hidden = false;
+      $('fat-aviso').textContent = ok.length ? 'Ainda não há vendas registradas neste período.' : 'Os dados deste período ainda não foram carregados do Microvix.';
+    }
     window.painelFat.mostrar(dados, texto);
   } catch (e) {
     console.error(e);
@@ -193,4 +193,5 @@ lerExcecoes(); prepararFormExcecao();
 
 $('f-periodo').onchange = carregar;
 $('f-dia').onchange = carregar;
+$('f-periodo').value = 'mes';   // visão inicial: mês atual (28/12)
 carregar();
