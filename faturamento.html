@@ -189,7 +189,11 @@
 </div>
 
 <div data-v="vendedores" hidden>
-  <section class="cartao"><h2>Vendas por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar. "Inovare por aparelho" = serviços Inovare vendidos a cada 100 aparelhos.</p>
+  <section class="cartao"><h2>Vendas por vendedor</h2><p class="ajuda">Clique no título de uma coluna para ordenar. "Inovare por aparelho" = serviços Inovare vendidos a cada 100 aparelhos. Com uma forma de pagamento escolhida, entram só as vendas pagas (no todo ou em parte) com ela — ex.: quantos aparelhos cada vendedor vendeu na Aiva — e a última coluna mostra o valor pago nessa forma.</p>
+    <p><label class="ajuda" style="display:inline-flex;gap:8px;align-items:center">Forma de pagamento
+      <select id="vend-fin" onchange="fFinV = this.value; visao(); ajustar();" style="font:inherit;font-size:14px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)">
+        <option value="">Todas</option><option value="fin">Todas as financeiras</option><option value="Aiva">Aiva</option><option value="Acreditacred">Acreditacred</option><option value="PayJoy">PayJoy</option><option value="Renov (usados)">Renov (usados)</option><option value="Cartão (maquininha)">Cartão (maquininha)</option><option value="Pix">Pix</option><option value="Dinheiro">Dinheiro</option>
+      </select></label></p>
     <div class="tabela" style="max-height:none"><table id="vend"></table></div></section>
 </div>
 
@@ -298,7 +302,7 @@
 </div>
 <div class="tip" id="tip"></div>
 
-<script src="faturamento-painel.js?v=39"></script>
+<script src="faturamento-painel.js?v=40"></script>
 <script type="module" src="faturamento.js?v=38"></script>
 <script type="module" src="payjoy.js?v=21"></script>
 <script type="module" src="gerentes-descontos.js?v=4"></script>
