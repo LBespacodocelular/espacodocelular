@@ -246,7 +246,9 @@ function visao() {
   const nomeFin = fFinV === 'fin' ? 'financeiras' : fFinV;
   const cols = [['nome', 'Vendedor'], ['loja', 'Loja'], ['liquido', 'Faturamento', 1], ['notas', 'Notas', 1], ['ticket', 'Ticket médio', 1], ['ap', 'Aparelhos', 1], ['ino', 'Inovare por aparelho', 1], ['ac', 'Acessórios', 1]].concat(fFinV ? [['fin', 'Pago em ' + nomeFin, 1]] : []);
   if (ordem.k === 'fin' && !fFinV) ordem = { k: 'liquido', d: -1 };
-  const sel = $('vend-fin'); if (sel && sel.value !== fFinV) sel.value = fFinV;
+  const sel = $('vend-fin');
+  if (sel && !sel.dataset.ligado) { sel.dataset.ligado = '1'; sel.addEventListener('change', () => { fFinV = sel.value; visao(); ajustar(); }); }
+  if (sel && sel.value !== fFinV) sel.value = fFinV;
   const tv = $('vend');
   tv.innerHTML = '<tr>' + cols.map(([k, t2, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}">${t2}${ordem.k === k ? (ordem.d < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('') + '</tr>' +
     vs.map((v) => `<tr><td>${esc(v.nome)}</td><td>${esc(v.loja)}</td><td class="num">${brl(v.liquido)}</td><td class="num">${v.notas}</td><td class="num">${brl0(v.ticket)}</td><td class="num">${n0(v.ap)}</td><td class="num">${v.ino < 0 ? '–' : pct(v.ino)}</td><td class="num">${brl0(v.ac)}</td>${fFinV ? `<td class="num">${brl0(v.fin)}</td>` : ''}</tr>`).join('') +
