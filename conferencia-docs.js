@@ -21,7 +21,7 @@ const N = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''
 const HOJE = hojeSP();
 const DESDE = '2026-09-01';
 const JANELA_CANC = 7;   // cancelamento e devolução/estorno: até 7 dias antes ou depois (28/12)
-const JANELA = 3;   // dias para trás e para frente ao procurar a nota no Microvix ou o documento da venda (28/12)
+const JANELA = 7;   // dias para trás e para frente ao procurar a nota no Microvix ou o documento da venda (28/12)
 const PORTAL = '25227';
 const TOL = 0.05;
 const FIN = /AIVA|PAYJOY|PAY JOY|ACREDITACRED|RENOV|DIMO|ADELANTOS|CELCOIN|CREDIARIO/;
@@ -118,7 +118,7 @@ export async function iniciarConferenciaDocs(ses) {
       const vendas = (c.vendas || []).map((v) => {
         const alertas = [], k = num(v.nota); notasLidas.add(k);
         let ls = porNota[k] || [], plI = plIdent, outroDia = '';
-        if (!ls.length) for (const o of viz.mvs) {   // nota de outro dia (até 3 dias antes ou depois)
+        if (!ls.length) for (const o of viz.mvs) {   // nota de outro dia (até 7 dias antes ou depois)
           const ls2 = (o.mv.itens || []).filter((l) => String(l[0]) === e && ehVenda(l) && num(l[2]) === k);
           if (ls2.length) { ls = ls2; outroDia = o.dia; plI = {}; (o.mv.planos || []).filter((p) => String(p[0]) === e).forEach((p) => { (plI[p[1]] = plI[p[1]] || []).push(p); }); break; }
         }
@@ -200,7 +200,7 @@ export async function iniciarConferenciaDocs(ses) {
     // Vendas a prazo do Microvix (financeira) sem nenhum documento lido
     const semDoc = [];
     if (itens) Object.keys(porNota).forEach((k) => {
-      if (notasLidas.has(k) || viz.notas.has(k)) return;   // documento lido no dia ou até 3 dias antes/depois
+      if (notasLidas.has(k) || viz.notas.has(k)) return;   // documento lido no dia ou até 7 dias antes/depois
       const ls = porNota[k], idents = [...new Set(ls.map((l) => l[1]))];
       if (idents.every((i) => estornados.has(i))) return;   // venda devolvida/estornada: não precisa de documento
       const fin = idents.flatMap((i) => plIdent[i] || []).filter((p) => FIN.test(N(p[2]) + ' ' + N(p[3])));
@@ -231,7 +231,7 @@ export async function iniciarConferenciaDocs(ses) {
     const ok = (window.lojasDoUsuario && window.lojasDoUsuario.ok) || (() => true);   // lojas restritas do usuário
     const todosCds = []; snaps.forEach((s) => { const j = s.data().json; const c = j ? (typeof j === 'string' ? JSON.parse(j) : j) : null; if (c && ok(c.loja)) todosCds.push(c); });
     const cds = todosCds.filter((c) => c.dia >= ini && c.dia <= fim);
-    // Notas lidas nos documentos de cada loja e dia (para achar a venda até 3 dias antes ou depois)
+    // Notas lidas nos documentos de cada loja e dia (para achar a venda até 7 dias antes ou depois)
     const notasDe = {}; todosCds.forEach((c) => { const s = (notasDe[c.loja + '|' + c.dia] = notasDe[c.loja + '|' + c.dia] || new Set()); Object.values(c.arquivos || {}).forEach((a) => ((a.campos || {}).vendas || []).forEach((v) => s.add(num(v.nota)))); });
     const lojasOp = [...new Set(cds.map((c) => String(c.loja)))].sort((a, b) => nomeLoja(a).localeCompare(nomeLoja(b)));
     const sel = cds.filter((c) => !st.loja || String(c.loja) === st.loja).sort((a, b) => b.dia.localeCompare(a.dia) || nomeLoja(a.loja).localeCompare(nomeLoja(b.loja)));

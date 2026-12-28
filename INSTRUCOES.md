@@ -369,3 +369,6 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 
 ## v64 (28/12/2026) – Conferência: cancelamentos, estornos e notas fora do faturamento
 - `conferencia-docs.js` v6: nota do PDF **cancelada** no Microvix (até 7 dias antes ou depois, `JANELA_CANC`) = ok ("Venda cancelada no Microvix (documento sem venda: ok)"); venda **devolvida/estornada** (devolução do mesmo cliente e produto em até 7 dias) = ok, sai da conta do financiamento do cliente e da lista "sem documento". Nota que existe mas **não soma no faturamento** (ex.: NF-e da PayJoy, que não conta junto com a venda D1 do cliente) passa a ser achada. "Aparelho sem IMEI" agora só pelo grupo do produto no Microvix (acessório "para celular" não conta como aparelho).
+
+## v65 (28/12/2026) – Conferência: janela de 7 dias para tudo
+- `conferencia-docs.js` v7: `JANELA = 7` — a nota do PDF é procurada no Microvix e a venda a prazo procura o PDF em até 7 dias antes ou depois (antes 3), igual ao cancelamento/estorno (`JANELA_CANC = 7`).
