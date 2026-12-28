@@ -19,7 +19,8 @@ const ext = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.get
 const fimMes = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
 const N = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const HOJE = hojeSP();
-const DESDE = '2026-12-01';
+const DESDE = '2026-09-01';
+const JANELA = 3;   // dias para trás e para frente ao procurar a nota no Microvix ou o documento da venda (28/12)
 const PORTAL = '25227';
 const TOL = 0.05;
 const FIN = /AIVA|PAYJOY|PAY JOY|ACREDITACRED|RENOV|DIMO|ADELANTOS|CELCOIN|CREDIARIO/;
@@ -63,7 +64,7 @@ const consumidorFinal = (v) => !v.cpf || /CONSUMIDOR|NAO IDENTIFICADO|NAO INFORM
 export async function iniciarConferenciaDocs(ses) {
   const root = document.getElementById('cd-root'); if (!root) return;
   const email = (auth && auth.currentUser && auth.currentUser.email) || (ses && ses.user && ses.user.email) || '';
-  const st = { per: 'mes', ini: '', fim: '', loja: '', sit: 'todas', abertos: new Set(), lojas: new Set() };
+  const st = { per: 'tudo', ini: '', fim: '', loja: '', sit: 'todas', abertos: new Set(), lojas: new Set() };
   const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const cad = (await talvez(lerJson(doc(db, 'relatorio', 'microvix', 'dias', '_cad')))) || { emp: {} };
   const prods = ((await talvez(lerJson(doc(db, 'faturamento', 'microvix', 'dias', '_produtos')))) || {}).p || {};
@@ -75,7 +76,8 @@ export async function iniciarConferenciaDocs(ses) {
     if (st.per === 'ult7') return [ext(HOJE, -6), HOJE];
     if (st.per === 'ontem') return [ext(HOJE, -1), ext(HOJE, -1)];
     if (st.per === 'datas') { let a = st.ini || DESDE, b = st.fim || HOJE; if (a > b) [a, b] = [b, a]; return [a, b]; }
-    return [HOJE.slice(0, 8) + '01', HOJE];
+    if (st.per === 'mes') return [HOJE.slice(0, 8) + '01', HOJE];
+    return [DESDE, HOJE];   // todos os dias
   }
 
   async function lerMarcas(ini, fim) {
@@ -94,7 +96,8 @@ export async function iniciarConferenciaDocs(ses) {
   }
 
   // Confere um dia/loja: cada venda lida × Microvix; vendas a prazo do Microvix sem documento; fechamento de caixa × Microvix.
-  function conferir(cd, mv, cx) {
+  function conferir(cd, mv, cx, viz) {
+    viz = viz || { mvs: [], notas: new Set() };
     const e = String(cd.loja), itens = mv ? (mv.itens || []).filter((l) => String(l[0]) === e && ehVenda(l)) : null;
     const planos = mv ? (mv.planos || []).filter((p) => String(p[0]) === e) : [];
     const porNota = {}; (itens || []).forEach((l) => { const k = num(l[2]); (porNota[k] = porNota[k] || []).push(l); });
@@ -105,14 +108,19 @@ export async function iniciarConferenciaDocs(ses) {
       const temContrato = (c.prazo || []).length + (c.ccb || []).length + (c.payjoy || []).length > 0;
       const vendas = (c.vendas || []).map((v) => {
         const alertas = [], k = num(v.nota); notasLidas.add(k);
-        let ls = porNota[k] || [];
+        let ls = porNota[k] || [], plI = plIdent, outroDia = '';
+        if (!ls.length) for (const o of viz.mvs) {   // nota de outro dia (até 3 dias antes ou depois)
+          const ls2 = (o.mv.itens || []).filter((l) => String(l[0]) === e && ehVenda(l) && num(l[2]) === k);
+          if (ls2.length) { ls = ls2; outroDia = o.dia; plI = {}; (o.mv.planos || []).filter((p) => String(p[0]) === e).forEach((p) => { (plI[p[1]] = plI[p[1]] || []).push(p); }); break; }
+        }
         const mesmaSerie = ls.filter((l) => N(l[3]) === N(v.serie)); if (mesmaSerie.length) ls = mesmaSerie;
         const totMv = ls.reduce((s, l) => s + Math.abs(Number(l[8]) || 0), 0);
-        const idents = [...new Set(ls.map((l) => l[1]))], pl = idents.flatMap((i) => plIdent[i] || []);
+        const idents = [...new Set(ls.map((l) => l[1]))], pl = idents.flatMap((i) => plI[i] || []);
+        if (outroDia) alertas.push(['info', `Nota lançada no Microvix em ${dataBR(outroDia)}`]);
         const finMv = pl.filter((p) => FIN.test(N(p[2]) + ' ' + N(p[3])));
         const fone = ls.some((l) => /TELEFONIA|SMARTPHONE|CELULAR/.test(N((prods[l[6]] || [])[1]))) || /SMARTPHONE|CELULAR|IPHONE|GALAXY|REDMI|MOTO /.test(N(v.itens));
         if (itens === null) alertas.push(['info', 'Sem acesso às vendas do Microvix']);
-        else if (!ls.length) alertas.push(['ruim', 'Nota não encontrada no Microvix nesta loja e dia']);
+        else if (!ls.length) alertas.push(['ruim', `Nota não encontrada no Microvix nesta loja (de ${JANELA} dias antes a ${JANELA} depois)`]);
         else if (v.total != null && Math.abs(totMv - v.total) > TOL) alertas.push(['ruim', `Valor: documento ${brl(v.total)} × Microvix ${brl(totMv)}`]);
         if (v.nfe) {   // NF-e (ex.: venda para a PayJoy): o financiado é o valor da nota; confere com a financeira dessa nota no Microvix
           const fin = finMv.reduce((s, x) => s + (Number(x[4]) || 0), 0);
@@ -177,9 +185,9 @@ export async function iniciarConferenciaDocs(ses) {
     // Vendas a prazo do Microvix (financeira) sem nenhum documento lido
     const semDoc = [];
     if (itens) Object.keys(porNota).forEach((k) => {
-      if (notasLidas.has(k)) return;
+      if (notasLidas.has(k) || viz.notas.has(k)) return;   // documento lido no dia ou até 3 dias antes/depois
       const ls = porNota[k], idents = [...new Set(ls.map((l) => l[1]))], fin = idents.flatMap((i) => plIdent[i] || []).filter((p) => FIN.test(N(p[2]) + ' ' + N(p[3])));
-      if (fin.length) semDoc.push({ nota: k + '/' + ls[0][3], total: ls.reduce((s, l) => s + Math.abs(Number(l[8]) || 0), 0), plano: [...new Set(fin.map((p) => p[2]))].join(', '), valor: fin.reduce((s, p) => s + (Number(p[4]) || 0), 0) });
+      if (fin.length) semDoc.push({ chave: cd.dia + '_' + e + '|sd:' + k + '/' + ls[0][3], nota: k + '/' + ls[0][3], total: ls.reduce((s, l) => s + Math.abs(Number(l[8]) || 0), 0), plano: [...new Set(fin.map((p) => p[2]))].join(', '), valor: fin.reduce((s, p) => s + (Number(p[4]) || 0), 0) });
     });
     // Fechamento de caixa do dia × formas de pagamento do Microvix
     let caixa = null;
@@ -200,14 +208,24 @@ export async function iniciarConferenciaDocs(ses) {
     const [ini0, fim] = periodo(), ini = ini0 < DESDE ? DESDE : ini0;
     root.innerHTML = '<div class="ec-card"><p class="ec-sub">Carregando conferência de documentos…</p></div>';
     let snaps;
-    try { snaps = await getDocs(query(collection(db, 'relatorio', 'conferencia', 'dias'), where(documentId(), '>=', ini), where(documentId(), '<=', fim + '_~'))); }
+    try { snaps = await getDocs(query(collection(db, 'relatorio', 'conferencia', 'dias'), where(documentId(), '>=', ext(ini, -JANELA)), where(documentId(), '<=', ext(fim, JANELA) + '_~'))); }
     catch (e) { console.error(e); root.innerHTML = '<div class="ec-card"><p class="ec-sub">Não foi possível ler os documentos (relatorio/conferencia/dias). Confira a permissão do Financeiro.</p></div>'; return; }
     await lerMarcas(ini, fim);
     const ok = (window.lojasDoUsuario && window.lojasDoUsuario.ok) || (() => true);   // lojas restritas do usuário
-    const cds = []; snaps.forEach((s) => { const j = s.data().json; const c = j ? (typeof j === 'string' ? JSON.parse(j) : j) : null; if (c && ok(c.loja)) cds.push(c); });
+    const todosCds = []; snaps.forEach((s) => { const j = s.data().json; const c = j ? (typeof j === 'string' ? JSON.parse(j) : j) : null; if (c && ok(c.loja)) todosCds.push(c); });
+    const cds = todosCds.filter((c) => c.dia >= ini && c.dia <= fim);
+    // Notas lidas nos documentos de cada loja e dia (para achar a venda até 3 dias antes ou depois)
+    const notasDe = {}; todosCds.forEach((c) => { const s = (notasDe[c.loja + '|' + c.dia] = notasDe[c.loja + '|' + c.dia] || new Set()); Object.values(c.arquivos || {}).forEach((a) => ((a.campos || {}).vendas || []).forEach((v) => s.add(num(v.nota)))); });
     const lojasOp = [...new Set(cds.map((c) => String(c.loja)))].sort((a, b) => nomeLoja(a).localeCompare(nomeLoja(b)));
     const sel = cds.filter((c) => !st.loja || String(c.loja) === st.loja).sort((a, b) => b.dia.localeCompare(a.dia) || nomeLoja(a.loja).localeCompare(nomeLoja(b.loja)));
-    const res = await Promise.all(sel.map(async (cd) => { const [mv, cx] = await Promise.all([diaMv(cd.dia), caixaLoja(cd.loja)]); return { cd, r: conferir(cd, mv, cx), semMv: mv === undefined }; }));
+    const res = await Promise.all(sel.map(async (cd) => {
+      const ds = []; for (let i = 1; i <= JANELA; i++) ds.push(ext(cd.dia, -i), ext(cd.dia, i));
+      const [mv, cx, ...vs] = await Promise.all([diaMv(cd.dia), caixaLoja(cd.loja), ...ds.map((d) => (d <= HOJE ? diaMv(d) : Promise.resolve(null)))]);
+      const viz = { mvs: ds.map((d, i) => ({ dia: d, mv: vs[i] })).filter((o) => o.mv), notas: new Set(ds.flatMap((d) => [...(notasDe[cd.loja + '|' + d] || [])])) };
+      const r = conferir(cd, mv, cx, viz);
+      r.semDocAud = r.semDoc.filter((s) => MARC[s.chave]); r.semDoc = r.semDoc.filter((s) => !MARC[s.chave]);
+      return { cd, r, semMv: mv === undefined };
+    }));
     const todos = res.flatMap((x) => x.r.arquivos), div = todos.filter((a) => a.alertas.some((t) => t[0] === 'ruim')), conf = todos.filter((a) => a.marc);
     const semDocN = res.reduce((s, x) => s + x.r.semDoc.length, 0), pags = todos.reduce((s, a) => s + (a.a.paginas || 0), 0);
     const passa = (a) => st.sit === 'todas' || (st.sit === 'div' && a.alertas.some((t) => t[0] === 'ruim')) || (st.sit === 'ok' && !a.alertas.some((t) => t[0] === 'ruim')) || (st.sit === 'pend' && !a.marc) || (st.sit === 'conf' && a.marc);
@@ -238,7 +256,9 @@ export async function iniciarConferenciaDocs(ses) {
           <td>${x.alertas.length ? x.alertas.map(selo).join(' ') : '<span style="color:var(--color-ok);font-weight:600">Tudo certo</span>'}</td>
           <td class="nw">${x.marc ? `<span style="color:var(--color-ok)">✓ ${esc(String(x.marc.q || '').split('@')[0])}</span><br><button type="button" class="cd-btn" data-cdm="${esc(x.chave)}" data-ok="0">desfazer</button>` : `<button type="button" class="cd-btn" data-cdm="${esc(x.chave)}" data-ok="1">Conferido</button>`}</td></tr>`;
       }).join('');
-      const semDoc = r.semDoc.length ? `<p style="margin:8px 0 0"><b style="color:var(--color-bad)">Vendas a prazo no Microvix sem documento lido:</b> ${r.semDoc.map((s) => `nota ${esc(s.nota)} (${esc(s.plano)} ${brl(s.valor)})`).join(' · ')}</p>` : '';
+      const semDoc = (r.semDoc.length || r.semDocAud.length) ? `<div class="cd-semdoc"><b style="color:${r.semDoc.length ? 'var(--color-bad)' : 'var(--color-ok)'}">Vendas a prazo no Microvix sem documento lido</b> <span class="fx-mu">(procurado nos PDFs do dia e de até ${JANELA} dias antes/depois)</span>
+          ${r.semDoc.map((s) => `<div class="cd-sd">Nota ${esc(s.nota)} · ${esc(s.plano)} ${brl(s.valor)} <span class="fx-mu">(venda ${brl(s.total)})</span> <button type="button" class="cd-btn" data-cdm="${esc(s.chave)}" data-ok="1">Auditar</button></div>`).join('')}
+          ${r.semDocAud.map((s) => `<div class="cd-sd fx-mu">Nota ${esc(s.nota)} · ${esc(s.plano)} ${brl(s.valor)} · <span style="color:var(--color-ok)">✓ auditada por ${esc(String(MARC[s.chave].q || '').split('@')[0])}</span> <button type="button" class="cd-btn" data-cdm="${esc(s.chave)}" data-ok="0">desfazer</button></div>`).join('')}</div>` : '';
       const fins = r.financiamentos.length ? `<p style="margin:10px 0 4px"><b>Financiamento por cliente</b> <span class="fx-mu">(contratos da financeira × total de financeira das vendas do cliente no Microvix)</span></p>
         <div class="ec-tablewrap" style="min-height:0;max-height:none;margin-top:0"><table class="ec-table"><thead><tr><th>Cliente</th><th>Notas no Microvix</th><th>Financeira no Microvix</th><th class="ec-num">Microvix</th><th class="ec-num">Contratos</th><th>Situação</th></tr></thead><tbody>
         ${r.financiamentos.map((f) => `<tr><td>${esc(f.nome)}</td><td>${esc(f.notas.join(', ') || '—')}</td><td>${esc(f.planos || '—')}</td><td class="ec-num">${brl(f.mvFin)}</td><td class="ec-num">${f.contratos ? brl(f.contrato) + (f.contratos > 1 ? ` (${f.contratos})` : '') : '—'}</td><td>${f.alertas.length ? f.alertas.map(selo).join(' ') : '<span style="color:var(--color-ok);font-weight:600">ok</span>'}</td></tr>`).join('')}
@@ -268,7 +288,7 @@ export async function iniciarConferenciaDocs(ses) {
 
     root.innerHTML = `
       <div class="ec-card"><div class="db-filtros fx-filtros">
-        <label class="db-f">Período<select class="dash-select" id="cd-per">${[['mes', 'Mês atual'], ['ontem', 'Ontem'], ['ult7', 'Últimos 7 dias'], ['mesant', 'Mês anterior'], ['datas', 'Escolher datas…']].map(([k, n]) => `<option value="${k}" ${st.per === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="db-f">Período<select class="dash-select" id="cd-per">${[['tudo', 'Todos os dias'], ['mes', 'Mês atual'], ['ontem', 'Ontem'], ['ult7', 'Últimos 7 dias'], ['mesant', 'Mês anterior'], ['datas', 'Escolher datas…']].map(([k, n]) => `<option value="${k}" ${st.per === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <span ${st.per === 'datas' ? '' : 'hidden'}><label class="db-f">De<input type="date" id="cd-ini" min="${DESDE}" value="${ini}"></label> <label class="db-f">Até<input type="date" id="cd-fim" value="${fim}"></label></span>
         <label class="db-f">Loja<select class="dash-select" id="cd-loja"><option value="">Todas as lojas</option>${lojasOp.map((e) => `<option value="${e}" ${st.loja === e ? 'selected' : ''}>${esc(nomeLoja(e))}</option>`).join('')}</select></label>
         <div class="fx-seg">${[['todas', 'Todos'], ['div', 'Com divergência'], ['ok', 'Sem divergência'], ['pend', 'A conferir'], ['conf', 'Conferidos']].map(([k, n]) => `<button type="button" data-cds="${k}" aria-pressed="${st.sit === k}">${n}</button>`).join('')}</div>
@@ -277,7 +297,7 @@ export async function iniciarConferenciaDocs(ses) {
       <div class="ec-kpis fx-kpis" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
         ${card('Arquivos lidos', todos.length.toLocaleString('pt-BR'), `${Object.keys(porLoja).length} loja(s) · ${res.length} dia(s) de loja`)}
         ${card('Com divergência', div.length.toLocaleString('pt-BR'), 'valor, nota, nome, CPF ou contrato', div.length ? 'var(--color-bad)' : '')}
-        ${card('Venda a prazo sem documento', semDocN.toLocaleString('pt-BR'), 'financeira no Microvix e nenhum PDF lido com a nota', semDocN ? 'var(--color-bad)' : '')}
+        ${card('Venda a prazo sem documento', semDocN.toLocaleString('pt-BR'), `financeira no Microvix e nenhum PDF lido com a nota (±${JANELA} dias); sem as auditadas`, semDocN ? 'var(--color-bad)' : '')}
         ${card('Conferidos', `${conf.length}/${todos.length}`, 'marcados por quem confere', todos.length && conf.length === todos.length ? 'var(--color-ok)' : '')}
       </div>
       ${blocos || `<div class="ec-card"><p class="ec-sub">${cds.length ? 'Nenhum documento neste filtro.' : 'Nenhum documento lido neste período. A leitura automática dos PDFs começa quando a pasta LOJAS do OneDrive estiver ligada ao script de conferência (aguardando o TI). Enquanto isso, envie os PDFs pela aba <a href="#importar">Importar PDFs</a>.'}</p></div>`}

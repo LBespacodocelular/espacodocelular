@@ -357,3 +357,9 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 
 ## v61 (28/12/2026) – Conferência › Documentos por loja e dia (como nas pastas)
 - `conferencia-docs.js` v4: a lista agora é uma linha por **loja** (dias, arquivos, divergências, vendas sem documento, conferidos); ao abrir a loja aparecem os **dias** (mais recentes primeiro, com o dia da semana); ao abrir o dia, o fechamento de caixa, o quadro de financiamento por cliente e os arquivos. Com uma loja só no filtro, ela já abre. Estilos `cd-loja`/`cd-dias` em `conferencia.html`.
+
+## v62 (28/12/2026) – Conferência: todos os dias, janela de 3 dias e "Auditar"
+- `conferencia-docs.js` v5: período padrão **Todos os dias** (desde 01/09/2026; antes cortava tudo antes de 01/12, por isso só aparecia Criciúma e sumiam os arquivos de Blumenau de 30/11 e o de Brusque de 06/11).
+- **Janela de 3 dias** (`JANELA`): a nota do PDF é procurada no Microvix no dia e até 3 dias antes/depois (aviso "Nota lançada no Microvix em dd/mm"); a venda a prazo do Microvix só aparece "sem documento" se nenhum PDF da loja tiver a nota no dia ou até 3 dias antes/depois.
+- **Auditar**: cada venda a prazo sem documento tem o botão Auditar (com desfazer); auditadas saem da contagem e ficam listadas como "auditada por …". Grava em `relatorio/conferencia_marcas/meses/{AAAA-MM}` com a chave `dia_empresa|sd:nota/série`.
+- Script Conferência: arquivo sem loja/dia (ex.: PDF do clube Inovare, sem comprovante de venda) herda a loja e o dia de outro arquivo do mesmo envio (mesma pessoa, mesma pasta, até 15 min); "sem loja ou dia" tenta de novo até 3 vezes antes de dar erro.
