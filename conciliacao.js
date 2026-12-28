@@ -1,6 +1,6 @@
 // Financeiro › Conciliação bancária (23/12/2026): o extrato importado no Conciliador Bancário do Microvix × faturas.
 // Dados (coletor extColetar, relatorio/microvix/dias):
-//   extrato_{AAAA-MM}_{1|2}  id do lançamento -> [número da conta, valor, descrição, dia]   (desde 01/12/2026)
+//   extrato_{AAAA-MM}_{1|2}  id do lançamento -> [número da conta, valor, descrição, dia]   (desde 01/09/2026)
 //   extconc_{bloco}          id da conciliação -> [id do lançamento, código da fatura]
 //   receber_{AAAA-MM}_{1|2}  R|código -> [empresa, pagador, 'A'|'R', valor, taxa, vencimento]
 //   pagas_{AAAA-MM} / apagar_{AAAA-MM}  P|portal|código -> [portal, empresa, cc, categoria, valor, dia]
@@ -20,7 +20,7 @@ const fimMes = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toIS
 const mesesEntre = (a, b) => { const out = []; for (let m = a.slice(0, 7); m <= b.slice(0, 7); m = ext(m + '-28', 5).slice(0, 7)) out.push(m); return out; };
 const N = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s*\(\d[\d.]*\)\s*/g, ' ').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const HOJE = hojeSP();
-const DESDE = '2026-12-01';
+const DESDE = '2026-09-01';   // 28/12: extrato retroativo desde 01/09 (a carga roda de madrugada)
 const PORTAL_LOJAS = '25227';
 
 // Contas Santander (agência 1242) -> nome da conta, como na lista da diretoria (23/12/2026), e a empresa no Microvix.
