@@ -34,7 +34,30 @@ const diaMv = (dia) => cache('mv' + dia, () => talvez(lerJson(doc(db, 'faturamen
 const caixaLoja = (e) => cache('cx' + e, () => talvez(lerJson(doc(db, 'relatorio', 'microvix', 'dias', 'caixa_' + PORTAL + '_' + e))));
 
 // Primeiro e último nome iguais (o OCR troca acentos e às vezes corta o meio do nome).
-const mesmoNome = (a, b) => { const x = N(a).split(' ').filter((p) => p.length > 1), y = N(b).split(' ').filter((p) => p.length > 1); if (!x.length || !y.length) return true; return x[0] === y[0] && x[x.length - 1] === y[y.length - 1]; };
+// Nomes (28/12, regras do financeiro): maiúsculas/minúsculas e acentos não contam; até 3 letras de diferença no nome todo
+// (erro de digitação ou do OCR) valem; nome composto vale quando o nome mais curto está contido no mais longo, na ordem,
+// com o mesmo primeiro nome ("Luis Otavio Balestrin" × "Luis Balestrin"), também com até 3 letras de diferença no total.
+const LIGA = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E']);
+const limpaNome = (s) => String(s || '').replace(/^.*(?:RAZ[AÃ]O SOCIAL|NOME|CLIENTE)\s*:?\s*/i, '').replace(/^[\s\/:.-]+/, '').trim();   // tira rótulos que o OCR junta ao nome ("/ Razão Social: Fulano")
+const partesNome = (s) => N(s).split(' ').filter((p) => p.length > 1 && !LIGA.has(p));
+function lev(a, b) {
+  if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+  let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { const at = [i]; for (let j = 1; j <= b.length; j++) at[j] = Math.min(ant[j] + 1, at[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); ant = at; }
+  return ant[b.length];
+}
+const mesmoNome = (a, b) => {
+  const x = partesNome(limpaNome(a)), y = partesNome(limpaNome(b)); if (!x.length || !y.length) return true;
+  if (lev(x.join(' '), y.join(' ')) <= 3) return true;
+  const [c, l] = x.length <= y.length ? [x, y] : [y, x];
+  let j = 0, dif = 0;
+  for (let i = 0; i < c.length; i++) {
+    let achou = false;
+    for (; j < l.length; j++) { const d = lev(c[i], l[j]); if (d <= 2 && d < Math.max(2, c[i].length / 2)) { dif += d; achou = true; j++; break; } if (i === 0) return false; }   // primeiro nome tem que bater com o primeiro
+    if (!achou) return false;
+  }
+  return dif <= 3;
+};
 const consumidorFinal = (v) => !v.cpf || /CONSUMIDOR|NAO IDENTIFICADO|NAO INFORMADO/.test(N(v.nome));
 
 export async function iniciarConferenciaDocs(ses) {
@@ -90,18 +113,65 @@ export async function iniciarConferenciaDocs(ses) {
         if (itens === null) alertas.push(['info', 'Sem acesso às vendas do Microvix']);
         else if (!ls.length) alertas.push(['ruim', 'Nota não encontrada no Microvix nesta loja e dia']);
         else if (v.total != null && Math.abs(totMv - v.total) > TOL) alertas.push(['ruim', `Valor: documento ${brl(v.total)} × Microvix ${brl(totMv)}`]);
+        if (v.nfe) {   // NF-e (ex.: venda para a PayJoy): o financiado é o valor da nota; confere com a financeira dessa nota no Microvix
+          const fin = finMv.reduce((s, x) => s + (Number(x[4]) || 0), 0);
+          if (finMv.length && v.total != null && Math.abs(fin - v.total) > 1) alertas.push(['ruim', `Financiado: NF-e ${brl(v.total)} × ${[...new Set(finMv.map((p) => p[2]))].join(', ')} no Microvix ${brl(fin)}`]);
+          return { v, totMv, pl, alertas, codCli: '' };
+        }
         if (consumidorFinal(v)) alertas.push(['aviso', 'Consumidor final / sem CPF']);
-        docsNome.forEach((d) => { if (d.nome && v.nome && !mesmoNome(d.nome, v.nome)) alertas.push(['ruim', `Nome diferente no contrato: ${d.nome}`]); if (d.cpf && v.cpf && d.cpf !== v.cpf) alertas.push(['ruim', 'CPF diferente no contrato']); });
+        docsNome.forEach((d) => { if (d.nome && v.nome && !mesmoNome(d.nome, v.nome)) alertas.push(['ruim', `Nome diferente no contrato: ${limpaNome(d.nome)}`]); if (d.cpf && v.cpf && d.cpf !== v.cpf) alertas.push(['ruim', 'CPF diferente no contrato']); });
         if (fone && !(v.imeis || []).length && !(c.imeis || []).length) alertas.push(['aviso', 'Aparelho sem IMEI no documento']);
-        if (finMv.length && !temContrato) alertas.push(['ruim', `Falta o contrato da financeira (${[...new Set(finMv.map((p) => p[2]))].join(', ')})`]);
-        (c.prazo || []).forEach((p) => { const fin = finMv.reduce((s, x) => s + (Number(x[4]) || 0), 0); const ref = p.compraDesconto || p.compra; if (finMv.length && ref && Math.abs(fin - ref) > 1) alertas.push(['ruim', `Financiado: contrato ${brl(ref)} × Microvix ${brl(fin)}`]); });
-        return { v, totMv, pl, alertas };
+        return { v, totMv, pl, alertas, codCli: ls.length ? String(ls[0][4] || '') : '' };
       });
       const alertas = vendas.flatMap((x) => x.alertas);
       if (!(c.vendas || []).length && temContrato) alertas.push(['aviso', 'Contrato sem o comprovante da venda no mesmo arquivo']);
       if (!(c.tipos || []).length) alertas.push(['aviso', 'Nada reconhecido no arquivo (confira a leitura)']);
       const chave = cd.dia + '_' + e + '|' + id;
-      arquivos.push({ id, a, c, vendas, alertas, chave, marc: MARC[chave] });
+      arquivos.push({ id, a, c, vendas, alertas, chave, marc: MARC[chave], temContrato });
+    });
+    // Financiamento por cliente (28/12): o contrato da financeira pode juntar duas ou mais vendas do mesmo cliente.
+    // Para cada financeira (Aiva, Acreditacred, PayJoy...), compara o total financiado nos contratos do cliente
+    // (compra a prazo; na CCB sem compra a prazo, o "Valor do Empréstimo") com o total dessa financeira em todas as
+    // vendas do cliente na loja e dia no Microvix (pelo código do cliente das notas lidas).
+    const FINS = ['ACREDITACRED', 'PAYJOY', 'AIVA', 'RENOV', 'DIMO', 'ADELANTOS'];
+    const finDe = (s) => { const n = N(s).replace(/\s+/g, ''); return FINS.find((f) => n.includes(f)) || 'OUTRA'; };
+    const finDoArquivo = (x) => { const pelo = finDe(x.a.nome || ''); return pelo !== 'OUTRA' ? pelo : finDe((x.c.financeiras || []).join(' ')); };   // pelo nome do arquivo; senão, pelo texto
+    const clientes = [];
+    const achaCliente = (cpf, nome) => {
+      let k = clientes.find((x) => (cpf && x.cpfs.has(cpf)) || (nome && [...x.nomes].some((n) => mesmoNome(n, nome)) && !(cpf && x.cpfs.size && !x.cpfs.has(cpf))));
+      if (!k) { k = { cpfs: new Set(), nomes: new Set(), cods: new Set(), arqs: new Set(), contratos: new Map(), presentes: new Set() }; clientes.push(k); }
+      if (cpf) k.cpfs.add(cpf); if (nome) k.nomes.add(nome); return k;
+    };
+    const nomeBom = (p) => p.cpf || (p.nome && partesNome(limpaNome(p.nome)).length >= 2 && limpaNome(p.nome).length < 60);
+    arquivos.forEach((x) => {
+      let k0 = null; const fArq = finDoArquivo(x);
+      x.vendas.forEach((y) => { if (y.v.nfe || (consumidorFinal(y.v) && !y.v.nome)) return; const k = achaCliente(y.v.cpf, y.v.nome); k.arqs.add(x.id); if (y.codCli) k.cods.add(y.codCli); k0 = k0 || k; });
+      const dono = (p) => (nomeBom(p) ? achaCliente(p.cpf, limpaNome(p.nome)) : k0);
+      (x.c.prazo || []).forEach((p) => { const k = dono(p); if (!k) return; k.arqs.add(x.id); k.presentes.add(fArq); const v = p.compraDesconto || p.compra; if (v) k.contratos.set(p.contrato || ('v' + v), { v, f: fArq }); });
+      (x.c.ccb || []).forEach((p) => { const k = dono(p); if (!k) return; k.arqs.add(x.id); k.presentes.add(fArq);
+        if (!(x.c.prazo || []).length && p.valor) k.contratos.set('ccb' + (p.numero || p.valor), { v: p.valor, f: fArq }); });
+      (x.c.payjoy || []).forEach(() => { if (k0) { k0.arqs.add(x.id); k0.presentes.add('PAYJOY'); } });
+    });
+    const identCli = {}, notasCli = {}, finCli = {};
+    (itens || []).forEach((l) => { const cc = String(l[4] || ''); identCli[l[1]] = cc; if (cc) (notasCli[cc] = notasCli[cc] || new Set()).add(num(l[2]) + '/' + l[3]); });
+    planos.forEach((p) => { const cc = identCli[p[1]]; if (cc && FIN.test(N(p[2]) + ' ' + N(p[3]))) (finCli[cc] = finCli[cc] || []).push(p); });
+    const financiamentos = clientes.filter((k) => k.contratos.size || [...k.cods].some((cc) => finCli[cc])).map((k) => {
+      const fin = [...k.cods].flatMap((cc) => finCli[cc] || []), mvPor = {}, ctPor = {};
+      fin.forEach((p) => { const f = finDe(p[2]); mvPor[f] = (mvPor[f] || 0) + (Number(p[4]) || 0); });
+      [...k.contratos.values()].forEach((c) => { ctPor[c.f] = (ctPor[c.f] || 0) + c.v; });
+      const mvFin = Object.values(mvPor).reduce((s, v) => s + v, 0), contrato = Object.values(ctPor).reduce((s, v) => s + v, 0);
+      const notas = [...new Set([...k.cods].flatMap((cc) => [...(notasCli[cc] || [])]))];
+      const alertas = [];
+      if (itens !== null) {
+        Object.keys(mvPor).forEach((f) => {
+          if (!k.presentes.has(f) && !(f === 'OUTRA' && k.presentes.size)) alertas.push(['ruim', `Falta o contrato da financeira (${f.charAt(0) + f.slice(1).toLowerCase()})`]);
+          else if (ctPor[f] == null) alertas.push(['aviso', `Valor do contrato ${f.charAt(0) + f.slice(1).toLowerCase()} não lido; confira à mão (Microvix ${brl(mvPor[f])})`]);
+          else if (Math.abs(ctPor[f] - mvPor[f]) > 1) alertas.push(['ruim', `Financiado ${f.charAt(0) + f.slice(1).toLowerCase()}: contratos ${brl(ctPor[f])} × Microvix ${brl(mvPor[f])}`]);
+        });
+        Object.keys(ctPor).forEach((f) => { if (mvPor[f] == null && k.cods.size) alertas.push(['aviso', `Contrato ${f.charAt(0) + f.slice(1).toLowerCase()} sem essa financeira no Microvix`]); });
+      }
+      alertas.forEach((al) => arquivos.filter((x) => k.arqs.has(x.id)).forEach((x) => x.alertas.push(al)));
+      return { nome: [...k.nomes][0] || '—', notas, contratos: k.contratos.size, contrato, mvFin, planos: [...new Set(fin.map((p) => p[2]))].join(', '), alertas };
     });
     // Vendas a prazo do Microvix (financeira) sem nenhum documento lido
     const semDoc = [];
@@ -122,7 +192,7 @@ export async function iniciarConferenciaDocs(ses) {
         caixa = { n: fs.length, completo, total: s(5), cartao: s(6) + s(7), pix: s(8), din: s(1), sangria: s(2), conferido: fs.every((r) => r[4]), usuario: fs.map((r) => r[15]).filter(Boolean).join(', '), mv: itens ? mvG : null };
       }
     }
-    return { arquivos, semDoc, caixa };
+    return { arquivos, semDoc, caixa, financiamentos };
   }
 
   async function render() {
@@ -168,10 +238,14 @@ export async function iniciarConferenciaDocs(ses) {
           <td class="nw">${x.marc ? `<span style="color:var(--color-ok)">✓ ${esc(String(x.marc.q || '').split('@')[0])}</span><br><button type="button" class="cd-btn" data-cdm="${esc(x.chave)}" data-ok="0">desfazer</button>` : `<button type="button" class="cd-btn" data-cdm="${esc(x.chave)}" data-ok="1">Conferido</button>`}</td></tr>`;
       }).join('');
       const semDoc = r.semDoc.length ? `<p style="margin:8px 0 0"><b style="color:var(--color-bad)">Vendas a prazo no Microvix sem documento lido:</b> ${r.semDoc.map((s) => `nota ${esc(s.nota)} (${esc(s.plano)} ${brl(s.valor)})`).join(' · ')}</p>` : '';
+      const fins = r.financiamentos.length ? `<p style="margin:10px 0 4px"><b>Financiamento por cliente</b> <span class="fx-mu">(contratos da financeira × total de financeira das vendas do cliente no Microvix)</span></p>
+        <div class="ec-tablewrap" style="min-height:0;max-height:none;margin-top:0"><table class="ec-table"><thead><tr><th>Cliente</th><th>Notas no Microvix</th><th>Financeira no Microvix</th><th class="ec-num">Microvix</th><th class="ec-num">Contratos</th><th>Situação</th></tr></thead><tbody>
+        ${r.financiamentos.map((f) => `<tr><td>${esc(f.nome)}</td><td>${esc(f.notas.join(', ') || '—')}</td><td>${esc(f.planos || '—')}</td><td class="ec-num">${brl(f.mvFin)}</td><td class="ec-num">${f.contratos ? brl(f.contrato) + (f.contratos > 1 ? ` (${f.contratos})` : '') : '—'}</td><td>${f.alertas.length ? f.alertas.map(selo).join(' ') : '<span style="color:var(--color-ok);font-weight:600">ok</span>'}</td></tr>`).join('')}
+        </tbody></table></div>` : '';
       return `<div class="ec-card cd-dia"><button type="button" class="cd-cab" data-cdk="${k}" aria-expanded="${aberto}"><span><b>${dataBR(cd.dia)} · ${esc(nomeLoja(cd.loja))}</b> — ${r.arquivos.length} arquivo(s)</span>
           <span>${nDiv ? `<b style="color:var(--color-bad)">${nDiv} com divergência</b>` : '<b style="color:var(--color-ok)">sem divergência</b>'}${r.semDoc.length ? ` · <b style="color:var(--color-bad)">${r.semDoc.length} sem documento</b>` : ''} · ${r.arquivos.filter((a) => a.marc).length}/${r.arquivos.length} conferidos</span></button>
         <div ${aberto ? '' : 'hidden'}>
-          <p class="ec-sub" style="margin:8px 0">${linhaCx}${semMv ? '<br><span class="fx-mu">Sem permissão para ler as vendas do Microvix (falta a regra do Firestore).</span>' : ''}</p>${semDoc}
+          <p class="ec-sub" style="margin:8px 0">${linhaCx}${semMv ? '<br><span class="fx-mu">Sem permissão para ler as vendas do Microvix (falta a regra do Firestore).</span>' : ''}</p>${semDoc}${fins}
           <div class="ec-tablewrap" style="min-height:0;max-height:none"><table class="ec-table"><thead><tr><th>Arquivo</th><th>O que foi lido</th><th>Conferência</th><th></th></tr></thead><tbody>${linhasArq || '<tr><td colspan="4" class="fx-mu">Nenhum arquivo neste filtro.</td></tr>'}</tbody></table></div>
         </div></div>`;
     }).join('');
@@ -191,7 +265,7 @@ export async function iniciarConferenciaDocs(ses) {
         ${card('Conferidos', `${conf.length}/${todos.length}`, 'marcados por quem confere', todos.length && conf.length === todos.length ? 'var(--color-ok)' : '')}
       </div>
       ${blocos || `<div class="ec-card"><p class="ec-sub">${cds.length ? 'Nenhum documento neste filtro.' : 'Nenhum documento lido neste período. A leitura automática dos PDFs começa quando a pasta LOJAS do OneDrive estiver ligada ao script de conferência (aguardando o TI). Enquanto isso, envie os PDFs pela aba <a href="#importar">Importar PDFs</a>.'}</p></div>`}
-      <p class="fx-mu" style="margin-top:8px">Os PDFs são lidos por OCR (Google) a cada 30 minutos. "Tudo certo" = nota achada no Microvix com o mesmo valor, nomes e CPF iguais nos documentos, IMEI lido no aparelho e contrato presente quando a venda tem financeira. A marcação "Conferido" vale para todos.</p>`;
+      <p class="fx-mu" style="margin-top:8px">Os PDFs são lidos por OCR (Google) a cada 30 minutos. "Tudo certo" = nota achada no Microvix com o mesmo valor, nomes e CPF iguais nos documentos, IMEI lido no aparelho e contrato presente quando a venda tem financeira. Nomes: maiúsculas, acentos e até 3 letras de diferença não contam; nome composto vale se o mais curto estiver contido no mais longo. Financiado: total dos contratos do cliente × total de financeira de todas as vendas dele no dia. A marcação "Conferido" vale para todos.</p>`;
 
     root.querySelector('#cd-per').addEventListener('change', (ev) => { st.per = ev.target.value; render(); });
     root.querySelector('#cd-loja').addEventListener('change', (ev) => { st.loja = ev.target.value; render(); });
