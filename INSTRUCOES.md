@@ -372,3 +372,4 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 
 ## v65 (28/12/2026) – Conferência: janela de 7 dias para tudo
 - `conferencia-docs.js` v7: `JANELA = 7` — a nota do PDF é procurada no Microvix e a venda a prazo procura o PDF em até 7 dias antes ou depois (antes 3), igual ao cancelamento/estorno (`JANELA_CANC = 7`).
+- `conferencia.html` passou a carregar `conferencia.js?v=8`: o `?v=1` fazia o navegador reaproveitar o `conferencia.js` antigo (que importava a versão antiga do relatório). **Sempre que mudar `conferencia.js`, trocar também o `?v=` em `conferencia.html`.**
