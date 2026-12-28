@@ -11,7 +11,7 @@ const dataBR = (s) => { const p = String(s || '').split('-'); return p.length ==
 const N = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/ESPACO DO CELULAR|[^A-Z0-9]/g, '');
 const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const PORTAL = '25227';
-const PARTE = 700 * 1024;              // bytes por parte (base64 ~ 930 KB, abaixo do limite de 1 MB do documento)
+const PARTE = 699 * 1024;              // bytes por parte (múltiplo de 3: base64 sem '=' no meio; ~930 KB, abaixo do limite de 1 MB do documento)
 const MAX_ARQ = 15 * 1024 * 1024;
 const MAX_FILA = 400;                  // acima disso, pede para esperar (o script lê ~40 arquivos a cada 10 min)
 const COL = ['relatorio', 'conferencia_fila', 'arquivos'];
