@@ -317,3 +317,9 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Regionais cadastradas em `config/regionais` (mesmo cadastro de Administração > Regionais): **Silverio** (14 São Leopoldo, 20 Caxias, 26 Esteio, 15 Novo Hamburgo, 19 Gravataí, 18 Canoas, 16 Cachoeirinha, 17 Porto Alegre), **Gustavo** (uc34 Tijucas, uc33 São João Batista, 22 Estação/Curitiba, 27 Colombo, 10 Florianópolis = Floripa 1, 11 Floripa Shopping = Floripa 2, 21 São José, 9 Palhoça, 13 Tubarão, 12 Criciúma), **Fábio** (24 Quality, 28 Blumenau Centro, 23 Blumenau Shopping, 7 Brusque), **Gabriel** (3 Joinville 1, 4 Joinville 2, 5 Aventureiro, 6 Jaraguá, 25 Camboriú). Itajaí (1) e Navegantes (2) sem regional. Aparecem no filtro de loja ("Regionais") do Faturamento, Estoque, PayJoy e demais telas que já usavam `window.regionais`.
 - `quality.js` v2: o cartão e o relatório da Quality aparecem também com a regional que contém a loja 24 (Fábio).
 - uCase dez/2025: Blumenau do uCase (20) = 28 Blumenau Centro (`UC_PARES`).
+
+## v54 (28/12/2026) – Central de notificações
+- `notificacoes.js` (carregado pela `sessao.js` em `montarBarra`): sininho na barra do topo com contador. Lista todos os avisos (descontos, PayJoy, devoluções, caixa) com os mesmos links e botões, e o aviso de **senha** quando faltam 10 dias ou menos para vencer (só no sininho).
+- Cada aviso grande do topo ganhou um **×**: tira do topo só para aquele usuário e só na sessão (`sessionStorage` `notifFechadas`, some ao fechar o navegador ou sair). Não audita nada; o aviso continua no sininho, com "Mostrar no topo de novo".
+- Aviso novo: monte o elemento como os outros (`id="aviso-..."`, `role="status"`, texto num `<span>`, links/botões dentro) e ponha título/cor em `TITULO`/`COR` de `notificacoes.js`.
+- `sessao.js` mudou sem trocar o `?v=30` (o GitHub Pages guarda em cache por 10 minutos; trocar o número exigiria trocar em todos os 16 arquivos que importam).

@@ -49,6 +49,7 @@ export function montarBarra(s, ativa) {
   const ts = document.createElement('a'); ts.href = './#trocar-senha'; ts.textContent = 'Trocar senha'; ts.style.cssText = 'color:inherit;font-size:13px';
   usu.append(em, ts, sair);
   el.append(marca, nav, usu);
+  import('./notificacoes.js?v=1').then((m) => m.iniciarNotificacoes(el, usu, s.user)).catch((e) => console.error('notificações', e));   // sininho (28/12)
   vigiarInatividade();
   medirTopo(el);
   if (s.ve.includes('faturamento')) { avisarDescontos(el, nav, s.user.uid); avisarPayjoy(el, s.user.uid); }
