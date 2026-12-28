@@ -15,7 +15,7 @@ function aba(nome) {
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
   if (carregados[nome]) { if (nome === 'documentos' && carregados.recarregar) carregados.recarregar(); return; }
   carregados[nome] = true;
-  if (nome === 'documentos') import('./conferencia-docs.js?v=5').then((m) => m.iniciarConferenciaDocs(s)).then((f) => { carregados.recarregar = f; }).catch((e) => console.error(e));
+  if (nome === 'documentos') import('./conferencia-docs.js?v=6').then((m) => m.iniciarConferenciaDocs(s)).then((f) => { carregados.recarregar = f; }).catch((e) => console.error(e));
   else import('./importar-docs.js?v=2').then((m) => m.iniciarImportarDocs(s)).catch((e) => console.error(e));
 }
 document.querySelectorAll('[data-aba-btn]').forEach((b) => b.addEventListener('click', () => aba(b.dataset.abaBtn)));

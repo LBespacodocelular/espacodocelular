@@ -20,10 +20,13 @@ const fimMes = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toIS
 const N = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const HOJE = hojeSP();
 const DESDE = '2026-09-01';
+const JANELA_CANC = 7;   // cancelamento e devolução/estorno: até 7 dias antes ou depois (28/12)
 const JANELA = 3;   // dias para trás e para frente ao procurar a nota no Microvix ou o documento da venda (28/12)
 const PORTAL = '25227';
 const TOL = 0.05;
 const FIN = /AIVA|PAYJOY|PAY JOY|ACREDITACRED|RENOV|DIMO|ADELANTOS|CELCOIN|CREDIARIO/;
+const ehDevolucao = (l) => l[12] === 'DS' && l[14] === 'N' && l[15] === 'N';
+const ehCancelada = (l) => (l[12] === 'S' || l[12] === 'N') && (l[14] === 'S' || l[15] === 'S');
 const ehVenda = (l) => l[12] === 'S' && (l[13] === '' || l[13] === 'A' || l[13] === 'V') && l[14] === 'N' && l[15] === 'N' && l[16] === 'S';
 const num = (s) => String(Number(String(s || '').replace(/\D/g, '')) || '');
 
@@ -102,6 +105,12 @@ export async function iniciarConferenciaDocs(ses) {
     const planos = mv ? (mv.planos || []).filter((p) => String(p[0]) === e) : [];
     const porNota = {}; (itens || []).forEach((l) => { const k = num(l[2]); (porNota[k] = porNota[k] || []).push(l); });
     const plIdent = {}; planos.forEach((p) => { (plIdent[p[1]] = plIdent[p[1]] || []).push(p); });
+    // Cancelamentos e estornos (28/12): o PDF pode existir e a venda não (cancelada) ou ter sido devolvida/estornada depois.
+    const brutos = [mv, ...(viz.canc || viz.mvs).map((o) => o.mv)].filter(Boolean).flatMap((m) => (m.itens || []).filter((l) => String(l[0]) === e));
+    const cancelada = (k, serie) => brutos.some((l) => num(l[2]) === k && ehCancelada(l) && (!serie || N(l[3]) === N(serie)));
+    const devol = brutos.filter(ehDevolucao), cliOk = (c) => c && !/^0*$/.test(String(c));
+    const estornada = (ls) => ls.some((l) => cliOk(l[4]) && devol.some((d) => String(d[4]) === String(l[4]) && String(d[6]) === String(l[6])));
+    const estornados = new Set(); (itens || []).forEach((l) => { if (estornada([l])) estornados.add(l[1]); });
     const notasLidas = new Set(), arquivos = [];
     Object.keys(cd.arquivos || {}).forEach((id) => {
       const a = cd.arquivos[id], c = a.campos || {}, docsNome = [...(c.prazo || []), ...(c.ccb || []), ...(c.payjoy || [])];
@@ -113,14 +122,20 @@ export async function iniciarConferenciaDocs(ses) {
           const ls2 = (o.mv.itens || []).filter((l) => String(l[0]) === e && ehVenda(l) && num(l[2]) === k);
           if (ls2.length) { ls = ls2; outroDia = o.dia; plI = {}; (o.mv.planos || []).filter((p) => String(p[0]) === e).forEach((p) => { (plI[p[1]] = plI[p[1]] || []).push(p); }); break; }
         }
+        if (!ls.length) {   // nota que existe mas não entra no faturamento (ex.: NF-e da PayJoy, que não soma com a venda D1 do cliente)
+          const fora = brutos.filter((l) => num(l[2]) === k && N(l[3]) === N(v.serie) && !ehCancelada(l) && !ehDevolucao(l));
+          if (fora.length) { ls = fora; const m = [mv, ...(viz.canc || viz.mvs).map((o) => o.mv)].filter(Boolean).find((x) => (x.itens || []).includes(fora[0])); if (m && m !== mv) { plI = {}; (m.planos || []).filter((p) => String(p[0]) === e).forEach((p) => { (plI[p[1]] = plI[p[1]] || []).push(p); }); } }
+        }
         const mesmaSerie = ls.filter((l) => N(l[3]) === N(v.serie)); if (mesmaSerie.length) ls = mesmaSerie;
         const totMv = ls.reduce((s, l) => s + Math.abs(Number(l[8]) || 0), 0);
         const idents = [...new Set(ls.map((l) => l[1]))], pl = idents.flatMap((i) => plI[i] || []);
         if (outroDia) alertas.push(['info', `Nota lançada no Microvix em ${dataBR(outroDia)}`]);
         const finMv = pl.filter((p) => FIN.test(N(p[2]) + ' ' + N(p[3])));
-        const fone = ls.some((l) => /TELEFONIA|SMARTPHONE|CELULAR/.test(N((prods[l[6]] || [])[1]))) || /SMARTPHONE|CELULAR|IPHONE|GALAXY|REDMI|MOTO /.test(N(v.itens));
+        const fone = ls.length ? ls.some((l) => /TELEFONIA|SMARTPHONE|TABLET/.test(N((prods[l[6]] || [])[1]))) : /SMARTPHONE|IPHONE|GALAXY|REDMI|MOTO G|MOTO E/.test(N(v.itens));   // pelo grupo do produto no Microvix ("capa para celular" não é aparelho)
         if (itens === null) alertas.push(['info', 'Sem acesso às vendas do Microvix']);
+        else if (!ls.length && cancelada(k, v.serie)) alertas.push(['info', `Venda cancelada no Microvix (até ${JANELA_CANC} dias; documento sem venda: ok)`]);
         else if (!ls.length) alertas.push(['ruim', `Nota não encontrada no Microvix nesta loja (de ${JANELA} dias antes a ${JANELA} depois)`]);
+        else if (estornada(ls)) alertas.push(['info', `Venda devolvida/estornada no Microvix (até ${JANELA_CANC} dias; ok)`]);
         else if (v.total != null && Math.abs(totMv - v.total) > TOL) alertas.push(['ruim', `Valor: documento ${brl(v.total)} × Microvix ${brl(totMv)}`]);
         if (v.nfe) {   // NF-e (ex.: venda para a PayJoy): o financiado é o valor da nota; confere com a financeira dessa nota no Microvix
           const fin = finMv.reduce((s, x) => s + (Number(x[4]) || 0), 0);
@@ -163,7 +178,7 @@ export async function iniciarConferenciaDocs(ses) {
     });
     const identCli = {}, notasCli = {}, finCli = {};
     (itens || []).forEach((l) => { const cc = String(l[4] || ''); identCli[l[1]] = cc; if (cc) (notasCli[cc] = notasCli[cc] || new Set()).add(num(l[2]) + '/' + l[3]); });
-    planos.forEach((p) => { const cc = identCli[p[1]]; if (cc && FIN.test(N(p[2]) + ' ' + N(p[3]))) (finCli[cc] = finCli[cc] || []).push(p); });
+    planos.forEach((p) => { const cc = identCli[p[1]]; if (cc && !estornados.has(p[1]) && FIN.test(N(p[2]) + ' ' + N(p[3]))) (finCli[cc] = finCli[cc] || []).push(p); });   // estornadas fora
     const financiamentos = clientes.filter((k) => k.contratos.size || [...k.cods].some((cc) => finCli[cc])).map((k) => {
       const fin = [...k.cods].flatMap((cc) => finCli[cc] || []), mvPor = {}, ctPor = {};
       fin.forEach((p) => { const f = finDe(p[2]); mvPor[f] = (mvPor[f] || 0) + (Number(p[4]) || 0); });
@@ -186,7 +201,9 @@ export async function iniciarConferenciaDocs(ses) {
     const semDoc = [];
     if (itens) Object.keys(porNota).forEach((k) => {
       if (notasLidas.has(k) || viz.notas.has(k)) return;   // documento lido no dia ou até 3 dias antes/depois
-      const ls = porNota[k], idents = [...new Set(ls.map((l) => l[1]))], fin = idents.flatMap((i) => plIdent[i] || []).filter((p) => FIN.test(N(p[2]) + ' ' + N(p[3])));
+      const ls = porNota[k], idents = [...new Set(ls.map((l) => l[1]))];
+      if (idents.every((i) => estornados.has(i))) return;   // venda devolvida/estornada: não precisa de documento
+      const fin = idents.flatMap((i) => plIdent[i] || []).filter((p) => FIN.test(N(p[2]) + ' ' + N(p[3])));
       if (fin.length) semDoc.push({ chave: cd.dia + '_' + e + '|sd:' + k + '/' + ls[0][3], nota: k + '/' + ls[0][3], total: ls.reduce((s, l) => s + Math.abs(Number(l[8]) || 0), 0), plano: [...new Set(fin.map((p) => p[2]))].join(', '), valor: fin.reduce((s, p) => s + (Number(p[4]) || 0), 0) });
     });
     // Fechamento de caixa do dia × formas de pagamento do Microvix
@@ -219,9 +236,10 @@ export async function iniciarConferenciaDocs(ses) {
     const lojasOp = [...new Set(cds.map((c) => String(c.loja)))].sort((a, b) => nomeLoja(a).localeCompare(nomeLoja(b)));
     const sel = cds.filter((c) => !st.loja || String(c.loja) === st.loja).sort((a, b) => b.dia.localeCompare(a.dia) || nomeLoja(a.loja).localeCompare(nomeLoja(b.loja)));
     const res = await Promise.all(sel.map(async (cd) => {
-      const ds = []; for (let i = 1; i <= JANELA; i++) ds.push(ext(cd.dia, -i), ext(cd.dia, i));
-      const [mv, cx, ...vs] = await Promise.all([diaMv(cd.dia), caixaLoja(cd.loja), ...ds.map((d) => (d <= HOJE ? diaMv(d) : Promise.resolve(null)))]);
-      const viz = { mvs: ds.map((d, i) => ({ dia: d, mv: vs[i] })).filter((o) => o.mv), notas: new Set(ds.flatMap((d) => [...(notasDe[cd.loja + '|' + d] || [])])) };
+      const ds = [], dc = []; for (let i = 1; i <= JANELA_CANC; i++) { dc.push(ext(cd.dia, -i), ext(cd.dia, i)); if (i <= JANELA) ds.push(ext(cd.dia, -i), ext(cd.dia, i)); }
+      const [mv, cx, ...vs] = await Promise.all([diaMv(cd.dia), caixaLoja(cd.loja), ...dc.map((d) => (d <= HOJE ? diaMv(d) : Promise.resolve(null)))]);
+      const canc = dc.map((d, i) => ({ dia: d, mv: vs[i] })).filter((o) => o.mv);
+      const viz = { mvs: canc.filter((o) => ds.includes(o.dia)), canc, notas: new Set(ds.flatMap((d) => [...(notasDe[cd.loja + '|' + d] || [])])) };
       const r = conferir(cd, mv, cx, viz);
       r.semDocAud = r.semDoc.filter((s) => MARC[s.chave]); r.semDoc = r.semDoc.filter((s) => !MARC[s.chave]);
       return { cd, r, semMv: mv === undefined };
@@ -301,7 +319,7 @@ export async function iniciarConferenciaDocs(ses) {
         ${card('Conferidos', `${conf.length}/${todos.length}`, 'marcados por quem confere', todos.length && conf.length === todos.length ? 'var(--color-ok)' : '')}
       </div>
       ${blocos || `<div class="ec-card"><p class="ec-sub">${cds.length ? 'Nenhum documento neste filtro.' : 'Nenhum documento lido neste período. A leitura automática dos PDFs começa quando a pasta LOJAS do OneDrive estiver ligada ao script de conferência (aguardando o TI). Enquanto isso, envie os PDFs pela aba <a href="#importar">Importar PDFs</a>.'}</p></div>`}
-      <p class="fx-mu" style="margin-top:8px">Os PDFs enviados são lidos por OCR (Google) a cada 10 minutos. "Tudo certo" = nota achada no Microvix com o mesmo valor, nomes e CPF iguais nos documentos, IMEI lido no aparelho e contrato presente quando a venda tem financeira. Nomes: maiúsculas, acentos e até 3 letras de diferença não contam; nome composto vale se o mais curto estiver contido no mais longo. Financiado: total dos contratos do cliente × total de financeira de todas as vendas dele no dia. A marcação "Conferido" vale para todos.</p>`;
+      <p class="fx-mu" style="margin-top:8px">Os PDFs enviados são lidos por OCR (Google) a cada 10 minutos. "Tudo certo" = nota achada no Microvix com o mesmo valor, nomes e CPF iguais nos documentos, IMEI lido no aparelho e contrato presente quando a venda tem financeira. Nomes: maiúsculas, acentos e até 3 letras de diferença não contam; nome composto vale se o mais curto estiver contido no mais longo. Financiado: total dos contratos do cliente × total de financeira de todas as vendas dele no dia. Venda cancelada ou devolvida/estornada no Microvix (até 7 dias antes ou depois) conta como ok (o PDF pode existir sem a venda). A marcação "Conferido" vale para todos.</p>`;
 
     root.querySelector('#cd-per').addEventListener('change', (ev) => { st.per = ev.target.value; render(); });
     root.querySelector('#cd-loja').addEventListener('change', (ev) => { st.loja = ev.target.value; render(); });
