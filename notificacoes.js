@@ -1,19 +1,14 @@
 // Central de notificações (28/12/2026): sininho na barra do topo com todos os avisos do usuário.
-// - Os avisos grandes do topo (descontos, PayJoy, devoluções, caixa) ganham um "×": fecha só para este usuário e
-//   só nesta sessão (sessionStorage; vale até fechar o navegador ou sair). Não audita nada: o aviso continua no sininho.
-// - O sininho lista todos os avisos ativos (fechados ou não), com os mesmos botões e links, e o aviso de vencimento da senha.
+// v2 (28/12): os avisos não aparecem mais como faixa no topo; ficam só no sininho (decisão da diretoria).
+// - Os avisos (descontos, PayJoy, devoluções, caixa) continuam sendo montados pela sessao.js, mas ficam escondidos:
+//   o sininho lista todos, com os mesmos botões e links, mais o aviso de vencimento da senha.
 // Os avisos continuam sendo montados em sessao.js; aqui só se observa o que está na tela.
 import { diasRestantes, PRAZO_DIAS } from "./senha.js?v=1";
 
-const CHAVE = 'notifFechadas';
 const AVISA_SENHA = 10;   // dias antes de vencer
-const lerFechadas = () => { try { return new Set(JSON.parse(sessionStorage.getItem(CHAVE) || '[]')); } catch (e) { return new Set(); } };
-const gravarFechadas = (s) => { try { sessionStorage.setItem(CHAVE, JSON.stringify([...s])); } catch (e) { /* sem sessionStorage: fecha só nesta página */ } };
 
 const CSS = `
-.notif-fechada{display:none!important}
-.notif-x{margin-left:4px;border:0;background:transparent;color:inherit;font-size:20px;line-height:1;padding:0 6px;cursor:pointer;opacity:.7;border-radius:6px}
-.notif-x:hover{opacity:1;background:rgba(0,0,0,.08)}
+.notif-fechada,[id^="aviso-"][role="status"]{display:none!important}
 .notif-sino{position:relative;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg);border-radius:999px;width:34px;height:30px;display:inline-grid;place-items:center;cursor:pointer;padding:0}
 .notif-sino:hover{background:var(--color-bg)}
 .notif-sino svg{width:17px;height:17px}
@@ -37,7 +32,6 @@ const TITULO = { 'aviso-descontos': 'Descontos acima do limite', 'aviso-payjoy':
 export function iniciarNotificacoes(barra, usu, user) {
   if (iniciarNotificacoes.ok) return; iniciarNotificacoes.ok = true;
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
-  const fechadas = lerFechadas();
   const extras = [];   // avisos que só existem no sininho (ex.: senha)
   let repassando = false;   // clique repassado ao botão do aviso original: não fecha o painel
 
@@ -52,11 +46,7 @@ export function iniciarNotificacoes(barra, usu, user) {
 
   function prepararAviso(el) {
     if (el.dataset.notif) return; el.dataset.notif = '1';
-    const x = document.createElement('button'); x.type = 'button'; x.className = 'notif-x'; x.textContent = '×';
-    x.title = 'Tirar do topo nesta sessão (continua no sininho)'; x.setAttribute('aria-label', 'Fechar aviso');
-    x.onclick = () => { fechadas.add(el.id); gravarFechadas(fechadas); el.classList.add('notif-fechada'); desenhar(); };
-    el.append(x);
-    if (fechadas.has(el.id)) el.classList.add('notif-fechada');
+    el.classList.add('notif-fechada');   // só no sininho
     new MutationObserver(() => desenhar()).observe(el, { childList: true, subtree: true, characterData: true });
   }
 
@@ -66,18 +56,13 @@ export function iniciarNotificacoes(barra, usu, user) {
     const b = document.createElement('div'); b.innerHTML = `<b>${TITULO[el.id] || 'Aviso'}</b>`;
     const p = document.createElement('div'); p.textContent = (t ? t.textContent : el.textContent).replace(/^⚠\s*/, '');
     const acoes = document.createElement('div'); acoes.className = 'acoes';
-    [...el.querySelectorAll('a, button:not(.notif-x)')].forEach((orig) => {
+    [...el.querySelectorAll('a, button')].forEach((orig) => {
       const c = document.createElement(orig.tagName === 'A' ? 'a' : 'button');
       c.textContent = orig.textContent;
       if (orig.tagName === 'A') { c.href = orig.getAttribute('href'); c.onclick = (ev) => { fechar(); if (orig.onclick && orig.onclick() === false) ev.preventDefault(); }; }
       else { c.type = 'button'; c.className = 'btn'; c.onclick = () => { repassando = true; try { orig.click(); } finally { repassando = false; } }; }
       acoes.append(c);
     });
-    if (el.classList.contains('notif-fechada')) {
-      const v = document.createElement('button'); v.type = 'button'; v.className = 'link'; v.textContent = 'Mostrar no topo de novo';
-      v.onclick = () => { fechadas.delete(el.id); gravarFechadas(fechadas); el.classList.remove('notif-fechada'); desenhar(); };
-      acoes.append(v);
-    }
     it.append(b, p, acoes);
     return it;
   }

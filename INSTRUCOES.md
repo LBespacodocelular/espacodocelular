@@ -327,3 +327,6 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 ## v55 (28/12/2026) – Contatos dos gerentes
 - Cadastro de gerentes (faturamento/descontos_gerentes) preenchido com a planilha "Contatos dos gerentes" (27 lojas; nome = "Gerente <loja>"). Quero Celular SJB/Tijucas sem contato.
 - `gerentes-descontos.js` v4: quando o nome cadastrado começa com "Gerente", a mensagem abre com "Olá! Tudo bem?" (sem "Olá, Gerente!").
+
+## v56 (28/12/2026) – Avisos só no sininho
+- Os avisos (descontos, PayJoy, devoluções, caixa) não aparecem mais como faixa no topo: `notificacoes.js` v2 esconde os elementos `aviso-*` e o sininho lista todos (com os botões e links). Saiu o "×" e o "Mostrar no topo de novo".
