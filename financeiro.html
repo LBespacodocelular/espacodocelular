@@ -215,17 +215,6 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 .fx-seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--color-fg); padding: 7px 14px; cursor: pointer; }
 .fx-seg button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-panel); }
 .fx-mu { color: var(--color-fg-muted); font-size: 12px; }
-/* Conferência de documentos (conferencia-docs.js) */
-.cd-dia { margin-top: var(--cds-gap-md); }
-.cd-cab { all: unset; box-sizing: border-box; width: 100%; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; cursor: pointer; }
-.cd-cab::before { content: "▸"; margin-right: 6px; }
-.cd-cab[aria-expanded="true"]::before { content: "▾"; }
-.cd-cab > span:first-child { flex: 1; }
-.cd-selo { display: inline-block; border: 1px solid; border-radius: 999px; padding: 1px 8px; margin: 2px 0; font-size: 12px; }
-.cd-venda { margin-bottom: 6px; }
-.cd-btn { font: inherit; font-size: 12px; border: 1px solid var(--color-border-line); background: transparent; color: var(--color-fg); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
-.cd-ocr summary { cursor: pointer; color: var(--color-fg-muted); font-size: 12px; margin-top: 4px; }
-.cd-ocr pre { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 11px; background: var(--color-bg, transparent); border: 1px solid var(--color-border-line); padding: 8px; border-radius: 6px; }
 .fx-kpis .ec-kpi-value { font-size: 24px; overflow: visible; text-overflow: clip; }
 .fx-tab tr.fx-l { cursor: pointer; }
 .fx-tab tr.fx-l:hover td { background: color-mix(in srgb, var(--color-fg) 5%, transparent); }
@@ -379,7 +368,6 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
       <button type="button" role="tab" data-aba-btn="saldos">Saldos</button>
       <button type="button" role="tab" data-aba-btn="fluxo">Fluxo de caixa</button>
       <button type="button" role="tab" data-aba-btn="conciliacao">Conciliação</button>
-      <button type="button" role="tab" data-aba-btn="conferencia">Documentos</button>
       <button type="button" role="tab" data-aba-btn="caixa">Caixa</button>
       <button type="button" role="tab" data-aba-btn="devolucoes">Devoluções</button>
     </nav>
@@ -475,7 +463,6 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     <div class="rel-cards">
       <a href="#fluxo"><b>Fluxo de caixa</b><span>Saldo dia a dia, por semana ou por mês: entradas, saídas, realizado e projetado</span></a>
       <a href="#conciliacao"><b>Conciliação bancária</b><span>Extrato importado no Conciliador do Linx × faturas: conciliado, pendências com sugestão e recebíveis vencidos sem conciliação</span></a>
-      <a href="#conferencia"><b>Conferência de documentos</b><span>PDFs das lojas lidos automaticamente × Microvix: nota, valor, nome, CPF, IMEI, contrato da financeira e fechamento de caixa</span></a>
       <a href="#receber"><b>Contas a receber</b><span>Por financeira e adquirente, por empresa, recebido e em aberto</span></a>
       <a href="#pagar"><b>Contas a pagar</b><span>Pagamentos por categoria, centro de custo e empresa, com detalhamento</span></a>
       <a href="#saldos"><b>Saldos bancários</b><span>Saldo Santander por conta</span></a>
@@ -621,10 +608,6 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 
   <section class="db-aba" data-aba="conciliacao" role="tabpanel" hidden>
     <div id="cb-root"><div class="ec-card"><p class="ec-sub">Carregando conciliação…</p></div></div>
-  </section>
-
-  <section class="db-aba" data-aba="conferencia" role="tabpanel" hidden>
-    <div id="cd-root"><div class="ec-card"><p class="ec-sub">Carregando conferência de documentos…</p></div></div>
   </section>
 
   <section class="db-aba" data-aba="caixa" role="tabpanel" hidden>
@@ -1334,11 +1317,11 @@ window.dbAba = function (nome, rolar) {
   if (!abas.some((a) => a.dataset.aba === nome)) nome = 'geral';
   if (window.soLojas && !['caixa', 'devolucoes'].includes(nome)) nome = 'caixa';   // lojas restritas: só Caixa e Devoluções
   abas.forEach((a) => { a.hidden = a.dataset.aba !== nome; });
-  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes' || nome === 'fluxo' || nome === 'conciliacao' || nome === 'conferencia'; });
+  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes' || nome === 'fluxo' || nome === 'conciliacao'; });
   document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
   document.querySelectorAll('[data-abas]').forEach((f) => { f.hidden = !f.dataset.abas.split(' ').includes(nome); });
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
-  const NOMES = { fluxo: 'Fluxo de caixa', conciliacao: 'Conciliação bancária', conferencia: 'Conferência de documentos', receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar' };
+  const NOMES = { fluxo: 'Fluxo de caixa', conciliacao: 'Conciliação bancária', receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar' };
   const tr = document.getElementById('trilha');
   if (tr && window.soLojas) tr.innerHTML = '<b>' + NOMES[nome] + '</b> · só as suas lojas';
   else if (tr) tr.innerHTML = nome === 'geral' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : '<a href="#geral">← Painel</a> · <b>' + NOMES[nome] + '</b>';
@@ -1354,6 +1337,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=42"></script>
+<script type="module" src="financeiro.js?v=43"></script>
 </body>
 </html>

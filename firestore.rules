@@ -114,8 +114,7 @@ service cloud.firestore {
     match /faturamento/payjoy/auditoria/{mes} {
       allow read: if ve('faturamento');
       allow write: if ve('faturamento') && request.resource.data.keys().hasOnly(['v']);
-    }
-    // PayJoy Netplace (22/12): quem tem a permissão "PayJoy Netplace" lê só as vendas PayJoy e os nomes (lojas, vendedores, produtos).
+    }    // PayJoy Netplace (22/12): quem tem a permissão "PayJoy Netplace" lê só as vendas PayJoy e os nomes (lojas, vendedores, produtos).
     match /faturamento/payjoy/meses/{mes} {
       allow read: if ve('netplace');
     }
@@ -127,7 +126,6 @@ service cloud.firestore {
       allow read: if ve('faturamento');
       allow write: if ve('faturamento') && request.resource.data.keys().hasOnly(['json', 'em']);
     }
-
     // Devoluções (18/12): quem vê o Financeiro marca "faturas excluídas" (vale para todos). Só o mapa "v".
     match /relatorio/devolucoes/baixas/{mes} {
       allow read: if ve('financeiro');
@@ -138,6 +136,33 @@ service cloud.firestore {
     match /relatorio/caixa_auditoria/meses/{mes} {
       allow read: if ve('financeiro');
       allow write: if ve('financeiro') && request.resource.data.keys().hasOnly(['v']);
+    }
+    // ===== Conferência de documentos (28/12): página conferencia.html, permissão "conferencia" =====
+    // PDFs lidos (gravados pelo script da conferência) e a marcação "Conferido" de cada PDF (vale para todos; só o mapa "v").
+    match /relatorio/conferencia/dias/{id} {
+      allow read: if ve('conferencia');
+    }
+    match /relatorio/conferencia_marcas/meses/{mes} {
+      allow read: if ve('conferencia');
+      allow write: if ve('conferencia') && request.resource.data.keys().hasOnly(['v']);
+    }
+    // Importar PDFs: fila de leitura (OCR). Reenvio só de arquivo com erro.
+    match /relatorio/conferencia_fila/arquivos/{id} {
+      allow read: if ve('conferencia');
+      allow create: if ve('conferencia') && request.resource.data.status == 'fila' && request.resource.data.keys().hasOnly(['nome', 'caminho', 'tamanho', 'partes', 'loja', 'dia', 'por', 'em', 'status', 'tentativas', 'erro']);
+      allow update: if ve('conferencia') && resource.data.status == 'erro' && request.resource.data.status == 'fila'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'caminho', 'tamanho', 'partes', 'loja', 'dia', 'por', 'em', 'status', 'tentativas', 'erro']);
+    }
+    match /relatorio/conferencia_fila/arquivos/{id}/partes/{n} {
+      allow read: if ve('conferencia');
+      allow create, update: if ve('conferencia') && request.resource.data.keys().hasOnly(['b']);
+    }
+    // Para cruzar: vendas do dia e cadastro de produtos (Microvix), nomes das empresas e fechamentos de caixa (portal 25227).
+    match /faturamento/microvix/dias/{id} {
+      allow read: if ve('conferencia') && (id.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') || id == '_produtos');
+    }
+    match /relatorio/microvix/dias/{id} {
+      allow read: if ve('conferencia') && (id == '_cad' || id.matches('caixa_25227_[0-9]+'));
     }
     // Estoque: só os documentos de estoque e os cadastros que a página usa.
     match /faturamento/microvix/dias/{id} {

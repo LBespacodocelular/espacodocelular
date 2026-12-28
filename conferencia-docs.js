@@ -1,4 +1,4 @@
-// Financeiro › Conferência de documentos (28/12/2026): os PDFs escaneados das lojas (pasta LOJAS/loja/mês/dia/CONTRATOS)
+// Conferência › Documentos (28/12/2026; página própria conferencia.html desde a v58): os PDFs escaneados das lojas (pasta LOJAS/loja/mês/dia/CONTRATOS)
 // lidos por OCR pelo script "Painel Espaço do Celular - Conferência" × o que está no Microvix.
 // Dados:
 //   relatorio/conferencia/dias/{AAAA-MM-DD}_{empresa}  { json: { dia, loja, arquivos: { id: { nome, caminho, paginas, lidoEm, campos, texto } } } }
@@ -132,7 +132,8 @@ export async function iniciarConferenciaDocs(ses) {
     try { snaps = await getDocs(query(collection(db, 'relatorio', 'conferencia', 'dias'), where(documentId(), '>=', ini), where(documentId(), '<=', fim + '_~'))); }
     catch (e) { console.error(e); root.innerHTML = '<div class="ec-card"><p class="ec-sub">Não foi possível ler os documentos (relatorio/conferencia/dias). Confira a permissão do Financeiro.</p></div>'; return; }
     await lerMarcas(ini, fim);
-    const cds = []; snaps.forEach((s) => { const j = s.data().json; if (j) cds.push(typeof j === 'string' ? JSON.parse(j) : j); });
+    const ok = (window.lojasDoUsuario && window.lojasDoUsuario.ok) || (() => true);   // lojas restritas do usuário
+    const cds = []; snaps.forEach((s) => { const j = s.data().json; const c = j ? (typeof j === 'string' ? JSON.parse(j) : j) : null; if (c && ok(c.loja)) cds.push(c); });
     const lojasOp = [...new Set(cds.map((c) => String(c.loja)))].sort((a, b) => nomeLoja(a).localeCompare(nomeLoja(b)));
     const sel = cds.filter((c) => !st.loja || String(c.loja) === st.loja).sort((a, b) => b.dia.localeCompare(a.dia) || nomeLoja(a.loja).localeCompare(nomeLoja(b.loja)));
     const res = await Promise.all(sel.map(async (cd) => { const [mv, cx] = await Promise.all([diaMv(cd.dia), caixaLoja(cd.loja)]); return { cd, r: conferir(cd, mv, cx), semMv: mv === undefined }; }));
@@ -189,7 +190,7 @@ export async function iniciarConferenciaDocs(ses) {
         ${card('Venda a prazo sem documento', semDocN.toLocaleString('pt-BR'), 'financeira no Microvix e nenhum PDF lido com a nota', semDocN ? 'var(--color-bad)' : '')}
         ${card('Conferidos', `${conf.length}/${todos.length}`, 'marcados por quem confere', todos.length && conf.length === todos.length ? 'var(--color-ok)' : '')}
       </div>
-      ${blocos || `<div class="ec-card"><p class="ec-sub">${cds.length ? 'Nenhum documento neste filtro.' : 'Nenhum documento lido neste período. A leitura automática dos PDFs começa quando a pasta LOJAS do OneDrive estiver ligada ao script de conferência (aguardando o TI). Por enquanto há só os arquivos de teste.'}</p></div>`}
+      ${blocos || `<div class="ec-card"><p class="ec-sub">${cds.length ? 'Nenhum documento neste filtro.' : 'Nenhum documento lido neste período. A leitura automática dos PDFs começa quando a pasta LOJAS do OneDrive estiver ligada ao script de conferência (aguardando o TI). Enquanto isso, envie os PDFs pela aba <a href="#importar">Importar PDFs</a>.'}</p></div>`}
       <p class="fx-mu" style="margin-top:8px">Os PDFs são lidos por OCR (Google) a cada 30 minutos. "Tudo certo" = nota achada no Microvix com o mesmo valor, nomes e CPF iguais nos documentos, IMEI lido no aparelho e contrato presente quando a venda tem financeira. A marcação "Conferido" vale para todos.</p>`;
 
     root.querySelector('#cd-per').addEventListener('change', (ev) => { st.per = ev.target.value; render(); });
@@ -203,4 +204,5 @@ export async function iniciarConferenciaDocs(ses) {
     root.querySelectorAll('[data-cdm]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; await marcar(b.dataset.cdm, b.dataset.ok === '1'); render(); }));
   }
   render();
+  return render;
 }

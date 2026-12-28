@@ -1,6 +1,6 @@
 // Página de administração: aprovação de cadastros, perfis e criação de usuários.
 import { exigir, db, auth } from "./sessao.js?v=30";
-import { AREAS, PERFIS, PERFIL_PADRAO, acessoDe, resumoAcesso } from "./perfis.js?v=11";
+import { AREAS, PERFIS, PERFIL_PADRAO, acessoDe, resumoAcesso } from "./perfis.js?v=12";
 import { firebaseConfig } from "./firebase-config.js?v=5";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {
@@ -209,7 +209,7 @@ function editorPermissoes(u, fechar) {
         return el('td', { className: 'c' }, r);
       };
       tb.append(el('tr', {}, el('td', { textContent: a.nome }), radio(''), radio('ver'), radio('editar'),
-        el('td', { className: 'perm-ajuda', textContent: a.soLeitura ? 'Só leitura (vem do Microvix)' : (a.editar || '') })));
+        el('td', { className: 'perm-ajuda', textContent: a.soLeitura ? (a.ajuda || 'Só leitura (vem do Microvix)') : (a.editar || '') })));
     });
     grade.append(tb);
     // Lojas liberadas: valem para todas as telas (Financeiro, Faturamento, Metas e Estoque)

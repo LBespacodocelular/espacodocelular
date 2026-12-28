@@ -8,7 +8,7 @@ import {
   getFirestore, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { lerSessao, montarBarra, contarPendentes } from "./sessao.js?v=30";
-import { AREAS } from "./perfis.js?v=11";
+import { AREAS } from "./perfis.js?v=12";
 import { lerMeta as lerMetaArea } from "./dados.js?v=5";
 import { faltas, conferirNoLogin, precisaTrocar, trocarSenha, diasRestantes, PRAZO_DIAS, HISTORICO, LISTA_ESPECIAIS } from "./senha.js?v=1";
 
@@ -257,6 +257,7 @@ async function lerMeta(area) {
   if (area === 'faturamento' || area === 'metas') return 'Atualizado automaticamente do Microvix, de hora em hora.';
   if (area === 'estoque') return 'Atualizado automaticamente do Microvix, toda noite.';
   if (area === 'netplace') return 'Atualizado automaticamente do Microvix, de hora em hora.';
+  if (area === 'conferencia') return 'PDFs lidos automaticamente a cada 10 minutos.';
   try {
     const m = await lerMetaArea(db, area);
     if (!m) return 'Ainda sem dados publicados.';

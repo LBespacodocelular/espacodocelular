@@ -14,7 +14,9 @@ export const AREAS = {
     editar: 'Metas das lojas e dos vendedores (com lojas restritas: só os vendedores das lojas marcadas)' },
   estoque: { nome: 'Estoque', pagina: 'estoque.html', descricao: 'Estoque × venda por loja, giro e cobertura, D1 e CF, balanço',
     editar: 'Estoque ideal por loja (planejamento de reposição e compra)' },
-  netplace: { nome: 'PayJoy Netplace', pagina: 'netplace.html', descricao: 'Vendas PayJoy para pagamento: cliente, celular, loja e hora da compra', soLeitura: true }
+  netplace: { nome: 'PayJoy Netplace', pagina: 'netplace.html', descricao: 'Vendas PayJoy para pagamento: cliente, celular, loja e hora da compra', soLeitura: true },
+  // Conferência (28/12): quem tem acesso vê os documentos, envia PDFs e marca "Conferido" (um nível só).
+  conferencia: { nome: 'Conferência', pagina: 'conferencia.html', descricao: 'PDFs das lojas (contratos e vendas) lidos automaticamente × Microvix e fechamento de caixa', soLeitura: true, ajuda: 'Ver os documentos, enviar PDFs e marcar como conferido' }
 };
 
 // Modelos prontos: o administrador escolhe um e ajusta tela por tela, se quiser.
