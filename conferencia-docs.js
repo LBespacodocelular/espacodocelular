@@ -63,7 +63,8 @@ const consumidorFinal = (v) => !v.cpf || /CONSUMIDOR|NAO IDENTIFICADO|NAO INFORM
 export async function iniciarConferenciaDocs(ses) {
   const root = document.getElementById('cd-root'); if (!root) return;
   const email = (auth && auth.currentUser && auth.currentUser.email) || (ses && ses.user && ses.user.email) || '';
-  const st = { per: 'mes', ini: '', fim: '', loja: '', sit: 'todas', abertos: new Set() };
+  const st = { per: 'mes', ini: '', fim: '', loja: '', sit: 'todas', abertos: new Set(), lojas: new Set() };
+  const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const cad = (await talvez(lerJson(doc(db, 'relatorio', 'microvix', 'dias', '_cad')))) || { emp: {} };
   const prods = ((await talvez(lerJson(doc(db, 'faturamento', 'microvix', 'dias', '_produtos')))) || {}).p || {};
   const nomeLoja = (e) => String((cad.emp || {})[PORTAL + '|' + e] || ('Loja ' + e)).replace(/^ESPA[ÇC]O DO CELULAR\s+/i, '').replace(/\s+(SC|RS|PR)$/i, '');
@@ -214,7 +215,7 @@ export async function iniciarConferenciaDocs(ses) {
     const cor = { ruim: 'var(--color-bad)', aviso: 'var(--color-warn)', info: 'var(--color-fg-muted)' };
     const selo = (t) => `<span class="cd-selo" style="border-color:${cor[t[0]]};color:${cor[t[0]]}">${esc(t[1])}</span>`;
 
-    const blocos = res.map(({ cd, r, semMv }) => {
+    const blocoDia = ({ cd, r, semMv }) => {
       const arqs = r.arquivos.filter(passa); if (!arqs.length && st.sit !== 'todas') return '';
       const cx = r.caixa, k = cd.dia + '_' + cd.loja, aberto = st.abertos.has(k);
       const nDiv = r.arquivos.filter((a) => a.alertas.some((t) => t[0] === 'ruim')).length;
@@ -242,12 +243,27 @@ export async function iniciarConferenciaDocs(ses) {
         <div class="ec-tablewrap" style="min-height:0;max-height:none;margin-top:0"><table class="ec-table"><thead><tr><th>Cliente</th><th>Notas no Microvix</th><th>Financeira no Microvix</th><th class="ec-num">Microvix</th><th class="ec-num">Contratos</th><th>Situação</th></tr></thead><tbody>
         ${r.financiamentos.map((f) => `<tr><td>${esc(f.nome)}</td><td>${esc(f.notas.join(', ') || '—')}</td><td>${esc(f.planos || '—')}</td><td class="ec-num">${brl(f.mvFin)}</td><td class="ec-num">${f.contratos ? brl(f.contrato) + (f.contratos > 1 ? ` (${f.contratos})` : '') : '—'}</td><td>${f.alertas.length ? f.alertas.map(selo).join(' ') : '<span style="color:var(--color-ok);font-weight:600">ok</span>'}</td></tr>`).join('')}
         </tbody></table></div>` : '';
-      return `<div class="ec-card cd-dia"><button type="button" class="cd-cab" data-cdk="${k}" aria-expanded="${aberto}"><span><b>${dataBR(cd.dia)} · ${esc(nomeLoja(cd.loja))}</b> — ${r.arquivos.length} arquivo(s)</span>
+      return `<div class="cd-dia"><button type="button" class="cd-cab" data-cdk="${k}" aria-expanded="${aberto}"><span><b>${dataBR(cd.dia)}</b> <span class="fx-mu">${SEMANA[new Date(cd.dia + 'T12:00:00Z').getUTCDay()]}</span> — ${r.arquivos.length} arquivo(s)</span>
           <span>${nDiv ? `<b style="color:var(--color-bad)">${nDiv} com divergência</b>` : '<b style="color:var(--color-ok)">sem divergência</b>'}${r.semDoc.length ? ` · <b style="color:var(--color-bad)">${r.semDoc.length} sem documento</b>` : ''} · ${r.arquivos.filter((a) => a.marc).length}/${r.arquivos.length} conferidos</span></button>
         <div ${aberto ? '' : 'hidden'}>
           <p class="ec-sub" style="margin:8px 0">${linhaCx}${semMv ? '<br><span class="fx-mu">Sem permissão para ler as vendas do Microvix (falta a regra do Firestore).</span>' : ''}</p>${semDoc}${fins}
           <div class="ec-tablewrap" style="min-height:0;max-height:none"><table class="ec-table"><thead><tr><th>Arquivo</th><th>O que foi lido</th><th>Conferência</th><th></th></tr></thead><tbody>${linhasArq || '<tr><td colspan="4" class="fx-mu">Nenhum arquivo neste filtro.</td></tr>'}</tbody></table></div>
         </div></div>`;
+    };
+    // Como nas pastas: uma linha por loja; ao abrir a loja, os dias (mais recentes primeiro); ao abrir o dia, os arquivos.
+    const porLoja = {};
+    res.forEach((x) => { const e = String(x.cd.loja); (porLoja[e] = porLoja[e] || []).push(x); });
+    const nDivDe = (x) => x.r.arquivos.filter((a) => a.alertas.some((t) => t[0] === 'ruim')).length;
+    const blocos = Object.keys(porLoja).sort((a, b) => nomeLoja(a).localeCompare(nomeLoja(b), 'pt-BR')).map((e) => {
+      const dias = porLoja[e].filter((x) => st.sit === 'todas' || x.r.arquivos.some(passa));
+      if (!dias.length) return '';
+      const arqs = dias.reduce((s, x) => s + x.r.arquivos.length, 0), div = dias.reduce((s, x) => s + nDivDe(x), 0);
+      const sem = dias.reduce((s, x) => s + x.r.semDoc.length, 0), conf = dias.reduce((s, x) => s + x.r.arquivos.filter((a) => a.marc).length, 0);
+      const aberta = st.lojas.has(e) || Object.keys(porLoja).length === 1;
+      return `<div class="ec-card cd-loja"><button type="button" class="cd-cab cd-cab-loja" data-cdl="${e}" aria-expanded="${aberta}">
+          <span><b>${esc(nomeLoja(e))}</b> <span class="fx-mu">· ${dias.length} dia(s) · ${arqs} arquivo(s)</span></span>
+          <span>${div ? `<b style="color:var(--color-bad)">${div} com divergência</b>` : '<b style="color:var(--color-ok)">sem divergência</b>'}${sem ? ` · <b style="color:var(--color-bad)">${sem} sem documento</b>` : ''} · ${conf}/${arqs} conferidos</span></button>
+        <div class="cd-dias" ${aberta ? '' : 'hidden'}>${dias.sort((a, b) => b.cd.dia.localeCompare(a.cd.dia)).map(blocoDia).join('')}</div></div>`;
     }).join('');
 
     root.innerHTML = `
@@ -259,18 +275,22 @@ export async function iniciarConferenciaDocs(ses) {
         <span class="fx-mu" style="align-self:center">${dataBR(ini)} a ${dataBR(fim)}</span>
       </div></div>
       <div class="ec-kpis fx-kpis" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
-        ${card('Arquivos lidos', todos.length.toLocaleString('pt-BR'), `${pags.toLocaleString('pt-BR')} páginas · ${res.length} loja-dia`)}
+        ${card('Arquivos lidos', todos.length.toLocaleString('pt-BR'), `${Object.keys(porLoja).length} loja(s) · ${res.length} dia(s) de loja`)}
         ${card('Com divergência', div.length.toLocaleString('pt-BR'), 'valor, nota, nome, CPF ou contrato', div.length ? 'var(--color-bad)' : '')}
         ${card('Venda a prazo sem documento', semDocN.toLocaleString('pt-BR'), 'financeira no Microvix e nenhum PDF lido com a nota', semDocN ? 'var(--color-bad)' : '')}
         ${card('Conferidos', `${conf.length}/${todos.length}`, 'marcados por quem confere', todos.length && conf.length === todos.length ? 'var(--color-ok)' : '')}
       </div>
       ${blocos || `<div class="ec-card"><p class="ec-sub">${cds.length ? 'Nenhum documento neste filtro.' : 'Nenhum documento lido neste período. A leitura automática dos PDFs começa quando a pasta LOJAS do OneDrive estiver ligada ao script de conferência (aguardando o TI). Enquanto isso, envie os PDFs pela aba <a href="#importar">Importar PDFs</a>.'}</p></div>`}
-      <p class="fx-mu" style="margin-top:8px">Os PDFs são lidos por OCR (Google) a cada 30 minutos. "Tudo certo" = nota achada no Microvix com o mesmo valor, nomes e CPF iguais nos documentos, IMEI lido no aparelho e contrato presente quando a venda tem financeira. Nomes: maiúsculas, acentos e até 3 letras de diferença não contam; nome composto vale se o mais curto estiver contido no mais longo. Financiado: total dos contratos do cliente × total de financeira de todas as vendas dele no dia. A marcação "Conferido" vale para todos.</p>`;
+      <p class="fx-mu" style="margin-top:8px">Os PDFs enviados são lidos por OCR (Google) a cada 10 minutos. "Tudo certo" = nota achada no Microvix com o mesmo valor, nomes e CPF iguais nos documentos, IMEI lido no aparelho e contrato presente quando a venda tem financeira. Nomes: maiúsculas, acentos e até 3 letras de diferença não contam; nome composto vale se o mais curto estiver contido no mais longo. Financiado: total dos contratos do cliente × total de financeira de todas as vendas dele no dia. A marcação "Conferido" vale para todos.</p>`;
 
     root.querySelector('#cd-per').addEventListener('change', (ev) => { st.per = ev.target.value; render(); });
     root.querySelector('#cd-loja').addEventListener('change', (ev) => { st.loja = ev.target.value; render(); });
     ['ini', 'fim'].forEach((n) => { const i = root.querySelector('#cd-' + n); if (i) i.addEventListener('change', (ev) => { st[n] = ev.target.value; render(); }); });
     root.querySelectorAll('[data-cds]').forEach((b) => b.addEventListener('click', () => { st.sit = b.dataset.cds; render(); }));
+    root.querySelectorAll('[data-cdl]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.cdl, div = b.nextElementSibling, abre = div.hidden; div.hidden = !abre; b.setAttribute('aria-expanded', String(abre));
+      if (abre) st.lojas.add(k); else st.lojas.delete(k);
+    }));
     root.querySelectorAll('[data-cdk]').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.cdk, div = b.nextElementSibling, abre = div.hidden; div.hidden = !abre; b.setAttribute('aria-expanded', String(abre));
       if (abre) st.abertos.add(k); else st.abertos.delete(k);
