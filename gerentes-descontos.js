@@ -46,7 +46,7 @@ async function lerEstado(dia, emps) {
 }
 
 function mensagem(g, loja, dia, itens, link) {
-  const ola = g && g.nome ? `Olá, ${g.nome.split(' ')[0]}! Tudo bem?` : 'Olá! Tudo bem?';
+  const ola = g && g.nome && !/^gerente\b/i.test(g.nome) ? `Olá, ${g.nome.split(' ')[0]}! Tudo bem?` : 'Olá! Tudo bem?';   // cadastro só com "Gerente Loja" (28/12): sem nome na saudação
   const n = itens.length;
   const linhas = itens.map((i, k) => `${k + 1}) Nota ${i.nota}${i.hora ? ' · ' + i.hora : ''} · Vendedor: ${i.vendedor || '—'}\n` +
     `Produto: ${i.produto}\nTabela ${brl(i.tabela)} · Vendido ${brl(i.vendido)} · Desconto ${brl(i.desconto)} (${String(i.pct).replace('.', ',')}%)` +

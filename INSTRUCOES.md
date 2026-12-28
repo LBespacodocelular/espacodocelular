@@ -323,3 +323,7 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - Cada aviso grande do topo ganhou um **×**: tira do topo só para aquele usuário e só na sessão (`sessionStorage` `notifFechadas`, some ao fechar o navegador ou sair). Não audita nada; o aviso continua no sininho, com "Mostrar no topo de novo".
 - Aviso novo: monte o elemento como os outros (`id="aviso-..."`, `role="status"`, texto num `<span>`, links/botões dentro) e ponha título/cor em `TITULO`/`COR` de `notificacoes.js`.
 - `sessao.js` mudou sem trocar o `?v=30` (o GitHub Pages guarda em cache por 10 minutos; trocar o número exigiria trocar em todos os 16 arquivos que importam).
+
+## v55 (28/12/2026) – Contatos dos gerentes
+- Cadastro de gerentes (faturamento/descontos_gerentes) preenchido com a planilha "Contatos dos gerentes" (27 lojas; nome = "Gerente <loja>"). Quero Celular SJB/Tijucas sem contato.
+- `gerentes-descontos.js` v4: quando o nome cadastrado começa com "Gerente", a mensagem abre com "Olá! Tudo bem?" (sem "Olá, Gerente!").
