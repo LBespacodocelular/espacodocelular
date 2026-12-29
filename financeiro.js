@@ -1,7 +1,7 @@
 // Página Financeiro: confere o acesso e junta os dados do caixa.
 //   - Contas pagas e a receber: coletor automático do Microvix (relatorio/microvix) + complemento por CSV (relatorio/complemento).
 //   - Saldos bancários: histórico por dia (relatorio/saldos/meses/...) + o último saldo publicado (relatorio/atual), se ainda não estiver no histórico.
-import { exigir, db } from "./sessao.js?v=30";
+import { exigir, db } from "./sessao.js?v=31";
 import { lerRelatorio, lerSaldosHistorico } from "./dados.js?v=6";
 
 const s = await exigir('ver:financeiro', 'financeiro');
@@ -42,10 +42,10 @@ try {
     window.dash.carregar(dados);
     rodape(mv, comp, dias);
   }
-  if (!SO_LOJAS) import('./conciliacao.js?v=2').then((m) => m.iniciarConciliacao()).catch((e) => console.error(e));
-  if (!SO_LOJAS) import('./fluxo.js?v=2').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
-  import('./caixa.js?v=22').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
-  import('./devolucoes.js?v=9').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
+  if (!SO_LOJAS) import('./conciliacao.js?v=3').then((m) => m.iniciarConciliacao()).catch((e) => console.error(e));
+  if (!SO_LOJAS) import('./fluxo.js?v=3').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
+  import('./caixa.js?v=23').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
+  import('./devolucoes.js?v=10').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
 } catch (e) {
   console.error(e);
   aviso('Não foi possível carregar os dados: ' + (e.code === 'permission-denied' ? 'sem permissão para esta área.' : (e.message || e)));

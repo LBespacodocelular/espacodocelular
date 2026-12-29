@@ -4,9 +4,9 @@
 // do cliente, para a venda contar uma vez só. A conferência das notas (situação, erros, auditoria) NÃO aparece aqui.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} (coletor payjoyColetar: h = hora do lançamento, tel = celular do cadastro do cliente)
 // e os cadastros _lojas, _vendedores, _produtos (faturamento/microvix/dias). Lojas restritas do usuário valem aqui também.
-import { exigir, db } from "./sessao.js?v=30";
+import { exigir, db } from "./sessao.js?v=31";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { cruzar, JANELA, INICIO } from "./payjoy-cruzar.js?v=10";
+import { cruzar, JANELA, INICIO } from "./payjoy-cruzar.js?v=11";
 
 await exigir('ver:netplace|faturamento', 'netplace');
 document.body.classList.add('mostra-pagina');
@@ -47,7 +47,9 @@ const foneObs = (obs) => { const m = String(obs || '').match(/(?:TELEFONE|FONE|C
 
 async function lerJson(...caminho) { const s = await getDoc(doc(db, ...caminho)); return s.exists() ? JSON.parse(s.data().json) : null; }
 const cacheMes = {};
-const mes = (m) => (cacheMes[m] = cacheMes[m] || lerJson('faturamento', 'payjoy', 'meses', m).catch(() => null));
+// 29/12: o mês fica em 4 documentos ({AAAA-MM}, -2, -3, -4), porque um só passou do limite de 1 MB do Firestore
+const juntarPartes = (ps) => { const ok = ps.filter(Boolean); return ok.length ? { v: Object.assign({}, ...ok.map((p) => p.v || {})), gerado: ok.map((p) => p.gerado || '').sort().pop() } : null; };
+const mes = (m) => (cacheMes[m] = cacheMes[m] || Promise.all(['', '-2', '-3', '-4'].map((p) => lerJson('faturamento', 'payjoy', 'meses', m + p).catch(() => null))).then(juntarPartes));
 const [P, V, L] = await Promise.all(['_produtos', '_vendedores', '_lojas'].map((id) => lerJson('faturamento', 'microvix', 'dias', id).catch(() => null)));
 const cad = { p: (P && P.p) || {}, v: (V && V.v) || {}, l: (L && L.l) || {} };
 const LOK = (e) => !window.lojasDoUsuario || window.lojasDoUsuario.ok(e);
@@ -68,10 +70,10 @@ let vis = [], rotulo = '';
 async function render() {
   const [ini, fim] = periodo(), f = $('f-loja').value;
   $('np-aviso').hidden = false; $('np-aviso').textContent = 'Carregando…';
-  const meses = new Set(); for (let d = ext(ini, -JANELA); d <= ext(fim, JANELA); d = ext(d, 1)) meses.add(d.slice(0, 7));
+  const meses = new Set(); for (let d = ext(ini, -3 * JANELA); d <= ext(fim, JANELA); d = ext(d, 1)) meses.add(d.slice(0, 7));
   const docs = await Promise.all([...meses].map(mes));
   const regs = []; docs.forEach((d) => { if (d && d.v) Object.values(d.v).forEach((r) => { if (LOK(r.e)) regs.push(r); }); });
-  const linhas = cruzar(regs.filter((r) => r.d >= ext(ini, -JANELA) && r.d <= ext(fim, JANELA))).filter((l) => l.d >= ini && l.d <= fim && noFiltro(l.e, f));
+  const linhas = cruzar(regs.filter((r) => r.d >= ext(ini, -3 * JANELA) && r.d <= ext(fim, JANELA))).filter((l) => l.d >= ini && l.d <= fim && noFiltro(l.e, f));
   const vendN = (r) => r ? (cad.v[r.e + '|' + r.vend] || cad.v[r.vend] || r.vend || '') : '';
   const prodN = (r) => r ? (r.prod || []).map((p) => (cad.p[p[0]] ? cad.p[p[0]][0] : p[0]) + (p[1] > 1 ? ' ×' + p[1] : '')).join(', ') : '';
   vis = linhas.map((l) => {

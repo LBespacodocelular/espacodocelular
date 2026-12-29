@@ -380,3 +380,18 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
   - **Projeção por indicador**: coluna "Proj. %" em Aparelhos, Acessórios e Serviços (lojas, vendedores e total) e, no cartão "Projeção do mês", Ap/Ac/Sv além do total. Mesma conta da projeção geral (realizado até ontem + média/dia × dias de venda restantes), por indicador.
   - **Editar metas das lojas** respeita o filtro do topo: com uma loja (ou regional) escolhida edita só ela(s); com "Todas as lojas" edita todas.
   - **Loja congelada** à esquerda nas tabelas (`metas.html`: primeira coluna `position: sticky`).
+
+## v67 (29/12/2026) – PayJoy: mês em 4 documentos, vale de NFC-e, cancelamentos
+- **Causa do relatório incompleto**: o documento `faturamento/payjoy/meses/2026-12` passou de 1 MB (limite do Firestore) e, desde 27/12, a coleta de hora em hora não conseguia gravar (nada de 28 e 29/12 entrava, nem as correções feitas no Microvix).
+- **Coletor**: o mês agora fica em 4 documentos — `{AAAA-MM}` (dias 1–8), `-2` (9–16), `-3` (17–24), `-4` (25 em diante); `pjDocId_(dia)` escolhe a parte e `pjLerMes_(m)` junta. O campo `cfop` deixou de ser gravado (o site não usava). Dezembro já foi dividido (`pjDividirMes`).
+- **Site** (`payjoy.js` v22, `netplace.js` v4, `sessao.js` v31): leem as 4 partes e juntam. Como `sessao.js` mudou de versão, todos os arquivos que a importam foram para `?v=31` e tiveram o próprio `?v=` aumentado nos HTML.
+- **Regras** (`payjoy-cruzar.js` v11):
+  - Venda do cliente em **NFC-e** com a NF-e da PayJoy: situação nova **"OK · cliente em NFC-e (gerar vale)"** (laranja), não entra no aviso do topo. NFC-e de cliente no plano PayJoy sem NF-e da PayJoy continua como erro.
+  - Comparação de valores tolera até R$ 0,05 (ex.: 1.700,01 × 1.700,00).
+  - NF-e que cita a D1 de origem ("Documento origem 2874 D1") e essa D1 está **no nome da PayJoy**: vira uma linha só, "Venda interna no nome da PayJoy", com a observação de que a NF-e está certa (antes saía também "Falta a venda interna").
+  - D1 citada como origem **cancelada ou devolvida** (ex.: D1 no nome da PayJoy cancelada e refeita no nome do cliente com outro número): a NF-e casa pelo valor com a D1 refeita, contando a janela também da data da D1 cancelada; sem par, a mensagem diz que a D1 citada está cancelada.
+  - O texto padrão de garantia da Quality ("A garantia do produto é mediante a apresentação da Nota Fiscal") não conta mais como nome de cliente; NF-e só com ele é tratada como sem nome (par pelo valor).
+- **Nota reemitida** (29/12): NF-e que substitui uma nota PayJoy devolvida ou cancelada (mesma loja, mesmo valor, emitida antes) usa também a data da nota substituída para a janela de 7 dias, e casa com a D1 original mesmo se a correção saiu depois de 7 dias. Por isso o site lê 21 dias para trás (payjoy.js, sessao.js, netplace.js).
+- **Devoluções emitidas pela PayJoy** (operação DS, cliente PayJoy): o coletor grava como `dvl` e liga direto à nota PayJoy de origem (citada na devolução; senão NFC-e/D1 errada mais recente, mesmo valor, emitida antes da devolução), sem esperar o relatório de devoluções.
+- **Devoluções**: nota PayJoy devolvida por inteiro (NF-e de devolução, ≥ 90% do valor; ligação pelo relatório de devoluções) passa a contar como cancelada (`pjMarcarDevolvidas_`, a cada coleta). Devolução parcial (troca de item) não desfaz a venda.
+- **Cancelamentos**: o coletor marca `canc` nas vendas PayJoy canceladas depois (itens cancelados/excluídos dos dias do faturamento, últimos 8 dias, a cada coleta; dezembro inteiro já remarcado).

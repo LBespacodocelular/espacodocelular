@@ -1,11 +1,11 @@
 // Faturamento › PayJoy: confere se cada venda PayJoy tem as duas notas.
 //   - NF-e (modelo 55) em nome da PayJoy, com o nome do cliente nas informações complementares da DANFE;
 //   - venda interna em nome do próprio cliente.
-// Dados: faturamento/payjoy/meses/{AAAA-MM} = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
+// Dados: faturamento/payjoy/meses/{AAAA-MM}[-2|-3|-4] = { v: { "emp|ident": { e, d, id, doc, s, mod, pj, cli, obs, v, pl, vend, prod, canc, chave } } },
 // gravados pelo coletor (payjoyColetar, de hora em hora, relendo os últimos 4 dias).
-import { db } from "./sessao.js?v=30";
+import { db } from "./sessao.js?v=31";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=10";
+import { cruzar, SIT, JANELA, INICIO } from "./payjoy-cruzar.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -16,7 +16,9 @@ const nomeLoja = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s+/i, ''
 
 const cacheMes = {}; let cad = null;
 async function lerJson(...caminho) { const s = await getDoc(doc(db, ...caminho)); return s.exists() ? JSON.parse(s.data().json) : null; }
-async function mes(m) { if (!(m in cacheMes)) cacheMes[m] = lerJson('faturamento', 'payjoy', 'meses', m).catch(() => null); return cacheMes[m]; }
+// 29/12: o mês fica em 4 documentos ({AAAA-MM}, -2, -3, -4: dias 1–8, 9–16, 17–24, 25+), porque um só passou do limite de 1 MB do Firestore
+const juntarPartes = (ps) => { const ok = ps.filter(Boolean); return ok.length ? { v: Object.assign({}, ...ok.map((p) => p.v || {})), gerado: ok.map((p) => p.gerado || '').sort().pop() } : null; };
+async function mes(m) { if (!(m in cacheMes)) cacheMes[m] = Promise.all(['', '-2', '-3', '-4'].map((p) => lerJson('faturamento', 'payjoy', 'meses', m + p).catch(() => null))).then(juntarPartes); return cacheMes[m]; }
 async function cadastros() {
   if (!cad) { const [p, v, l] = await Promise.all(['_produtos', '_vendedores', '_lojas'].map((id) => lerJson('faturamento', 'microvix', 'dias', id).catch(() => null)));
     cad = { p: (p && p.p) || {}, v: (v && v.v) || {}, l: (l && l.l) || {} }; }
@@ -31,13 +33,13 @@ async function render() {
   root.innerHTML = '<p class="ajuda">Carregando…</p>';
   const ini = f.dias[0], fim = f.dias[f.dias.length - 1];
   const ext = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-  const meses = new Set([ini.slice(0, 7), fim.slice(0, 7), ext(ini, -JANELA).slice(0, 7), ext(fim, JANELA).slice(0, 7)]);
+  const meses = new Set([ini.slice(0, 7), fim.slice(0, 7), ext(ini, -3 * JANELA).slice(0, 7), ext(fim, JANELA).slice(0, 7)]);   // 29/12: 3× para trás (nota reemitida herda a data da substituída)
   const [c, ...docs] = await Promise.all([cadastros(), ...[...meses].map(mes)]);
   const regs = []; docs.forEach((d) => { if (d && d.v) Object.values(d.v).forEach((r) => regs.push(r)); });
   const gerado = docs.filter(Boolean).map((d) => d.gerado).sort().pop();
   // o par pode cair até JANELA (7) dias fora do período; a linha entra pelo dia da sua nota principal, dentro do período e da loja escolhidos
   const LOK = (e) => !window.lojasDoUsuario || window.lojasDoUsuario.ok(e);   // lojas liberadas para o usuário
-  const todas = cruzar(regs.filter((r) => LOK(r.e) && r.d >= ext(ini, -JANELA) && r.d <= ext(fim, JANELA)));
+  const todas = cruzar(regs.filter((r) => LOK(r.e) && r.d >= ext(ini, -3 * JANELA) && r.d <= ext(fim, JANELA)));
   const linhas = todas.filter((l) => l.d >= ini && l.d <= fim && (window.regionais ? window.regionais.noFiltro(l.e, f.loja) : (f.loja === 'todas' || String(l.e) === String(f.loja))));
   // Auditoria compartilhada: auditado = corrigido para todos. A venda passa a contar como "com as duas notas" (OK · auditado),
   // guardando o erro original e quem auditou. Desmarcar volta o erro.
