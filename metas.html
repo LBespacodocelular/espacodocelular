@@ -39,6 +39,10 @@
 #mt td{padding:6px 7px;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 #mt td.pc{font-weight:600;color:#1f1e1d}
 #mt td.nome{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+/* 28/12: loja congelada à esquerda ao rolar a tabela para o lado */
+#mt .tabela table tr>:first-child{position:sticky;left:0;z-index:2;background:var(--panel);box-shadow:1px 0 0 var(--line)}
+#mt .tabela thead tr>:first-child{z-index:3}
+#mt .tabela tr.total>:first-child{z-index:3}
 #mt tr.total td{font-weight:700;border-top:2px solid var(--line);background:var(--panel);position:sticky;bottom:0}
 #mt tr.semmeta td{color:var(--muted)}
 #mt tr.clic{cursor:pointer}#mt tr.clic:hover td.nome{text-decoration:underline}
@@ -113,6 +117,6 @@
 </div>
 </div>
 <div class="tip" id="tip"></div>
-<script type="module" src="metas.js?v=28"></script>
+<script type="module" src="metas.js?v=29"></script>
 </body>
 </html>

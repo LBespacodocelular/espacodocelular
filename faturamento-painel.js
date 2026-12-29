@@ -195,7 +195,7 @@ function filtros() {
 
 function visao() {
   const base = porLojaFiltro(D.linhas), ls = base.filter((l) => fSetor.has(l.setor));
-  const t = somar(ls), notas = t.docs.size, lojas = D.lojas;
+  const t = somar(ls), tAp = somar(base), notas = t.docs.size, lojas = D.lojas;   // aparelhos e Inovare por aparelho: sempre com todos os setores (28/12)
   const nomeReg = window.regionais && window.regionais.nome(fLoja);
   const nomeLoja = fLoja === 'todas' ? `${new Set(D.linhas.map((l) => l.loja_cod)).size} lojas com venda` : nomeReg ? `${nomeReg} (${new Set(base.map((l) => l.loja_cod)).size} lojas com venda)` : (lojas.find((x) => String(x[0]) === fLoja) || [0, ''])[1];
   $('sub').textContent = `${rotulo} · ${nomeLoja}` + (fSetor.size < SETORES.length ? ` · setores: ${[...fSetor].join(', ')}` : '');
@@ -204,8 +204,8 @@ function visao() {
     ['Faturamento líquido', brl(t.liquido), 'já com descontos e devoluções'],
     ['Notas', n0(notas), 'notas de venda'],
     ['Ticket médio', notas ? brl(t.liquido / notas) : '–', 'faturamento ÷ notas'],
-    ['Aparelhos vendidos', n0(t.aparelhos), 'celulares e tablets'],
-    ['Inovare por aparelho', t.aparelhos ? pct(t.inovare / t.aparelhos) : '–', `${n0(t.inovare)} serviços Inovare`],
+    ['Aparelhos vendidos', n0(tAp.aparelhos), 'celulares e tablets'],
+    ['Inovare por aparelho', tAp.aparelhos ? pct(tAp.inovare / tAp.aparelhos) : '–', `${n0(tAp.inovare)} serviços Inovare`],
     ['Descontos concedidos', brl(des), pct(tb ? des / tb : 0) + ' sobre o preço de tabela'],
     ['Devoluções', t.dev ? brl(t.dev) : 'Nenhuma', 'já descontadas do total'],
   ]);
@@ -238,10 +238,13 @@ function visao() {
   const FIN_V = ['Aiva', 'Acreditacred', 'PayJoy', 'Renov (usados)'];
   const pagV = (l) => ((D.pagto || {})[l.loja_cod + '|' + l.ident] || []).filter((p) => fFinV === 'fin' ? FIN_V.includes(p.grupo) : p.grupo === fFinV);
   const lsV = fFinV ? ls.filter((l) => l.ident && pagV(l).length) : ls;
+  const baseV = fFinV ? base.filter((l) => l.ident && pagV(l).length) : base, apV = new Map();
+  for (const l of baseV) { const k = l.loja_cod + '|' + l.vend_cod; if (!apV.has(k)) apV.set(k, []); apV.get(k).push(l); }   // aparelhos e Inovare do vendedor com todos os setores
   const vm = new Map(); for (const l of lsV) { const k = l.loja_cod + '|' + l.vend_cod; if (!vm.has(k)) vm.set(k, { nome: l.vendedor, loja: l.loja, ls: [] }); vm.get(k).ls.push(l); }
   const vs = [...vm.values()].map((v) => { const r = somar(v.ls); const ids = new Set(v.ls.map((l) => l.loja_cod + '|' + l.ident));
     const fin = fFinV ? [...ids].reduce((s, k) => s + ((D.pagto || {})[k] || []).filter((p) => fFinV === 'fin' ? FIN_V.includes(p.grupo) : p.grupo === fFinV).reduce((a, p) => a + (Number(p.valor) || 0), 0), 0) : 0;
-    return { nome: v.nome, loja: v.loja, liquido: r.liquido, notas: r.docs.size, ticket: r.docs.size ? r.liquido / r.docs.size : 0, ap: r.aparelhos, ino: r.aparelhos ? r.inovare / r.aparelhos : -1, ac: r.set['Acessórios'], fin }; });
+    const ra = somar(apV.get(v.ls[0].loja_cod + '|' + v.ls[0].vend_cod) || []);
+    return { nome: v.nome, loja: v.loja, liquido: r.liquido, notas: r.docs.size, ticket: r.docs.size ? r.liquido / r.docs.size : 0, ap: ra.aparelhos, ino: ra.aparelhos ? ra.inovare / ra.aparelhos : -1, ac: r.set['Acessórios'], fin }; });
   vs.sort((a, b) => { const x = a[ordem.k], y = b[ordem.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ordem.d; });
   const nomeFin = fFinV === 'fin' ? 'financeiras' : fFinV;
   const cols = [['nome', 'Vendedor'], ['loja', 'Loja'], ['liquido', 'Faturamento', 1], ['notas', 'Notas', 1], ['ticket', 'Ticket médio', 1], ['ap', 'Aparelhos', 1], ['ino', 'Inovare por aparelho', 1], ['ac', 'Acessórios', 1]].concat(fFinV ? [['fin', 'Pago em ' + nomeFin, 1]] : []);

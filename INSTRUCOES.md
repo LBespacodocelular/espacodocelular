@@ -373,3 +373,10 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 ## v65 (28/12/2026) – Conferência: janela de 7 dias para tudo
 - `conferencia-docs.js` v7: `JANELA = 7` — a nota do PDF é procurada no Microvix e a venda a prazo procura o PDF em até 7 dias antes ou depois (antes 3), igual ao cancelamento/estorno (`JANELA_CANC = 7`).
 - `conferencia.html` passou a carregar `conferencia.js?v=8`: o `?v=1` fazia o navegador reaproveitar o `conferencia.js` antigo (que importava a versão antiga do relatório). **Sempre que mudar `conferencia.js`, trocar também o `?v=` em `conferencia.html`.**
+
+## v66 (28/12/2026) – Faturamento e Metas
+- **Faturamento** (`faturamento-painel.js` v42): "Aparelhos vendidos" e "Inovare por aparelho" (topo do Painel e tabela Vendas por vendedor) contam sempre todos os setores. Antes, com o filtro de setor em Inovare (sem Telefonia), apareciam 0 aparelhos e "–" no Inovare por aparelho.
+- **Metas** (`metas.js` v29):
+  - **Projeção por indicador**: coluna "Proj. %" em Aparelhos, Acessórios e Serviços (lojas, vendedores e total) e, no cartão "Projeção do mês", Ap/Ac/Sv além do total. Mesma conta da projeção geral (realizado até ontem + média/dia × dias de venda restantes), por indicador.
+  - **Editar metas das lojas** respeita o filtro do topo: com uma loja (ou regional) escolhida edita só ela(s); com "Todas as lojas" edita todas.
+  - **Loja congelada** à esquerda nas tabelas (`metas.html`: primeira coluna `position: sticky`).

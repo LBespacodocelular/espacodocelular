@@ -143,7 +143,7 @@ function somaReal(lj, cod) {
 // Linha de resultado: meta, realizado, %, projeção e falta por dia (por grupo e total).
 function linha(meta, s, rt) {
   const m = [meta.ap || 0, meta.ac || 0, meta.sv || 0];
-  const o = { m, r: s.t, p: [], proj: [], falta: [] };
+  const o = { m, r: s.t, p: [], proj: [], projR: [], falta: [] };
   const tot = (a) => a.reduce((x, y) => x + y, 0);
   const calc = (mm, rr, aa) => {
     let proj = rr, falta = 0;
@@ -155,7 +155,7 @@ function linha(meta, s, rt) {
     }
     return { p: mm ? rr / mm : NaN, proj, pp: mm ? proj / mm : NaN, falta };
   };
-  for (let i = 0; i < 3; i++) { const c = calc(m[i], s.t[i], s.ate[i]); o.p.push(c.p); o.proj.push(c.pp); o.falta.push(c.falta); }
+  for (let i = 0; i < 3; i++) { const c = calc(m[i], s.t[i], s.ate[i]); o.p.push(c.p); o.proj.push(c.pp); o.projR.push(c.proj); o.falta.push(c.falta); }   // projeção por indicador (Aparelhos, Acessórios, Serviços)
   const c = calc(tot(m), tot(s.t), tot(s.ate));
   const media = rt.futuro || !rt.passados ? NaN : tot(s.ate) / rt.passados;
   Object.assign(o, { mt: tot(m), rt: tot(s.t), pt: c.p, projV: c.proj, projP: c.pp, faltaT: c.falta, media });
@@ -292,7 +292,7 @@ function kpis(lojas) {
     ['Meta do mês', brl0(mt), GRUPOS.map(([g], i) => `${g === 'ap' ? 'Ap' : g === 'ac' ? 'Ac' : 'Sv'} ${brl0(s((l) => l.res.m[i]))}`).join(' · ')],
     ['Realizado', brl0(rr), enc ? 'mês encerrado' : fut ? 'mês ainda não começou' : 'até agora'],
     ['% da meta', mt ? pct(rr / mt) : '—', GRUPOS.map(([, n], i) => { const m = s((l) => l.res.m[i]); return m ? `${['Ap', 'Ac', 'Sv'][i]} ${pct(s((l) => l.res.r[i]) / m)}` : ''; }).filter(Boolean).join(' · ')],
-    ['Projeção do mês', fut ? '—' : (mt ? pct(proj / mt) : brl0(proj)), fut ? '' : `${brl0(proj)} mantendo o ritmo`],
+    ['Projeção do mês', fut ? '—' : (mt ? pct(proj / mt) : brl0(proj)), fut ? '' : GRUPOS.map(([, n], i) => { const m = s((l) => l.res.m[i]), pr = s((l) => Number.isFinite((l.res.projR || [])[i]) ? l.res.projR[i] : 0); return m ? `${['Ap', 'Ac', 'Sv'][i]} ${pct(pr / m)}` : ''; }).filter(Boolean).join(' · ') + ` · total ${brl0(proj)}`],
     ['Falta vender por dia', enc || fut ? '—' : brl0(falta), enc || fut ? '' : `para bater a meta (${lojas.length === 1 ? lojas[0].rt.restantes + ' dias de venda restantes' : 'soma das lojas'})`],
   ];
   const media = s((l) => Number.isFinite(l.res.media) ? l.res.media : 0);
@@ -307,20 +307,20 @@ function kpis(lojas) {
 // Cabeçalho comum das tabelas de resultado
 const COLS_FIM = [['pp', 'Projeção %', 'g'], ['pr', 'Projeção R$'], ['md', 'Média/dia'], ['fd', 'Falta/dia'], ['vm', 'x mês ant.', 'g'], ['va', 'x ano ant.']];
 function cabecalho(prefixo) {
-  const g = GRUPOS.map(([, n]) => `<th class="g" colspan="3">${n}</th>`).join('');
-  const c = [...GRUPOS.map(([k]) => [[k + 'm', 'Meta', 'g'], [k + 'r', 'Realizado'], [k + 'p', '%']]).flat(), ['mt', 'Meta', 'g'], ['rt', 'Realizado'], ['pt', '%'], ...COLS_FIM];
+  const g = GRUPOS.map(([, n]) => `<th class="g" colspan="4">${n}</th>`).join('');
+  const c = [...GRUPOS.map(([k]) => [[k + 'm', 'Meta', 'g'], [k + 'r', 'Realizado'], [k + 'p', '%'], [k + 'j', 'Proj. %']]).flat(), ['mt', 'Meta', 'g'], ['rt', 'Realizado'], ['pt', '%'], ...COLS_FIM];
   const n = limiteComparacao(D.mes), nM = Math.min(n, D.cobAnt || 0), per = n ? (nM ? perTxt(nM) : `dias 1 a ${n}`) : '';
   return `<thead><tr class="grupos"><th colspan="${prefixo.length}"></th>${g}<th class="g" colspan="3">Total</th><th class="g" colspan="4">Ritmo</th><th class="g" colspan="2" title="Variação do realizado no mesmo período (${per})">Comparação${per ? ` <span class="mu" style="font-weight:400">(${per})</span>` : ''}</th></tr>
     <tr class="cols">${prefixo.map(([k, n]) => `<th class="txt" data-k="${k}">${n}</th>`).join('')}${c.map(([k, n, cl]) => `<th class="${cl || ''}" data-k="${k}">${n}</th>`).join('')}</tr></thead>`;
 }
-const valor = (r, k) => ({ apm: r.m[0], apr: r.r[0], app: r.p[0], acm: r.m[1], acr: r.r[1], acp: r.p[1], svm: r.m[2], svr: r.r[2], svp: r.p[2], mt: r.mt, rt: r.rt, pt: r.pt, pp: r.projP,
+const valor = (r, k) => ({ apm: r.m[0], apr: r.r[0], app: r.p[0], apj: (r.proj || [])[0], acm: r.m[1], acr: r.r[1], acp: r.p[1], acj: (r.proj || [])[1], svm: r.m[2], svr: r.r[2], svp: r.p[2], svj: (r.proj || [])[2], mt: r.mt, rt: r.rt, pt: r.pt, pp: r.projP,
   pr: r.projV, md: r.media, fd: r.faltaT, vm: r.vm, va: r.va }[k]);
 const varTxt = (v) => Number.isFinite(v) ? `<span class="${v >= 0 ? 'ok' : 'ruim'}">${v >= 0 ? '▲' : '▼'} ${pct(Math.abs(v))}</span>` : '—';
 function celulas(r, cores) {
   const td = (v, cls, t) => `<td class="${cls || ''}"${t ? ` title="${esc(t)}"` : ''}>${v}</td>`;
   const tdp = (v, k, g) => { const c = cores[k] ? cores[k](v) : ''; return `<td class="${(c ? 'pc ' : '') + (g || '')}"${c ? ` style="background:${c}"` : ''}>${pct(v)}</td>`; };
   let h = '';
-  GRUPOS.forEach(([k], i) => { h += td(r.m[i] ? num0(r.m[i]) : '—', 'g') + td(num0(r.r[i])) + tdp(r.p[i], k + 'p'); });
+  GRUPOS.forEach(([k], i) => { h += td(r.m[i] ? num0(r.m[i]) : '—', 'g') + td(num0(r.r[i])) + tdp(r.p[i], k + 'p') + tdp((r.proj || [])[i], k + 'j'); });
   const c = r.cmp || {};
   h += td(r.mt ? num0(r.mt) : '—', 'g') + td(num0(r.rt)) + tdp(r.pt, 'pt') + tdp(r.projP, 'pp', 'g') + td(Number.isFinite(r.projV) ? num0(r.projV) : '—')
     + td(Number.isFinite(r.media) ? num0(r.media) : '—') + td(r.faltaT ? num0(r.faltaT) : '—')
@@ -330,7 +330,7 @@ function celulas(r, cores) {
 }
 function coresDe(linhas) {
   const o = {};
-  ['app', 'acp', 'svp', 'pt', 'pp'].forEach((k) => { o[k] = escala(linhas.map((r) => valor(r, k))); });
+  ['app', 'acp', 'svp', 'apj', 'acj', 'svj', 'pt', 'pp'].forEach((k) => { o[k] = escala(linhas.map((r) => valor(r, k))); });
   return o;
 }
 function ordenar(lista, getRes, getNome) {
@@ -361,6 +361,8 @@ function vLojas() {
   tot.p = tot.m.map((m, i) => m ? tot.r[i] / m : NaN); tot.pt = tot.mt ? tot.rt / tot.mt : NaN;
   tot.projV = comMeta.reduce((a, l) => a + (Number.isFinite(l.res.projV) ? l.res.projV : 0), 0); tot.projP = tot.mt && D.mes <= MES_ATUAL ? tot.projV / tot.mt : NaN;
   tot.faltaT = comMeta.reduce((a, l) => a + l.res.faltaT, 0);
+  tot.projR = [0, 1, 2].map((i) => comMeta.reduce((a, l) => a + (Number.isFinite((l.res.projR || [])[i]) ? l.res.projR[i] : 0), 0));
+  tot.proj = tot.m.map((m, i) => m && D.mes <= MES_ATUAL ? tot.projR[i] / m : NaN);
   const sm = (f) => comMeta.reduce((a, l) => a + (Number.isFinite(f(l)) ? f(l) : 0), 0);
   tot.media = D.mes > MES_ATUAL ? NaN : sm((l) => l.res.media);
   variacoes(tot, somaCmp(comMeta));
@@ -376,8 +378,11 @@ function vLojas() {
 }
 
 function editarLojas(box) {
-  const ls = Object.values(D.L).filter((l) => DIRETORIA || MINHAS.includes(l.cod)).sort((a, b) => a.nome.localeCompare(b.nome));   // todas, mesmo com filtro de loja
-  box.innerHTML = `<section class="cartao"><h2>Editar metas das lojas – ${nomeMes(D.mes)}</h2><p class="ajuda">Valores em reais. Deixe 0 nas lojas sem meta. A troca fica registrada no histórico.</p>
+  // Com uma loja ou regional escolhida no filtro do topo, edita só ela(s); com "Todas as lojas", edita todas (28/12).
+  const todas = !fLoja || fLoja === 'todas';
+  const ls = Object.values(D.L).filter((l) => (DIRETORIA || MINHAS.includes(l.cod)) && (todas || noFiltro(l.cod, fLoja))).sort((a, b) => a.nome.localeCompare(b.nome));
+  box.innerHTML = `<section class="cartao"><h2>Editar metas das lojas – ${nomeMes(D.mes)}</h2><p class="ajuda">Valores em reais. Deixe 0 nas lojas sem meta. A troca fica registrada no histórico.
+    ${todas ? 'Editando todas as lojas; para editar só uma, escolha a loja no filtro do topo.' : `Editando só ${ls.length === 1 ? esc(ls[0].nome) : ls.length + ' lojas do filtro'}; para editar todas, escolha "Todas as lojas" no filtro do topo.`}</p>
     <div class="tabela"><table class="ed"><thead><tr class="cols"><th class="txt">Loja</th><th class="txt">Gerente</th>${GRUPOS.map(([, n]) => `<th>${n}</th>`).join('')}<th>Total</th></tr></thead><tbody>
     ${ls.map((l) => { const m = l.meta || {}; return `<tr data-l="${l.cod}"><td class="txt">${esc(l.nome)}</td><td class="txt"><input type="text" class="txt" data-c="gerente" value="${esc(m.gerente || '')}" maxlength="80"></td>
       ${GRUPOS.map(([k]) => `<td><input type="text" inputmode="decimal" class="num" data-c="${k}" value="${m[k] ? num2(m[k]) : ''}" placeholder="0"></td>`).join('')}<td class="tt">${brl0((m.ap || 0) + (m.ac || 0) + (m.sv || 0))}</td></tr>`; }).join('')}
