@@ -274,9 +274,9 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 .db-lead { margin: 0 auto !important; text-align: center; max-width: 80ch; }
 
 /* Barra fixa: abas + filtros + etiquetas */
-.db-sticky { position: sticky; top: var(--barra-h, 0px); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 10px;
-  padding: 10px 0 12px; margin: 0 -16px; background: color-mix(in srgb, var(--color-bg) 92%, transparent);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--color-border-line); }
+.db-sticky { position: sticky; top: var(--barra-h, 0px); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 8px 0; margin: 0 -16px; background: var(--color-bg);
+  box-shadow: 0 0 0 100vmax var(--color-bg), 0 1px 0 100vmax var(--color-border-line); clip-path: inset(0 -100vmax -1px); }   /* 30/12: fundo sólido de ponta a ponta (nada aparece por baixo) */
 .db-trilha { margin: 4px 0 0; font-size: 14px; color: var(--color-fg-muted); }
 .db-trilha a { color: var(--ec-bar); text-decoration: none; } .db-trilha a:hover { text-decoration: underline; }
 .rel-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
@@ -288,8 +288,8 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 .db-tabs button:hover { color: var(--color-fg); }
 .db-tabs button[aria-selected="true"] { background: var(--ec-bar); color: #fff; font-weight: 600; }
 .db-filtros { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; width: 100%; padding: 0 16px; box-sizing: border-box; }
-.db-f { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--color-fg-muted); flex: 0 1 220px; min-width: 150px; }
-.db-f .dash-select { width: 100%; font-size: 13px; padding: 6px 30px 6px 10px; }
+.db-f { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 12px; color: var(--color-fg-muted); flex: 0 1 auto; min-width: 0; white-space: nowrap; }   /* 30/12: rótulo ao lado do campo: barra mais baixa */
+.db-f .dash-select { width: auto; min-width: 170px; font-size: 13px; padding: 6px 30px 6px 10px; }
 .db-ftoggle { display: none; font: inherit; font-size: 13px; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 6px 14px; cursor: pointer; align-items: center; gap: 6px; }
 .db-fn:not(:empty) { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ec-bar); color: #fff; font-size: 11px; font-weight: 600; padding: 0 4px; }
 .db-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 0; padding: 0 16px; }
@@ -340,6 +340,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
   .db-kpis4, .db-kpis3 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .db-kpis3 .db-kpi:last-child { grid-column: span 2; }
   .db-f { flex: 1 1 100%; }
+  .db-f .dash-select { flex: 1; min-width: 0; }
   .db-ftoggle { display: inline-flex; }
   .db-filtros { display: none; }
   .db-sticky.abre .db-filtros { display: flex; }
@@ -383,6 +384,9 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
       <label class="db-f db-datas" id="f-datas" hidden>De / até
         <span style="display:flex;gap:6px"><input type="date" class="dash-select" id="f-ini" aria-label="Data inicial" style="padding-right:8px;background-image:none">
         <input type="date" class="dash-select" id="f-fim" aria-label="Data final" style="padding-right:8px;background-image:none"></span>
+      </label>
+      <label class="db-f" data-abas="caixa">Loja
+        <select class="dash-select" id="cx-loja" aria-label="Filtrar por loja"><option value="todas">Todas as lojas</option></select>
       </label>
       <label class="db-f" data-abas="geral receber pagar saldos">Empresa
         <select class="dash-select" data-draw="f_empresa" aria-label="Filtrar por empresa"></select>
@@ -1337,6 +1341,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=45"></script>
+<script type="module" src="financeiro.js?v=46"></script>
 </body>
 </html>

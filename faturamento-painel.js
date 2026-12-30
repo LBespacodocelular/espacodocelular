@@ -54,7 +54,8 @@ function grupoPlano(nome, forma) {
 function montar(docs, cad) {
   const P = cad.p || {}, V = cad.v || {}, L = {};
   Object.keys(cad.l || {}).forEach((k) => { L[k] = nomeLoja(cad.l[k]); });
-  const linhas = [], planos = [], vales = [], identVenda = new Set(), vendaPorDoc = {}, pagto = {}, canc = [];
+  const linhas = [], planos = [], vales = [], identVenda = new Set(), vendaPorDoc = {}, identPorDoc = {}, pagto = {}, canc = [];
+  const CLIU = cad.clius || {}, cliDe = (emp, id) => (id && CLIU[emp + '|' + id] ? CLIU[emp + '|' + id][1] || '' : '');   // 30/12: cliente (só usados e vales troca)
   let atualizado = null;
   for (const { dia, d, atualizadoEm, imp } of docs) {
     if (atualizadoEm && (!atualizado || atualizadoEm > atualizado)) atualizado = atualizadoEm;
@@ -76,10 +77,10 @@ function montar(docs, cad) {
       const docKey = `${emp}-${l[3]}-${l[2]}`;
       if (venda) identVenda.add(l[1]);
       const vend = V[emp + '|' + l[5]] || ('Vendedor ' + l[5]);
-      vendaPorDoc[emp + '|' + l[3] + '|' + l[2]] = titulo(vend);
+      vendaPorDoc[emp + '|' + l[3] + '|' + l[2]] = titulo(vend); identPorDoc[emp + '|' + l[3] + '|' + l[2]] = l[1];
       linhas.push({
         dia, loja_cod: emp, loja: L[emp] || ('Loja ' + emp), vendedor: titulo(vend), vend_cod: l[5], doc: docKey,
-        setor, marca, modelo: modelo || nome, produto: nome, cod: l[6],
+        setor, marca, modelo: modelo || nome, produto: nome, cod: l[6], cliente: cliDe(emp, l[1]),
         venda: dia + '|' + emp + '|' + (l[4] ? 'c' + l[4] : 'd' + l[3] + '-' + l[2]),
         tipo: tipoAcess(setor, nome), qtd: (l[8] / Math.max(qtd, 1) <= 0.05) ? 0 : sinal * qtd,
         liquido: Math.round(sinal * total * 100) / 100, devolucao: dev,
@@ -110,8 +111,10 @@ function montar(docs, cad) {
     }
     for (const t of d.trocas || []) {
       // [empresa, num_vale, valor_vale, motivo, doc_origem, serie_origem, doc_venda, serie_venda, valor_original, identificador]
+      const idVale = t[8] < 0 ? identPorDoc[t[0] + '|' + t[7] + '|' + t[6]] : identPorDoc[t[0] + '|' + t[5] + '|' + t[4]];
       vales.push({ dia, loja_cod: t[0], num: t[1], valor: Math.abs(t[2]), motivo: limpa(t[3]) || 'Sem motivo',
-        emitido: t[8] > 0, usado: t[8] < 0, vendedor: t[8] < 0 ? (vendaPorDoc[t[0] + '|' + t[7] + '|' + t[6]] || '') : '' });
+        emitido: t[8] > 0, usado: t[8] < 0, vendedor: t[8] < 0 ? (vendaPorDoc[t[0] + '|' + t[7] + '|' + t[6]] || '') : '',
+        cliente: cliDe(t[0], idVale) || cliDe(t[0], t[9]) });
     }
   }
   // Cupom de desconto (Venda Fácil > Cupom) entra no Microvix como desconto da venda. Não é desconto do vendedor:
@@ -634,14 +637,14 @@ function exportarDados() {
   const itens = ls.map((l) => [l.dia, l.loja, l.vendedor, l.doc.split('-').slice(1).join('/'), l.hora || '', l.setor, l.marca || '', l.produto, String(l.cod || ''),
     l.qtd, l.tabela, l.desconto, l.tabela ? l.desconto / l.tabela : null, l.liquido, l.custo, l.liquido ? (l.liquido - l.custo) / l.liquido : null, fpTxt(l), l.devolucao ? 'Devolução' : 'Venda']);
   const pg = porLojaFiltro(D.planos).map((p) => [p.dia, (D.lojas.find(([c]) => String(c) === String(p.loja_cod)) || [0, 'Loja ' + p.loja_cod])[1], p.grupo, p.plano, p.forma, p.valor]);
-  const vl = porLojaFiltro(D.vales).map((v) => [v.dia, (D.lojas.find(([c]) => String(c) === String(v.loja_cod)) || [0, 'Loja ' + v.loja_cod])[1], v.num, v.emitido ? 'Emitido' : 'Usado', v.motivo, v.vendedor, v.valor]);
+  const vl = porLojaFiltro(D.vales).map((v) => [v.dia, (D.lojas.find(([c]) => String(c) === String(v.loja_cod)) || [0, 'Loja ' + v.loja_cod])[1], v.num, v.emitido ? 'Emitido' : 'Usado', v.motivo, v.cliente || '', v.vendedor, v.valor]);
   const abas = [
     { nome: 'Itens vendidos', colunas: [{ t: 'Data', f: 'data' }, { t: 'Loja' }, { t: 'Vendedor' }, { t: 'Nota' }, { t: 'Hora' }, { t: 'Setor' }, { t: 'Marca' }, { t: 'Produto' }, { t: 'Código' },
       { t: 'Qtd', f: 'int' }, { t: 'Preço de tabela', f: 'brl' }, { t: 'Desconto', f: 'brl' }, { t: '% desconto', f: 'pct' }, { t: 'Vendido', f: 'brl' }, { t: 'Custo', f: 'brl' }, { t: 'Margem', f: 'pct' },
       { t: 'Forma de pagamento' }, { t: 'Tipo' }], linhas: itens },
     { nome: 'Pagamentos', colunas: [{ t: 'Data', f: 'data' }, { t: 'Loja' }, { t: 'Grupo' }, { t: 'Plano' }, { t: 'Forma' }, { t: 'Valor', f: 'brl' }], linhas: pg }
   ];
-  if (vl.length) abas.push({ nome: 'Vales troca', colunas: [{ t: 'Data', f: 'data' }, { t: 'Loja' }, { t: 'Vale' }, { t: 'Situação' }, { t: 'Motivo' }, { t: 'Vendedor' }, { t: 'Valor', f: 'brl' }], linhas: vl });
+  if (vl.length) abas.push({ nome: 'Vales troca', colunas: [{ t: 'Data', f: 'data' }, { t: 'Loja' }, { t: 'Vale' }, { t: 'Situação' }, { t: 'Motivo' }, { t: 'Cliente' }, { t: 'Vendedor' }, { t: 'Valor', f: 'brl' }], linhas: vl });
   return window.excel.baixar('faturamento-' + (rotulo || 'periodo'), abas);
 }
 
@@ -690,7 +693,10 @@ function usados(g) {
   const vm = new Map(); for (const v of vu) { if (!v.vendedor) continue; const k = v.loja_cod + '|' + v.vendedor; if (!vm.has(k)) vm.set(k, { nome: v.vendedor, loja: nomeL(v.loja_cod), n: 0, v: 0 }); const o = vm.get(k); o.n++; o.v += v.valor; }
   const tv = [...vm.values()].sort((a, b) => b.v - a.v).slice(0, 12);
   $('vt-vend').innerHTML = '<tr><th>Vendedor</th><th>Loja</th><th class="num">Vales</th><th class="num">Total</th><th class="num">Médio</th></tr>' + (tv.length ? tv.map((o) => `<tr><td>${esc(o.nome)}</td><td>${esc(o.loja)}</td><td class="num">${o.n}</td><td class="num">${brl0(o.v)}</td><td class="num">${brl0(o.v / o.n)}</td></tr>`).join('') : '<tr><td class="vazio" colspan="5">Nenhum vale usado em venda neste filtro.</td></tr>');
-  $('us-tab').innerHTML = us.length ? '<tr><th>Produto</th><th>Loja</th><th>Vendedor</th><th class="num">Vendido</th><th class="num">Custo</th><th class="num">Margem</th></tr>' + us.map((l) => `<tr><td>${esc(l.produto)}</td><td>${esc(l.loja)}</td><td>${esc(l.vendedor)}</td><td class="num">${brl0(l.liquido)}</td><td class="num">${brl0(l.custo)}</td><td class="num">${l.liquido ? pct((l.liquido - l.custo) / l.liquido) : '–'}</td></tr>`).join('') : '<tr><td class="vazio">Nenhum usado vendido neste filtro.</td></tr>';
+  $('us-tab').innerHTML = us.length ? '<tr><th>Dia</th><th>Produto</th><th>Loja</th><th>Cliente</th><th>Vendedor</th><th class="num">Vendido</th><th class="num">Custo</th><th class="num">Margem</th></tr>' + us.map((l) => `<tr><td>${dm(l.dia)}</td><td>${esc(l.produto)}</td><td>${esc(l.loja)}</td><td>${esc(l.cliente || '—')}</td><td>${esc(l.vendedor)}</td><td class="num">${brl0(l.liquido)}</td><td class="num">${brl0(l.custo)}</td><td class="num">${l.liquido ? pct((l.liquido - l.custo) / l.liquido) : '–'}</td></tr>`).join('') : '<tr><td class="vazio">Nenhum usado vendido neste filtro.</td></tr>';
+  // 30/12: lista dos vales (respeita o filtro de motivo), com o cliente
+  const lv = vs.slice().sort((a, b) => b.dia.localeCompare(a.dia) || b.valor - a.valor);
+  $('vt-lista').innerHTML = '<tr><th>Dia</th><th>Loja</th><th>Vale</th><th>Situação</th><th>Motivo</th><th>Cliente</th><th>Vendedor</th><th class="num">Valor</th></tr>' + (lv.length ? lv.map((v) => `<tr><td>${dm(v.dia)}</td><td>${esc(nomeL(v.loja_cod))}</td><td>${esc(v.num)}</td><td>${v.emitido ? 'Emitido' : 'Usado em venda'}</td><td>${esc(v.motivo)}</td><td>${esc(v.cliente || '—')}</td><td>${esc(v.vendedor || '—')}</td><td class="num">${brl0(v.valor)}</td></tr>`).join('') : '<tr><td class="vazio" colspan="8">Nenhum vale neste filtro.</td></tr>');
 }
 
 function tabelaLojas() {

@@ -16,6 +16,8 @@ const CSS = `
 .notif-painel{position:fixed;z-index:60;width:min(440px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;background:var(--color-panel);color:var(--color-fg);border:1px solid var(--color-border-line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:8px}
 .notif-painel h3{font-size:14px;margin:6px 8px 8px;display:flex;align-items:center;gap:8px}
 .notif-painel h3 small{font-weight:400;color:var(--color-fg-muted);margin-left:auto}
+.notif-x{position:sticky;border:0;background:none;color:var(--color-fg-muted);font-size:20px;line-height:1;width:28px;height:28px;border-radius:50%;cursor:pointer;padding:0}
+.notif-x:hover{background:var(--color-bg);color:var(--color-fg)}
 .notif-item{border-radius:10px;padding:10px 12px;margin:0 0 6px;font-size:13px;line-height:1.45;border:1px solid var(--color-border-line);background:var(--color-bg)}
 .notif-item .acoes{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px}
 .notif-item .acoes a{font-weight:600;color:var(--ec-bar)}
@@ -74,7 +76,8 @@ export function iniciarNotificacoes(barra, usu, user) {
     selo.textContent = n; if (n && !selo.isConnected) sino.append(selo); if (!n) selo.remove();
     sino.title = n ? n + (n > 1 ? ' notificações' : ' notificação') : 'Sem notificações';
     if (painel.hidden) return;
-    painel.innerHTML = `<h3>Notificações<small>${n ? n + (n > 1 ? ' avisos' : ' aviso') : ''}</small></h3>`;
+    painel.innerHTML = `<h3>Notificações<small>${n ? n + (n > 1 ? ' avisos' : ' aviso') : ''}</small><button type="button" class="notif-x" aria-label="Fechar notificações" title="Fechar">×</button></h3>`;   // 30/12: X para fechar
+    painel.querySelector('.notif-x').onclick = (ev) => { ev.stopPropagation(); fechar(); sino.focus(); };
     if (!n) { painel.insertAdjacentHTML('beforeend', '<div class="notif-vazio">Nenhuma notificação por enquanto.</div>'); return; }
     extras.forEach((e) => painel.append(e()));
     lista.forEach((el) => painel.append(itemDeAviso(el)));

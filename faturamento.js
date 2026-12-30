@@ -1,5 +1,5 @@
 // Página Faturamento: confere o acesso, lê os dados do coletor (Microvix) no Firestore e desenha o painel.
-import { exigir, db } from "./sessao.js?v=31";
+import { exigir, db } from "./sessao.js?v=33";
 import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const ses = await exigir('ver:faturamento', 'faturamento');
@@ -34,8 +34,8 @@ async function lerImportado(dia) {
 let cad = null;
 async function cadastros() {
   if (cad) return cad;
-  const [p, v, l, cu, uc] = await Promise.all(['_produtos', '_vendedores', '_lojas', '_cupons', '_ucase'].map((k) => lerDoc(k).catch(() => null)));
-  cad = { p: p ? p.d.p : {}, v: v ? v.d.v : {}, l: l ? l.d.l : {}, cu: cu ? cu.d : { v: {}, c: {} } };
+  const [p, v, l, cu, uc, cl] = await Promise.all(['_produtos', '_vendedores', '_lojas', '_cupons', '_ucase', '_cliusados'].map((k) => lerDoc(k).catch(() => null)));
+  cad = { p: p ? p.d.p : {}, v: v ? v.d.v : {}, l: l ? l.d.l : {}, cu: cu ? cu.d : { v: {}, c: {} }, clius: cl && cl.d ? cl.d.v || {} : {} };   // _cliusados: nome do cliente das vendas com usado e dos vales troca (30/12)
   // lojas que vendem pelo uCase (Quero Celular): produtos, vendedores e nomes com códigos 'uc…' (coletor ucColetar, 21/12)
   if (uc && uc.d) { Object.assign(cad.p, uc.d.p || {}); Object.assign(cad.v, uc.d.v || {}); Object.assign(cad.l, uc.d.l || {}); }
   return cad;

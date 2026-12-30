@@ -401,3 +401,12 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - **Credenciais**: só nas Propriedades do script (`CA_CLIENT_ID`, `CA_CLIENT_SECRET`, `CA_TOKEN_33`, `CA_TOKEN_34`).
 - **Site**: `financeiro.js` soma a Conta Azul a A pagar e A receber (portal "Quero Celular"); `fluxo.js` soma ao Fluxo de caixa. Regras do Firestore: sem mudança (`relatorio/{doc=**}`).
 - **Limites**: título pago em mais de um dia conta uma vez, no último dia; saldo bancário (Prime) ainda não entra.
+
+## v68 (30/12/2026) – Notificações, cliente nos usados e vales, filtro do Financeiro
+- **Notificações** (`notificacoes.js` v4): botão **×** para fechar o painel do sininho (além de Esc e clique fora).
+- **Usados e vale troca** (`faturamento-painel.js` v43, `faturamento.js` v40, `faturamento.html`):
+  - Tabela "Usados vendidos" com colunas **Dia** e **Cliente**.
+  - Nova tabela "Vales do período, com o cliente" (dia, loja, vale, situação, motivo, cliente, vendedor, valor), respeitando o filtro de motivo. O Excel da aba "Vales troca" ganhou a coluna Cliente.
+  - Coletor: o nome do cliente fica só em `faturamento/microvix/dias/_cliusados` = { v: { "empresa|identificador": [cod_cliente, nome] } }, apenas para vendas com produto USADO/SWAP e notas ligadas a vale troca (`linhaMov_` anota o código, `gravarDia_` chama `cliUsadosGravar_`). Dezembro carregado por `cliUsadosHistorico` (rodar até "concluída").
+- **Financeiro** (`financeiro.html`, `caixa.js`): barra de filtros com fundo sólido de ponta a ponta (não deixa mais o conteúdo aparecer por baixo) e rótulos ao lado dos campos (barra mais baixa). Na aba Caixa, o filtro **Loja** foi para a barra do topo, ao lado do Período.
+- `sessao.js` mudou (versão do notificacoes.js): todos os arquivos que a importam foram para `?v=32` e tiveram o próprio `?v=` aumentado.

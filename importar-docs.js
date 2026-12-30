@@ -3,7 +3,7 @@
 // diz a loja e o dia). Cada arquivo vai para relatorio/conferencia_fila/arquivos/{sha256}: dados no documento e o conteúdo em
 // base64 em .../partes/{0,1,...}. O script "Painel Espaço do Celular - Conferência" (conferenciaFila, a cada 10 min)
 // faz o OCR, grava em relatorio/conferencia/dias e apaga as partes. O mesmo arquivo (mesmo conteúdo) não entra duas vezes.
-import { db, auth } from "./sessao.js?v=31";
+import { db, auth } from "./sessao.js?v=33";
 import { doc, getDoc, setDoc, collection, query, where, orderBy, limit, getDocs, getCountFromServer, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

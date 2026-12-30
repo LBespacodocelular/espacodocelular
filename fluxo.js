@@ -8,7 +8,7 @@
 // pelo resultado de cada dia (entradas − saídas). Sem saldo informado, começa em zero.
 //   apagar_{AAAA-MM}       chave P|portal|código -> [portal, empresa, centro de custo, categoria, valor em aberto, vencimento]  (saídas previstas, etapa 2)
 // Contas a pagar em aberto: o coletor grava daqui em diante pelo fluxo; as antigas entram quando a carga finAPagarIniciar rodar.
-import { db } from "./sessao.js?v=31";
+import { db } from "./sessao.js?v=33";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });

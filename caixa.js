@@ -4,7 +4,7 @@
 //   - LinxSangriaSuprimentos: retiradas da gaveta com o motivo ("Transferência EDC" = dinheiro que segue para o ADM);
 //   - faturas pagas com a conta 199 (CAIXA ADM).
 // Saldo inicial e saldo informado no Microvix ficam em relatorio/caixa_config (editável por quem edita o Financeiro).
-import { db, auth } from "./sessao.js?v=31";
+import { db, auth } from "./sessao.js?v=33";
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -141,9 +141,6 @@ export async function iniciarCaixa(ses) {
     <div class="ec-card" style="border-color:#e0b100;background:color-mix(in srgb,#f5c518 10%,var(--color-panel))">
       <p class="ec-sub" style="margin:0"><b>Atenção:</b> ${AVISO} ${RESTR ? 'Saldos das suas lojas reconstruídos a partir de 01/07/2026 (fechamentos no Microvix).' : temSI ? `Saldo inicial em 30/06/2026 aplicado: loja ${brl(si.loja)}, ADM ${brl(si.adm)}.` : '<b>Saldo inicial em 30/06/2026 ainda não informado</b>: os fechamentos de caixa só existem no Microvix desde 01/07/2026 (antes era usado o uCase). Até ele ser preenchido, os saldos abaixo mostram só a movimentação desde 01/07.'}</p>
     </div>
-    <div class="db-filtros" style="display:flex;gap:12px;flex-wrap:wrap">
-      <label class="db-f">Loja<select class="dash-select" id="cx-loja">${opLoja}</select></label>
-    </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md)">
       ${card('CAIXA LOJA' + (st.loja === 'todas' ? ' (todas as lojas)' : String(st.loja).startsWith('reg:') && window.regionais ? ' (' + esc(window.regionais.nome(st.loja)) + ')' : ''), brl(saldoLoja), 'Saldo em ' + dataBR(fim) + ': dinheiro dos fechamentos − despesas pagas pela loja − transferências EDC' + (st.loja === 'todas' && !RESTR ? dif(saldoLoja, mv.loja) : ''))}
       ${card('Em trânsito (malote)', brl(transito), 'Em ' + dataBR(fim) + ': transferências EDC feitas depois do último caixa conferido de cada loja')}
@@ -203,7 +200,9 @@ export async function iniciarCaixa(ses) {
       <p class="ec-kpi-note" id="cx-msg"></p>
     </div>`}`;
 
-    root.querySelector('#cx-loja').onchange = (e) => { st.loja = e.target.value; render(); };
+    // 30/12: o filtro de loja fica na barra fixa do topo (financeiro.html, #cx-loja), junto do período
+    const selLoja = document.getElementById('cx-loja');
+    if (selLoja) { selLoja.innerHTML = opLoja; selLoja.value = st.loja; selLoja.onchange = (e) => { st.loja = e.target.value; render(); }; }
     root.querySelectorAll('[data-cxm]').forEach((b) => { b.onclick = () => { b.disabled = true; marcar(b.dataset.ch, b.dataset.cxm); }; });
     root.querySelectorAll('[data-cxdes]').forEach((b) => { b.onclick = () => { if (confirm('Desfazer o tratamento deste alerta?')) { b.disabled = true; marcar(b.dataset.cxdes, null); } }; });
     root.querySelectorAll('[data-ord]').forEach((h) => { h.onclick = () => { st.ord = h.dataset.ord; render(); }; });
