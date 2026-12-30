@@ -16,7 +16,7 @@ const STATUS_RECEBER = ['Em aberto', 'Recebido'];
 // Onde cada área guarda os dados no Firestore (o Financeiro continua no caminho original).
 //   microvix: gravado pelo coletor automático (contas pagas e a receber do Microvix)
 //   complemento: CSV de outros sistemas (uCase etc.), somado ao do Microvix
-const CAMINHO = { financeiro: ['relatorio', 'atual'], faturamento: ['faturamento', 'atual'], microvix: ['relatorio', 'microvix'], complemento: ['relatorio', 'complemento'] };
+const CAMINHO = { financeiro: ['relatorio', 'atual'], faturamento: ['faturamento', 'atual'], microvix: ['relatorio', 'microvix'], complemento: ['relatorio', 'complemento'], contaazul: ['relatorio', 'contaazul'] };
 const base = (area) => { const c = CAMINHO[area]; if (!c) throw new Error('Área desconhecida: ' + area); return c; };
 
 // Campos de cada lista e o tipo de cada um: texto, data (AAAA-MM-DD), num (1234.56) ou int (inteiro >= 1).

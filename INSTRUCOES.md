@@ -395,3 +395,9 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - **Devoluções emitidas pela PayJoy** (operação DS, cliente PayJoy): o coletor grava como `dvl` e liga direto à nota PayJoy de origem (citada na devolução; senão NFC-e/D1 errada mais recente, mesmo valor, emitida antes da devolução), sem esperar o relatório de devoluções.
 - **Devoluções**: nota PayJoy devolvida por inteiro (NF-e de devolução, ≥ 90% do valor; ligação pelo relatório de devoluções) passa a contar como cancelada (`pjMarcarDevolvidas_`, a cada coleta). Devolução parcial (troca de item) não desfaz a venda.
 - **Cancelamentos**: o coletor marca `canc` nas vendas PayJoy canceladas depois (itens cancelados/excluídos dos dias do faturamento, últimos 8 dias, a cada coleta; dezembro inteiro já remarcado).
+
+## v68 (30/12/2026) – Conta Azul no Financeiro (lojas Quero Celular), etapa 1: só leitura
+- **Coletor** (`ContaAzul.gs`, no mesmo projeto do Apps Script do Microvix): `caColetar` lê contas a pagar e a receber de SJB (33) e Tijucas (34), uma autorização por empresa, e grava `relatorio/contaazul` (mesmo esquema de partes) e `relatorio/contaazul/dias/fluxo_{AAAA-MM}`. Se uma loja falhar, nada é gravado. Nome de cliente nunca é gravado.
+- **Credenciais**: só nas Propriedades do script (`CA_CLIENT_ID`, `CA_CLIENT_SECRET`, `CA_TOKEN_33`, `CA_TOKEN_34`).
+- **Site**: `financeiro.js` soma a Conta Azul a A pagar e A receber (portal "Quero Celular"); `fluxo.js` soma ao Fluxo de caixa. Regras do Firestore: sem mudança (`relatorio/{doc=**}`).
+- **Limites**: título pago em mais de um dia conta uma vez, no último dia; saldo bancário (Prime) ainda não entra.

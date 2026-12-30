@@ -29,6 +29,7 @@ const PORTAL_LOJAS = '25227';
 const INICIO_PAGAS = '2026-07';   // primeiro mês de contas pagas no coletor
 
 const lerJson = async (id) => { try { const s = await getDoc(doc(db, 'relatorio', 'microvix', 'dias', id)); if (!s.exists()) return null; const j = s.data().json; return j ? (typeof j === 'string' ? JSON.parse(j) : j) : null; } catch (e) { return null; } };
+const lerCA = async (id) => { try { const s = await getDoc(doc(db, 'relatorio', 'contaazul', 'dias', id)); return s.exists() ? JSON.parse(s.data().json) : null; } catch (e) { return null; } };   // lojas Quero Celular (Conta Azul)
 const CACHE = {};
 const ler = (id) => (CACHE[id] = CACHE[id] || lerJson(id));
 
@@ -68,6 +69,12 @@ export async function iniciarFluxo() {
     const idsRec = meses.flatMap((m) => ['receber_' + m + '_1', 'receber_' + m + '_2']);
     const idsAp = meses.map((m) => 'apagar_' + m);
     const [pagas, recs, aps] = await Promise.all([Promise.all(idsPagas.map(ler)), Promise.all(idsRec.map(ler)), Promise.all(idsAp.map(ler))]);
+    // Conta Azul (30/12): mesmas linhas do Microvix, com portal 'ca' e os nomes já no lugar dos códigos
+    (await Promise.all(meses.map((m) => (CACHE['ca_' + m] = CACHE['ca_' + m] || lerCA('fluxo_' + m))))).filter(Boolean).forEach((c) => {
+      Object.entries(c.emp || {}).forEach(([l, n]) => { cad.emp['ca|' + l] = n; cad.emp[PORTAL_LOJAS + '|ca' + l] = n; });
+      [c.pagas, c.apagar].forEach((o) => Object.values(o || {}).forEach((v) => { cad.cat['ca|' + v[3]] = v[3]; }));
+      pagas.push(c.pagas); aps.push(c.apagar); recs.push(c.receber);
+    });
     // por dia
     const DIA = {};
     const dia = (d) => (DIA[d] = DIA[d] || { entR: 0, entP: 0, sai: 0, saiP: 0, pag: {}, cat: {} });
@@ -167,7 +174,7 @@ export async function iniciarFluxo() {
       <div class="ec-card fx-notas"><p class="ec-sub" style="margin:0">
         <b>Entradas</b>: contas a receber do portal das lojas (cartões, financeiras e colaboradores), pelo vencimento, já sem a taxa do cartão; "recebidas" são as que já têm baixa no Microvix, "previstas" as em aberto de hoje em diante. Títulos vencidos e ainda em aberto ficam fora do saldo e aparecem no cartão de aviso. O histórico de recebíveis começa em ${dataBR(HOJE.slice(0, 8) + '01')} (o coletor guarda a partir do mês atual).<br>
         <b>Saídas</b>: contas pagas dos dois portais, pela data da baixa no Microvix (histórico desde 01/07/2026). <b>Saídas previstas</b>: contas a pagar em aberto, pelo vencimento (de hoje em diante); as vencidas e ainda em aberto ficam fora do saldo e aparecem no cartão de aviso. ${temAp ? '' : '<b style="color:var(--color-warn)">Ainda sem contas a pagar em aberto na base: o coletor passa a gravá-las a partir de agora e a carga das antigas ainda não rodou; até lá o saldo projetado não desconta o que vai vencer.</b>'}<br>
-        <b>Saldo</b>: parte do último saldo bancário informado (aba Saldos) e soma o resultado de cada dia; para trás, desconta. A coluna "Saldo bancário informado" mostra o saldo real dos dias em que foi informado e a diferença para o calculado. Dinheiro das lojas (aba Caixa) e lojas do uCase ainda não entram.</p></div>`;
+        <b>Saldo</b>: parte do último saldo bancário informado (aba Saldos) e soma o resultado de cada dia; para trás, desconta. A coluna "Saldo bancário informado" mostra o saldo real dos dias em que foi informado e a diferença para o calculado. Dinheiro das lojas (aba Caixa) ainda não entra. Lojas Quero Celular: entradas e saídas vêm da Conta Azul; o saldo bancário delas ainda não entra.</p></div>`;
     root.innerHTML = `
       <div class="ec-card"><div class="db-filtros fx-filtros">
         <div class="fx-seg" role="tablist" aria-label="Visão">${[['dia', 'Dia a dia'], ['semana', 'Por semana'], ['mes', 'Por mês']].map(([k, n]) => `<button type="button" data-vis="${k}" aria-pressed="${st.vis === k}">${n}</button>`).join('')}</div>
