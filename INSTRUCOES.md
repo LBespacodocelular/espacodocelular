@@ -410,3 +410,11 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
   - Coletor: o nome do cliente fica só em `faturamento/microvix/dias/_cliusados` = { v: { "empresa|identificador": [cod_cliente, nome] } }, apenas para vendas com produto USADO/SWAP e notas ligadas a vale troca (`linhaMov_` anota o código, `gravarDia_` chama `cliUsadosGravar_`). Dezembro carregado por `cliUsadosHistorico` (rodar até "concluída").
 - **Financeiro** (`financeiro.html`, `caixa.js`): barra de filtros com fundo sólido de ponta a ponta (não deixa mais o conteúdo aparecer por baixo) e rótulos ao lado dos campos (barra mais baixa). Na aba Caixa, o filtro **Loja** foi para a barra do topo, ao lado do Período.
 - `sessao.js` mudou (versão do notificacoes.js): todos os arquivos que a importam foram para `?v=32` e tiveram o próprio `?v=` aumentado.
+
+## v69 (30/12/2026) – Notificações individuais, cupons conferidos, filtro do Financeiro solto
+- **Notificações** (`notificacoes.js` v5): **×** em cada aviso do sininho. Tira só aquele aviso do sininho (e da contagem) para o usuário, neste navegador (localStorage `notif-ocultas`), **sem auditar nada**. Ele volta sozinho quando o texto do aviso muda (nova notificação acumulada, outro dia, outra contagem).
+- **Cupons de desconto** (`faturamento-painel.js` v44):
+  - Botão **Conferido** nas vendas que não conferem ou que são para conferir à mão (PayJoy, sem cliente, cupom fora do cadastro). Vale para todos; mostra quem conferiu e quando, com "desfazer". Gravado na auditoria compartilhada (`faturamento/payjoy/auditoria/{AAAA-MM}`, chave `dia|cupom|loja|identificador`, sem mudar as regras do Firestore). O filtro virou "Só os pendentes"; a coluna "Conferido por" entrou no Excel.
+  - **Nome parecido** conta como confere (erro de digitação, ex.: SHIRLEY × DHIRLEY): até 1 letra diferente em nomes de 4 a 6 letras, até 2 a partir de 7.
+- **Financeiro** (`financeiro.html`): a barra de filtros não fica mais presa no topo ao rolar; fica no alto da página.
+- `sessao.js` mudou (versão do notificacoes.js): importadores em `?v=33` e versões dos HTML aumentadas.

@@ -18,6 +18,8 @@ const CSS = `
 .notif-painel h3 small{font-weight:400;color:var(--color-fg-muted);margin-left:auto}
 .notif-x{position:sticky;border:0;background:none;color:var(--color-fg-muted);font-size:20px;line-height:1;width:28px;height:28px;border-radius:50%;cursor:pointer;padding:0}
 .notif-x:hover{background:var(--color-bg);color:var(--color-fg)}
+.notif-item-x{float:right;border:0;background:none;color:var(--color-fg-muted);font-size:18px;line-height:1;width:24px;height:24px;margin:-4px -6px 0 6px;border-radius:50%;cursor:pointer;padding:0}
+.notif-item-x:hover{background:var(--color-panel);color:var(--color-fg)}
 .notif-item{border-radius:10px;padding:10px 12px;margin:0 0 6px;font-size:13px;line-height:1.45;border:1px solid var(--color-border-line);background:var(--color-bg)}
 .notif-item .acoes{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px}
 .notif-item .acoes a{font-weight:600;color:var(--ec-bar)}
@@ -44,7 +46,15 @@ export function iniciarNotificacoes(barra, usu, user) {
   const painel = document.createElement('div'); painel.className = 'notif-painel'; painel.hidden = true; painel.setAttribute('role', 'dialog'); painel.setAttribute('aria-label', 'Notificações');
   document.body.append(painel);
 
-  const avisos = () => [...document.querySelectorAll('[id^="aviso-"]')].filter((el) => el.isConnected && el.parentElement && el.closest('.notif-painel') === null && el.id !== 'aviso-' && el.getAttribute('role') === 'status');
+  // 30/12: × em cada notificação: esconde só para este usuário/navegador, sem auditar; volta quando o texto do aviso mudar (nova notificação)
+  const CH_OC = 'notif-ocultas';
+  const lerOc = () => { try { return JSON.parse(localStorage.getItem(CH_OC) || '{}'); } catch (e) { return {}; } };
+  const gravarOc = (o) => { try { localStorage.setItem(CH_OC, JSON.stringify(o)); } catch (e) { /* sem armazenamento: só nesta tela */ } OC = o; };
+  let OC = lerOc();
+  const textoDe = (el) => { const t = [...el.childNodes].find((n) => n.nodeType === 1 && n.tagName === 'SPAN'); return ((t ? t.textContent : el.textContent) || '').replace(/^⚠\s*/, '').trim(); };
+  const oculto = (id, txt) => OC[id] === txt;
+  const todosAvisos = () => [...document.querySelectorAll('[id^="aviso-"]')].filter((el) => el.isConnected && el.parentElement && el.closest('.notif-painel') === null && el.id !== 'aviso-' && el.getAttribute('role') === 'status');
+  const avisos = () => todosAvisos().filter((el) => !oculto(el.id, textoDe(el)));
 
   function prepararAviso(el) {
     if (el.dataset.notif) return; el.dataset.notif = '1';
@@ -65,13 +75,16 @@ export function iniciarNotificacoes(barra, usu, user) {
       else { c.type = 'button'; c.className = 'btn'; c.onclick = () => { repassando = true; try { orig.click(); } finally { repassando = false; } }; }
       acoes.append(c);
     });
-    it.append(b, p, acoes);
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'notif-item-x'; x.textContent = '×';
+    x.title = 'Tirar esta notificação (volta quando chegar uma nova)'; x.setAttribute('aria-label', 'Tirar a notificação ' + (TITULO[el.id] || ''));
+    x.onclick = (ev) => { ev.stopPropagation(); const o = lerOc(); o[el.id] = textoDe(el); gravarOc(o); desenhar(); };
+    it.append(x, b, p, acoes);
     return it;
   }
 
   function desenhar() {
+    todosAvisos().forEach(prepararAviso);
     const lista = avisos();
-    lista.forEach(prepararAviso);
     const n = lista.length + extras.length;
     selo.textContent = n; if (n && !selo.isConnected) sino.append(selo); if (!n) selo.remove();
     sino.title = n ? n + (n > 1 ? ' notificações' : ' notificação') : 'Sem notificações';

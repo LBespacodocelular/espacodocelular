@@ -7,7 +7,7 @@
 //   faturamento/microvix/dias/{dia}   itens [empresa, ident, nota, série, cliente, vendedor, produto, qtd, total, ...] e planos [empresa, ident, plano, forma, valor, parcelas]
 //   relatorio/microvix/dias/caixa_25227_{empresa}   f: { id: [dia, dinheiro, sangria, suprimentos, conferido, total, crédito, débito, pix, link, crediário, vale, a prazo, convênio, giftcard, usuário, obs, hora] }
 //   relatorio/conferencia_marcas/meses/{AAAA-MM}  { v: { "dia_empresa|arquivo": { q: e-mail, em } } }   (marcação "Conferido", vale para todos)
-import { db, auth } from "./sessao.js?v=33";
+import { db, auth } from "./sessao.js?v=34";
 import { doc, getDoc, setDoc, collection, query, where, getDocs, documentId } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
