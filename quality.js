@@ -6,7 +6,7 @@
 //     aberta até 3 dias depois da venda). Valor faturado = valor da venda de serviço.
 //   - RMA = serviço faturado a até R$ 1,00. Vendas para clientes = o resto.
 //   - OS em aberto = OS não cancelada sem venda ligada. O valor é estimado pelo preço médio do serviço (fora RMA) e aparece marcado como estimado.
-import { db } from "./sessao.js?v=34";
+import { db } from "./sessao.js?v=35";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const EMP = '24', RMA_ATE = 1, TOLERANCIA = 3;

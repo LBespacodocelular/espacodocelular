@@ -4,7 +4,7 @@
 // do cliente, para a venda contar uma vez só. A conferência das notas (situação, erros, auditoria) NÃO aparece aqui.
 // Dados: faturamento/payjoy/meses/{AAAA-MM} (coletor payjoyColetar: h = hora do lançamento, tel = celular do cadastro do cliente)
 // e os cadastros _lojas, _vendedores, _produtos (faturamento/microvix/dias). Lojas restritas do usuário valem aqui também.
-import { exigir, db } from "./sessao.js?v=34";
+import { exigir, db } from "./sessao.js?v=35";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { cruzar, JANELA, INICIO } from "./payjoy-cruzar.js?v=11";
 

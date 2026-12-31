@@ -12,7 +12,7 @@
 //   dados/aprendido  { v: { forn: { cnpj: { h, c, k, p, o, f } }, ca: { loja: { cnpj: { cat, cc, conta } } }, nomes: { h: { cod: nome } } } }
 //                    o que o financeiro escolheu aqui (vale mais que o índice na próxima sugestão)
 //   lancamentos/{id} { json, atualizadoEm }  situação de cada envio (fila, ok, erro, planilha)
-import { db, auth } from "./sessao.js?v=34";
+import { db, auth } from "./sessao.js?v=35";
 import { doc, getDoc, setDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

@@ -52,6 +52,10 @@ export function montarBarra(s, ativa) {
   import('./notificacoes.js?v=5').then((m) => m.iniciarNotificacoes(el, usu, s.user)).catch((e) => console.error('notificações', e));   // sininho (28/12)
   vigiarInatividade();
   medirTopo(el);
+  // 31/12: selos com o número de avisos pendentes no menu (Faturamento: descontos + PayJoy; Financeiro: devoluções + caixa)
+  // e nos cartões dos relatórios (data-selo). O mesmo número do sininho: ao auditar num lugar, some de todos.
+  const lf = nav.querySelector('[data-link="faturamento"]'), lfi = nav.querySelector('[data-link="financeiro"]');
+  if (lf) lf.dataset.selo = 'descontos payjoy'; if (lfi) lfi.dataset.selo = 'devolucoes caixa';
   if (s.ve.includes('faturamento')) { avisarDescontos(el, nav, s.user.uid); avisarPayjoy(el, s.user.uid); }
   if (s.ve.includes('financeiro')) { avisarDevolucoes(el); avisarCaixa(el); }
   // Exportar para Excel em todas as páginas de relatório
@@ -157,6 +161,21 @@ window.auditoriaPayjoy = {
   marcar: (chaves, sim = true) => pjaMarcar(chaves, sim)
 };
 
+// Selos de contagem (31/12): data-selo="chave [chave…]" em qualquer elemento (link do menu, cartão de relatório).
+// No cartão, o número vai ao lado do título (<b>). Chaves: descontos, payjoy, devolucoes, caixa.
+const SELOS = {};
+const SELO_TXT = { descontos: 'desconto(s) acima do limite hoje para auditar', payjoy: 'venda(s) PayJoy com erro para auditar', devolucoes: 'devolução(ões) de ontem com faturas a cancelar', caixa: 'loja(s) com diferença no caixa de ontem' };
+function pintarSelo(el) {
+  const ks = el.dataset.selo.split(' ').filter(Boolean), n = ks.reduce((a, k) => a + (SELOS[k] || 0), 0);
+  const alvo = el.matches('a') && el.querySelector(':scope > b') ? el.querySelector(':scope > b') : el;
+  let b = alvo.querySelector(':scope > .selo-cont');
+  if (!n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'barra-badge selo-cont'; alvo.append(b); }
+  b.textContent = n; b.title = ks.filter((k) => SELOS[k]).map((k) => SELOS[k] + ' ' + SELO_TXT[k]).join(' · ');
+}
+function selo(chave, n) { SELOS[chave] = n; document.querySelectorAll('[data-selo]').forEach((el) => { if (el.dataset.selo.split(' ').includes(chave)) pintarSelo(el); }); }
+window.selosAvisos = { pintar: () => document.querySelectorAll('[data-selo]').forEach(pintarSelo), valor: (k) => SELOS[k] || 0 };
+
 async function avisarDescontos(barra, nav, uid) {
   try {
     const [snap] = await Promise.all([getDoc(doc(db, 'faturamento', 'microvix', 'dias', '_alertas')), carregarAuditoria(uid)]);
@@ -171,8 +190,6 @@ async function avisarDescontos(barra, nav, uid) {
         && (e.limPct == null || (Number(i.pct) || 0) < e.limPct)); };
     const validos = a.itens.filter((i) => !naExcecao(i));
     const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-    const link = nav.querySelector('[data-link="faturamento"]');
-    const selo = document.createElement('span'); selo.className = 'barra-badge';
     const d = document.createElement('div'); d.id = 'aviso-descontos'; d.setAttribute('role', 'status');
     d.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:9px 16px;background:#fdecea;color:#7a1c12;border-bottom:1px solid #f3b8ae;font-size:14px';
     const t = document.createElement('span');
@@ -183,10 +200,8 @@ async function avisarDescontos(barra, nav, uid) {
     d.append(t, ver, ok);
     const atualizar = () => {
       const novos = validos.filter((i) => !AUD.v[a.dia + '|' + i.id]);
-      if (!novos.length) { d.remove(); selo.remove(); return; }
-      selo.textContent = '⚠ ' + novos.length;
-      selo.title = novos.length + ' desconto(s) acima do limite hoje (Telefonia) que você ainda não auditou';
-      if (link && !selo.isConnected) link.append(selo);
+      selo('descontos', novos.length);
+      if (!novos.length) { d.remove(); return; }
       const m = novos[0];
       t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'descontos' : 'desconto'} acima do limite hoje em Telefonia para você auditar (${a.pct}%${a.valor > 0 && a.valor < 100000 ? ' ou ' + brl(a.valor) : ''}). Maior: ${m.loja}, ${brl(m.desconto)} (${m.pct}%).`;
       if (!d.isConnected && !document.getElementById('aviso-descontos')) barra.insertAdjacentElement('afterend', d);
@@ -217,6 +232,7 @@ async function avisarPayjoy(barra, uid) {
     d.append(t, ver, ok);
     const atualizar = () => {
       const novos = erros.filter((l) => !PJA.v[l.k]);
+      selo('payjoy', novos.length);
       if (!novos.length) { d.remove(); return; }
       const por = {}; novos.forEach((l) => { por[l.sit] = (por[l.sit] || 0) + 1; });
       t.textContent = `⚠ ${novos.length} ${novos.length > 1 ? 'vendas' : 'venda'} PayJoy com erro nas notas nos últimos 7 dias para auditar: ` +
@@ -251,6 +267,7 @@ async function avisarDevolucoes(barra) {
     const atualizar = async (reler) => {
       if (reler) { try { const n = await getDoc(doc(db, 'relatorio', 'devolucoes', 'baixas', m)); B = n.exists() ? (n.data().v || {}) : {}; } catch (e) { /* mantém */ } }
       const pend = lista.filter(([k]) => !B[k]);
+      selo('devolucoes', pend.length);
       if (!pend.length) { el.remove(); return; }
       const fats = []; pend.forEach(([, r]) => r.fat.filter(aberta).forEach((f) => fats.push(f)));
       t.textContent = `⚠ ${pend.length} ${pend.length > 1 ? 'devoluções' : 'devolução'} de ontem com faturas a cancelar: ${fats.length} ${fats.length === 1 ? 'fatura' : 'faturas'} em aberto (${brl(fats.reduce((a, f) => a + f[4], 0))})${pend.some(([, r]) => !r.orig || !r.orig.id) ? ', e nota de origem a conferir' : ''}.`;
@@ -278,6 +295,7 @@ async function avisarCaixa(barra) {
     // alertas já tratados (Auditado / Vale gerado) na aba Caixa saem do aviso de todos
     const lerM = async () => { try { const a = await getDoc(doc(db, 'relatorio', 'caixa_auditoria', 'meses', ontem.slice(0, 7))); return a.exists() ? (a.data().v || {}) : {}; } catch (e) { return {}; } };
     let M = await lerM(), lista = todas.filter((x) => !M[x[2]]);
+    selo('caixa', lista.length);
     if (!lista.length) return;
     const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const nome = (n) => String(n || '').replace(/^ESPA[ÇC]O DO CELULAR\s*/i, '');
@@ -288,7 +306,7 @@ async function avisarCaixa(barra) {
     t.textContent = `⚠ Conta corrente CAIXA LOJA de ontem (${ontem.slice(8)}/${ontem.slice(5, 7)}): ${lista.length} ${lista.length > 1 ? 'lojas' : 'loja'} com diferença entre entradas e saídas acima de R$ 1,00 a tratar — ` +
       lista.slice(0, 4).map(([n, d]) => `${nome(n)} ${brl(d)}`).join(', ') + (lista.length > 4 ? ` e mais ${lista.length - 4}` : '') + '.'; };
     texto();
-    addEventListener('caixa-auditoria', async () => { M = await lerM(); lista = todas.filter((x) => !M[x[2]]); if (!lista.length) el.remove(); else texto(); });
+    addEventListener('caixa-auditoria', async () => { M = await lerM(); lista = todas.filter((x) => !M[x[2]]); selo('caixa', lista.length); if (!lista.length) el.remove(); else texto(); });
     const ver = document.createElement('a'); ver.href = 'financeiro.html#caixa'; ver.textContent = 'Ver caixa'; ver.style.cssText = 'color:#7a1c12;font-weight:600';
     ver.onclick = () => { if (location.pathname.endsWith('financeiro.html')) { location.hash = 'caixa'; return false; } };
     el.append(t, ver);

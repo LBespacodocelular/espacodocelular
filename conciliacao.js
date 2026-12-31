@@ -6,7 +6,7 @@
 //   pagas_{AAAA-MM} / apagar_{AAAA-MM}  P|portal|código -> [portal, empresa, cc, categoria, valor, dia]
 // Mostra: por conta, quanto do extrato já foi conciliado no Linx; as linhas pendentes com sugestão de títulos;
 // e os títulos a receber vencidos sem conciliação. A conciliação em si continua no Linx (a API só lê).
-import { db } from "./sessao.js?v=34";
+import { db } from "./sessao.js?v=35";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

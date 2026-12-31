@@ -7,7 +7,7 @@
 //   faturamento/descontos_gerentes                = { json: { lojas: { emp: { nome, fone } } } }   cadastro (quem edita o Faturamento)
 //   faturamento/descontos_gerentes/envios/{dia_emp} = { json: { token, dia, emp, loja, gerente, itens: [...], em, por } }
 //   faturamento/descontos_gerentes/motivos/{dia_emp} = { json: { itens: { id: { m, em, por } } } }   gravado pelo app da web
-import { db, auth } from "./sessao.js?v=34";
+import { db, auth } from "./sessao.js?v=35";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 // Endereço do app da web "Motivo dos descontos" (Apps Script > Implantar > App da Web)

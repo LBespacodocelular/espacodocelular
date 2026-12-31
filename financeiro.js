@@ -1,7 +1,7 @@
 // Página Financeiro: confere o acesso e junta os dados do caixa.
 //   - Contas pagas e a receber: coletor automático do Microvix (relatorio/microvix) + complemento por CSV (relatorio/complemento).
 //   - Saldos bancários: histórico por dia (relatorio/saldos/meses/...) + o último saldo publicado (relatorio/atual), se ainda não estiver no histórico.
-import { exigir, db } from "./sessao.js?v=34";
+import { exigir, db } from "./sessao.js?v=35";
 import { lerRelatorio, lerSaldosHistorico } from "./dados.js?v=7";
 
 const s = await exigir('ver:financeiro', 'financeiro');
@@ -42,14 +42,14 @@ try {
     window.dash.carregar(dados);
     rodape(mv, comp, dias, ca);
   }
-  if (!SO_LOJAS) import('./conciliacao.js?v=5').then((m) => m.iniciarConciliacao()).catch((e) => console.error(e));
-  if (!SO_LOJAS) import('./fluxo.js?v=6').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
-  import('./caixa.js?v=26').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
-  import('./devolucoes.js?v=12').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
+  if (!SO_LOJAS) import('./conciliacao.js?v=6').then((m) => m.iniciarConciliacao()).catch((e) => console.error(e));
+  if (!SO_LOJAS) import('./fluxo.js?v=7').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
+  import('./caixa.js?v=27').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
+  import('./devolucoes.js?v=13').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
   // Contas a pagar por PDF (31/12): só quem edita o Financeiro (grava pedidos e o que aprendeu em relatorio/cap).
   const podeCap = !SO_LOJAS && (s.edita || []).includes('financeiro');
   document.querySelectorAll('[data-aba-btn="cap"], [data-cap-card]').forEach((b) => { if (podeCap) b.hidden = false; else b.remove(); });   // o acesso é pelo cartão em Relatórios detalhados
-  if (podeCap) import('./contas-pagar.js?v=1').then((m) => m.iniciarContasPagar(s)).catch((e) => console.error(e));
+  if (podeCap) import('./contas-pagar.js?v=2').then((m) => m.iniciarContasPagar(s)).catch((e) => console.error(e));
   else if (location.hash === '#cap') window.dbAba('geral', false);
 } catch (e) {
   console.error(e);
