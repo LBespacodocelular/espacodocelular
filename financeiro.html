@@ -371,6 +371,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
       <button type="button" role="tab" data-aba-btn="conciliacao">Conciliação</button>
       <button type="button" role="tab" data-aba-btn="caixa">Caixa</button>
       <button type="button" role="tab" data-aba-btn="devolucoes">Devoluções</button>
+      <button type="button" role="tab" data-aba-btn="cap" hidden>Importar PDFs</button>
     </nav>
     <button type="button" class="db-ftoggle" aria-expanded="false">Filtros<span class="db-fn" data-draw="fcount"></span></button>
     <div class="db-filtros">
@@ -620,6 +621,10 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
 
   <section class="db-aba" data-aba="devolucoes" role="tabpanel" hidden>
     <div id="dv-root"><div class="ec-card"><p class="ec-sub">Carregando devoluções…</p></div></div>
+  </section>
+
+  <section class="db-aba" data-aba="cap" role="tabpanel" hidden>
+    <div id="cp-root"><div class="ec-card"><p class="ec-sub">Carregando…</p></div></div>
   </section>
 
   <details class="ec-notes" id="notas">
@@ -1321,11 +1326,11 @@ window.dbAba = function (nome, rolar) {
   if (!abas.some((a) => a.dataset.aba === nome)) nome = 'geral';
   if (window.soLojas && !['caixa', 'devolucoes'].includes(nome)) nome = 'caixa';   // lojas restritas: só Caixa e Devoluções
   abas.forEach((a) => { a.hidden = a.dataset.aba !== nome; });
-  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes' || nome === 'fluxo' || nome === 'conciliacao'; });
+  document.querySelectorAll('.ec-period').forEach((p) => { p.hidden = nome === 'caixa' || nome === 'devolucoes' || nome === 'fluxo' || nome === 'conciliacao' || nome === 'cap'; });
   document.querySelectorAll('[data-aba-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.abaBtn === nome)));
   document.querySelectorAll('[data-abas]').forEach((f) => { f.hidden = !f.dataset.abas.split(' ').includes(nome); });
   if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
-  const NOMES = { fluxo: 'Fluxo de caixa', conciliacao: 'Conciliação bancária', receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar' };
+  const NOMES = { fluxo: 'Fluxo de caixa', conciliacao: 'Conciliação bancária', receber: 'Contas a receber', pagar: 'Contas a pagar', saldos: 'Saldos bancários', caixa: 'Caixa loja, trânsito e caixa ADM', devolucoes: 'Devoluções com faturas a cancelar', cap: 'Contas a pagar por PDF' };
   const tr = document.getElementById('trilha');
   if (tr && window.soLojas) tr.innerHTML = '<b>' + NOMES[nome] + '</b> · só as suas lojas';
   else if (tr) tr.innerHTML = nome === 'geral' ? '<b>Painel</b> · <a href="#relatorios">ver relatórios detalhados ↓</a>' : '<a href="#geral">← Painel</a> · <b>' + NOMES[nome] + '</b>';
@@ -1341,6 +1346,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=47"></script>
+<script type="module" src="financeiro.js?v=48"></script>
 </body>
 </html>

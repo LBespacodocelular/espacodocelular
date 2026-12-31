@@ -15,7 +15,7 @@ const talvez = (p) => p.catch((e) => { console.warn(e); return null; });
 const SO_LOJAS = s.restrito;
 window.soLojas = SO_LOJAS;
 if (SO_LOJAS) {
-  ['geral', 'receber', 'pagar', 'saldos', 'fluxo', 'conciliacao'].forEach((k) => {
+  ['geral', 'receber', 'pagar', 'saldos', 'fluxo', 'conciliacao', 'cap'].forEach((k) => {
     document.querySelectorAll(`[data-aba-btn="${k}"], a[href="#${k}"]`).forEach((e) => e.remove());
   });
 }
@@ -46,6 +46,11 @@ try {
   if (!SO_LOJAS) import('./fluxo.js?v=6').then((m) => m.iniciarFluxo()).catch((e) => console.error(e));
   import('./caixa.js?v=26').then((m) => m.iniciarCaixa(s)).catch((e) => console.error(e));
   import('./devolucoes.js?v=12').then((m) => m.iniciarDevolucoes(s)).catch((e) => console.error(e));
+  // Contas a pagar por PDF (31/12): só quem edita o Financeiro (grava pedidos e o que aprendeu em relatorio/cap).
+  const podeCap = !SO_LOJAS && (s.edita || []).includes('financeiro');
+  document.querySelectorAll('[data-aba-btn="cap"]').forEach((b) => { if (podeCap) b.hidden = false; else b.remove(); });
+  if (podeCap) import('./contas-pagar.js?v=1').then((m) => m.iniciarContasPagar(s)).catch((e) => console.error(e));
+  else if (location.hash === '#cap') window.dbAba('geral', false);
 } catch (e) {
   console.error(e);
   aviso('Não foi possível carregar os dados: ' + (e.code === 'permission-denied' ? 'sem permissão para esta área.' : (e.message || e)));

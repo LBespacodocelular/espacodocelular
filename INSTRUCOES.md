@@ -418,3 +418,17 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
   - **Nome parecido** conta como confere (erro de digitação, ex.: SHIRLEY × DHIRLEY): até 1 letra diferente em nomes de 4 a 6 letras, até 2 a partir de 7.
 - **Financeiro** (`financeiro.html`): a barra de filtros não fica mais presa no topo ao rolar; fica no alto da página.
 - `sessao.js` mudou (versão do notificacoes.js): importadores em `?v=33` e versões dos HTML aumentadas. 
+
+## v70 (31/12/2026) – Financeiro › Importar PDFs (contas a pagar por PDF)
+- Aba nova **Importar PDFs** no Financeiro (`contas-pagar.js` v1), só para quem **edita** o Financeiro. Visual nos temas claro e escuro, com as cores do painel (`--ec-bar`, `--color-ok`, `--color-warn`).
+- Fluxo: **1 Anexar** (arrastar vários PDFs: boleto, DANFE, os dois juntos, recibo) → **2 Conferir** (tabela por empresa; clique abre o PDF ao lado dos campos para corrigir) → **3 Enviar**.
+- Leitura no navegador: pdf.js (cdnjs) e, se o PDF for escaneado, OCR com tesseract.js (jsdelivr). O PDF **não é guardado**.
+  - DANFE: CNPJ do emitente, série e número pela chave de acesso; emissão, valor total e duplicatas. Boleto: valor e vencimento pela linha digitável (fator novo desde 22/02/2025). Recibo: valor e data, marcado para conferir.
+  - Empresa pelo CNPJ do destinatário. Boleto + DANFE do mesmo fornecedor juntam quando o valor da parcela bate (±0,05).
+- Destino:
+  - **Lojas do Microvix** → planilha `faturas-microvix-lojas-AAAA-MM-DD.xlsx` (aba "Faturas"), uma linha por parcela, nas 18 colunas do modelo do financeiro: Empresa = código, Fornecedor = CNPJ, Histórico/Conta Fluxo/Centro de custo/Categoria = **só o código**, Código Microvix e Fatura origem em branco, Forma de Pagamento em texto (maiúsculas sem acento).
+  - **Quero Celular SJB (33) e Tijucas (34)** → pedido em `relatorio/cap/fila/{id}`; o coletor `capProcessar` (ContasPagar.gs, de 10 em 10 min, 7h–21h) cria a conta a pagar na Conta Azul (`POST /v1/financeiro/contas-a-pagar`, `referencia_externa` = `CAP-{id}`, fornecedor achado pelo CNPJ ou cadastrado). A API da Conta Azul não aceita anexo.
+- Sugestões: histórico, centro de custo, categoria, forma e observação da última fatura a pagar do fornecedor no Microvix (`relatorio/cap/dados/indice`) ou do que o financeiro escolheu aqui (`relatorio/cap/dados/aprendido`); conta fluxo = a mais usada pela empresa. Na Conta Azul: o que foi escolhido antes para o fornecedor; centro de custo da loja.
+- Duplicidade: avisa se o documento já está no Microvix (índice) ou já foi enviado daqui (`relatorio/cap/lancamentos`). Lista "Enviados daqui" mostra Na fila / Criado na Conta Azul / Erro / Planilha gerada / Importado no Microvix.
+- Coletor (`ContasPagar.gs`, novo arquivo no projeto do Apps Script): `capVer_` (chamado em `finLinha_` para toda fatura a pagar), `capAplicar_` (no fim do `finColetar`; busca o CNPJ dos fornecedores novos), `capHistoricoIniciar`/`capHistoricoPasso` (carga das faturas emitidas desde 01/12, quinzena a quinzena; cada leva leva ~4,5 min, então só 3 levas por noite, 0h/2h/4h, e desliga sozinho ao terminar; `capHistoricoParar` desliga antes; 31/12: 1ª leva feita, 48 fornecedores, faltam 60 consultas), `capDiario` (6h20: nomes das contas de fluxo do plano de contas e cadastros da Conta Azul), `capProcessar`, `capAgendar`.
+- Firestore: tudo fica em `relatorio/cap/...`, já coberto pela regra de `relatorio` (lê quem vê, grava quem edita o Financeiro). Não precisa mudar as regras.
