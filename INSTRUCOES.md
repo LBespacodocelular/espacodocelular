@@ -420,7 +420,7 @@ Como fica guardado no Firestore (feito automaticamente por `dados.js`):
 - `sessao.js` mudou (versão do notificacoes.js): importadores em `?v=33` e versões dos HTML aumentadas. 
 
 ## v70 (31/12/2026) – Financeiro › Importar PDFs (contas a pagar por PDF)
-- Aba nova **Importar PDFs** no Financeiro (`contas-pagar.js` v1), só para quem **edita** o Financeiro. Visual nos temas claro e escuro, com as cores do painel (`--ec-bar`, `--color-ok`, `--color-warn`).
+- Aba nova **Importar PDFs** no Financeiro (`contas-pagar.js` v1), só para quem **edita** o Financeiro. Acesso pelo primeiro cartão de **Relatórios detalhados** ("Importar PDFs de contas a pagar", `financeiro.html#cap`); a barra de abas fica escondida. Visual nos temas claro e escuro, com as cores do painel (`--ec-bar`, `--color-ok`, `--color-warn`).
 - Fluxo: **1 Anexar** (arrastar vários PDFs: boleto, DANFE, os dois juntos, recibo) → **2 Conferir** (tabela por empresa; clique abre o PDF ao lado dos campos para corrigir) → **3 Enviar**.
 - Leitura no navegador: pdf.js (cdnjs) e, se o PDF for escaneado, OCR com tesseract.js (jsdelivr). O PDF **não é guardado**.
   - DANFE: CNPJ do emitente, série e número pela chave de acesso; emissão, valor total e duplicatas. Boleto: valor e vencimento pela linha digitável (fator novo desde 22/02/2025). Recibo: valor e data, marcado para conferir.

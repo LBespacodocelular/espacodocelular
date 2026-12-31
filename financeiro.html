@@ -466,6 +466,7 @@ html, body { margin:0; background:var(--color-bg); color:var(--color-fg); font-f
     <h3 class="ec-h2" id="relatorios" style="margin-top:8px">Relatórios detalhados</h3>
     <p class="ec-sub">Os relatórios usam os mesmos dados e filtros do painel.</p>
     <div class="rel-cards">
+      <a href="#cap" data-cap-card hidden><b>Importar PDFs de contas a pagar</b><span>Boleto, DANFE ou recibo do fornecedor: confere e lança na Conta Azul (SJB e Tijucas) ou gera a planilha do Microvix</span></a>
       <a href="#fluxo"><b>Fluxo de caixa</b><span>Saldo dia a dia, por semana ou por mês: entradas, saídas, realizado e projetado</span></a>
       <a href="#conciliacao"><b>Conciliação bancária</b><span>Extrato importado no Conciliador do Linx × faturas: conciliado, pendências com sugestão e recebíveis vencidos sem conciliação</span></a>
       <a href="#receber"><b>Contas a receber</b><span>Por financeira e adquirente, por empresa, recebido e em aberto</span></a>
@@ -1346,6 +1347,6 @@ window.addEventListener('hashchange', () => {
 window.dbAba((location.hash || '').slice(1).replace('relatorios', 'geral'), false);
 </script>
 
-<script type="module" src="financeiro.js?v=48"></script>
+<script type="module" src="financeiro.js?v=49"></script>
 </body>
 </html>
